@@ -1,0 +1,26 @@
+{
+  "name": "heirloom-climb",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "type": "module",
+  "description": "HD-2D gothic auto-battler roguelite RPG built on @slu/web-shell. Every heir dies. Every heirloom remembers.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "check": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "sim:balance": "vitest run tests/sim.balance.test.ts"
+  },
+  "dependencies": {
+    "@slu/web-shell": "github:mikeylambo/Web-Game-Shell-v1.02#main",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.180.0",
+    "typescript": "^5.8.3",
+    "vite": "^7.3.7",
+    "vitest": "^3.2.4"
+  }
+}
