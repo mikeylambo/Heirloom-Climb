@@ -363,8 +363,8 @@ body,
 }
 
 .battle-equip-box {
-  padding: 8px 10px;
-  max-width: 310px;
+  padding: 8px 11px;
+  max-width: 340px;
   font-size: 12px;
 }
 
@@ -375,7 +375,8 @@ body,
 .battle-center-box {
   padding: 7px 16px;
   text-align: center;
-  min-width: 210px;
+  min-width: 248px;
+  white-space: nowrap;
 }
 
 .battle-controls {
@@ -475,18 +476,17 @@ body,
 }
 
 .tip-banner {
-  position: fixed;
-  top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
+  position: relative;
+  margin: 0 auto 6px;
   z-index: 40;
-  max-width: min(640px, calc(100% - 24px));
-  padding: 8px 14px;
+  width: min(740px, 100%);
+  padding: 7px 14px;
   display: flex;
   align-items: center;
   gap: 12px;
   font-size: 12px;
   border-color: var(--ff-gold);
+  flex-shrink: 0;
 }
 
 .float-num {

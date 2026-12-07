@@ -49,12 +49,12 @@ function heirloomDetailsHtml(item: HeirloomItem, compact = false): string {
   const color = item.awakening ? "var(--ff-gold)" : item.curses.length > 0 ? "var(--ff-violet)" : "#fff";
 
   return `
-    <div class="row row--between">
-      <div class="row" style="gap:6px;min-width:0">
+    <div class="row row--between" style="gap:6px;align-items:flex-start">
+      <div class="row" style="gap:6px;min-width:0;flex:1">
         ${iconSvg(item.icon, color)}
-        <strong style="color:${color};font-family:var(--font-serif);font-size:${compact ? "13px" : "15px"};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(display)}</strong>
+        <strong style="color:${color};font-family:var(--font-serif);font-size:${compact ? "13px" : "15px"};line-height:1.2;word-break:break-word">${esc(display)}</strong>
       </div>
-      <span class="ff-label">${esc(item.rarity)} ${esc(item.slot)}</span>
+      <span class="ff-label" style="flex-shrink:0;white-space:nowrap">${esc(item.rarity)} ${esc(item.slot)}</span>
     </div>
     <div class="stat-pills">${statPillsHtml(stats)}</div>
     <div class="stat-pills">

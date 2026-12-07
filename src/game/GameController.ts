@@ -530,7 +530,7 @@ export class GameController {
         this.render();
         break;
       case "cycle-quality": {
-        const order: ("low" | "med" | "high")[] = ["low", "med", "high"];
+        const order: ("low" | "med" | "high")[] = ["high", "med", "low"];
         this.quality = order[(order.indexOf(this.quality) + 1) % order.length]!;
         this.stage.setQuality(this.quality);
         this.audio.playSfx("ui.cursor");
@@ -1024,7 +1024,7 @@ export class GameController {
     }
 
     if (this.activeTipKey && FIRST_RUN_TIPS[this.activeTipKey] && !this.paused && this.screen !== "battle") {
-      html += renderTipBanner(FIRST_RUN_TIPS[this.activeTipKey]!);
+      html = renderTipBanner(FIRST_RUN_TIPS[this.activeTipKey]!) + html;
     }
 
     if (this.paused) {
