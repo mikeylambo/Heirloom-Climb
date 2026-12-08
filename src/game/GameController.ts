@@ -121,6 +121,7 @@ export class GameController {
 
   private constructor(
     private readonly uiRoot: HTMLElement,
+    private readonly overheadRoot: HTMLElement,
     stage: HD2DStage,
     audio: SemanticAudio,
     shell: SLUWebShell<any>,
@@ -142,7 +143,12 @@ export class GameController {
     this.startLoop();
   }
 
-  static async boot(canvas: HTMLCanvasElement, floatingRoot: HTMLElement, uiRoot: HTMLElement): Promise<GameController> {
+  static async boot(
+    canvas: HTMLCanvasElement,
+    overheadRoot: HTMLElement,
+    floatingRoot: HTMLElement,
+    uiRoot: HTMLElement
+  ): Promise<GameController> {
     installMobileViewportPolicy({});
     const storage = new BrowserStorage("heirloom-climb");
     const settings = SettingsStore.core(storage);
@@ -188,7 +194,7 @@ export class GameController {
     const { save } = deserializeDynasty(rawSave);
     const floats = new FloatingTextLayer(floatingRoot);
 
-    return new GameController(uiRoot, stage, audio, shell, floats, save);
+    return new GameController(uiRoot, overheadRoot, stage, audio, shell, floats, save);
   }
 
   private persistSave(): void {
@@ -795,7 +801,7 @@ export class GameController {
           break;
         }
         case "boss.windup":
-          this.stage.getActor(ev.attackerId)?.triggerWindup(true);
+          this.stage.setBossTelegraph(ev.attackerId);
           this.audio.playSfx("combat.boss_windup");
           this.showBanner(`⚠ ${ev.specialName.toUpperCase()}!`, 1.1);
           break;
@@ -891,6 +897,7 @@ export class GameController {
       this.pollGamepad(realDt);
       const { simDt, presentationDt } = this.stage.stepAndRender(realDt);
       this.floats.update(presentationDt);
+      this.syncOverheadBars();
 
       if (this.bannerTimer > 0) {
         this.bannerTimer = Math.max(0, this.bannerTimer - presentationDt);
@@ -920,6 +927,26 @@ export class GameController {
       }
     };
     this.rafId = requestAnimationFrame(frame);
+  }
+
+  private syncOverheadBars(): void {
+    if (this.screen !== "battle" || !this.battle || this.paused) {
+      if (this.overheadRoot.childElementCount > 0) this.overheadRoot.innerHTML = "";
+      return;
+    }
+    let html = "";
+    for (const e of this.battle.enemies) {
+      if (!e.alive) continue;
+      const pos = this.stage.projectUnitHeadToScreen(e.id);
+      if (!pos) continue;
+      const pct = Math.max(0, Math.min(100, (e.hp / Math.max(1, e.maxHp)) * 100));
+      const tag = `${e.isBoss ? "♛ " : ""}${e.name}${e.pendingSpecial ? " ⚠" : ""}`;
+      html += `<div class="overhead-bar ${e.isBoss ? "overhead-bar--boss" : ""}" style="left:${pos.x.toFixed(1)}px;top:${(pos.y - 8).toFixed(1)}px">
+        <div class="overhead-bar__name">${tag}</div>
+        <div class="overhead-bar__track"><div class="overhead-bar__fill" style="width:${pct.toFixed(1)}%"></div></div>
+      </div>`;
+    }
+    this.overheadRoot.innerHTML = html;
   }
 
   private finishBattleTransition(): void {

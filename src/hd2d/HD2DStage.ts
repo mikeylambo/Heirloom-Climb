@@ -15,14 +15,25 @@ export interface HD2DStageOptions {
 
 interface CandleStand {
   light: THREE.PointLight;
-  flame: THREE.Mesh;
+  flames: THREE.Mesh[];
+  halos: THREE.Mesh[];
   baseIntensity: number;
   phase: number;
 }
 
+interface SlashArcFx {
+  mesh: THREE.Mesh;
+  age: number;
+  life: number;
+  startRot: number;
+  endRot: number;
+}
+
 /**
- * Reusable HD-2D Battle Diorama Stage built directly on @slu/web-shell's LookKit & FeelDirector.
- * Designed so future SLU games can reuse src/hd2d/ as a drop-in HD-2D renderer module.
+ * Cathedral-Grade Reusable HD-2D Battle Diorama built on @slu/web-shell LookKit & FeelDirector.
+ * Features normal-mapped stone & pixel billboards, embroidered battle runner, vaulted gothic arches,
+ * volumetric moonlit god-ray shafts, 3-candle candelabras, dynamic slash arcs, boss telegraph runes,
+ * tilt-shift bokeh DoF, and reflective Flooded Catacombs water.
  */
 export class HD2DStage {
   readonly renderer: THREE.WebGLRenderer;
@@ -34,7 +45,9 @@ export class HD2DStage {
   private readonly dofPass: BokehDofPass;
   private readonly water: WaterPlane;
   private readonly floorMesh: THREE.Mesh;
+  private readonly carpetMesh: THREE.Mesh;
   private readonly backWallMesh: THREE.Mesh;
+  private readonly godRays: THREE.Mesh[] = [];
   private readonly ambientLight: THREE.HemisphereLight;
   private readonly moonLight: THREE.DirectionalLight;
   private readonly keyLight: THREE.DirectionalLight;
@@ -42,8 +55,14 @@ export class HD2DStage {
   private readonly motes: THREE.Points;
   private readonly motePhases: Float32Array;
   private readonly actors = new Map<string, PixelBillboard>();
-  private readonly baseCameraPos = new THREE.Vector3(0, 3.05, 8.9);
-  private readonly baseCameraLook = new THREE.Vector3(0, 1.15, -0.3);
+  private readonly slashArcs: SlashArcFx[] = [];
+  private readonly bossRuneRing: THREE.Mesh;
+  private bossRuneTargetId: string | null = null;
+
+  private readonly baseCameraPos = new THREE.Vector3(0, 2.85, 8.6);
+  private readonly baseCameraLook = new THREE.Vector3(0, 1.25, -0.45);
+  private cameraZoomTarget = 0;
+  private cameraZoom = 0;
 
   private biome: BiomeId = "crypt";
   private elapsed = 0;
@@ -66,46 +85,42 @@ export class HD2DStage {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.22;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color("#090712");
-    this.scene.fog = new THREE.FogExp2("#0d0a1a", 0.048);
+    this.scene.background = new THREE.Color("#07050f");
+    this.scene.fog = new THREE.FogExp2("#0c081a", 0.044);
 
-    this.camera = new THREE.PerspectiveCamera(33, 16 / 9, 0.2, 60);
+    this.camera = new THREE.PerspectiveCamera(32, 16 / 9, 0.2, 60);
     this.camera.position.copy(this.baseCameraPos);
     this.camera.lookAt(this.baseCameraLook);
 
-    // Register live HD-2D tunables for ?tune panel
     this.hd2dTuned = tunables.define("hd2d", {
-      fov: { min: 22, max: 50, step: 1, default: 33 },
-      dofBlur: { min: 0, max: 7, step: 0.2, default: 3.4 },
-      dofFocusY: { min: 0.2, max: 0.7, step: 0.02, default: 0.44 },
-      candleIntensity: { min: 0.5, max: 6, step: 0.1, default: 2.9 },
-      flickerAmount: { min: 0, max: 1, step: 0.05, default: 0.32 }
+      fov: { min: 22, max: 48, step: 1, default: 32 },
+      dofBlur: { min: 0, max: 7, step: 0.2, default: 3.0 },
+      dofFocusY: { min: 0.2, max: 0.7, step: 0.02, default: 0.45 },
+      candleIntensity: { min: 0.5, max: 6, step: 0.1, default: 3.3 },
+      flickerAmount: { min: 0, max: 1, step: 0.05, default: 0.3 }
     });
 
-    // Wire @slu/web-shell LookKit (PostStack + GPU instanced VfxRuntime)
     this.look = createLook({
       renderer: this.renderer,
       scene: this.scene,
       camera: this.camera,
-      particles: 600
+      particles: 750
     });
 
-    // Tune SLU post stack for gothic HD-2D clarity
-    this.look.post.tuned.values.bloomThreshold = 0.68;
-    this.look.post.tuned.values.bloomStrength = 0.62;
-    this.look.post.tuned.values.bloomRadius = 0.52;
-    this.look.post.tuned.values.vignetteAmount = 0.48;
-    this.look.post.tuned.values.grainAmount = 0.018;
-    this.look.post.tuned.values.saturation = 1.12;
+    // Crisp gothic HD-2D post-processing calibration
+    this.look.post.tuned.values.bloomThreshold = 0.62;
+    this.look.post.tuned.values.bloomStrength = 0.72;
+    this.look.post.tuned.values.bloomRadius = 0.56;
+    this.look.post.tuned.values.vignetteAmount = 0.52;
+    this.look.post.tuned.values.grainAmount = 0.016;
+    this.look.post.tuned.values.saturation = 1.14;
 
-    // Insert our reusable Tilt-Shift Bokeh DoF pass into LookKit's composer
     this.dofPass = new BokehDofPass();
     this.look.post.composer.passes.splice(2, 0, this.dofPass);
 
-    // Wire @slu/web-shell FeelDirector (hitstop + trauma shake + VFX + post + audio)
     this.feel = new FeelDirector({
       vfx: (id, ctx) => this.look.play(id, ctx),
       post: (id, amount) => this.look.pulse(id, amount),
@@ -114,79 +129,114 @@ export class HD2DStage {
     });
 
     // ─── LIGHTING ──────────────────────────────────────────────────────────
-    this.ambientLight = new THREE.HemisphereLight("#6a5a9e", "#140e1c", 0.75);
+    this.ambientLight = new THREE.HemisphereLight("#7c68b8", "#161020", 0.85);
     this.scene.add(this.ambientLight);
 
-    this.keyLight = new THREE.DirectionalLight("#ffd9a8", 1.15);
-    this.keyLight.position.set(2.5, 8.5, 4.5);
+    this.keyLight = new THREE.DirectionalLight("#ffe0b2", 1.25);
+    this.keyLight.position.set(2.4, 9.0, 4.8);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.camera.near = 1;
-    this.keyLight.shadow.camera.far = 22;
-    this.keyLight.shadow.camera.left = -8;
-    this.keyLight.shadow.camera.right = 8;
-    this.keyLight.shadow.camera.top = 6;
-    this.keyLight.shadow.camera.bottom = -6;
+    this.keyLight.shadow.camera.far = 24;
+    this.keyLight.shadow.camera.left = -8.5;
+    this.keyLight.shadow.camera.right = 8.5;
+    this.keyLight.shadow.camera.top = 6.5;
+    this.keyLight.shadow.camera.bottom = -6.5;
     this.scene.add(this.keyLight);
 
-    this.moonLight = new THREE.DirectionalLight("#7b62d9", 0.95);
-    this.moonLight.position.set(-4, 5.5, -5.5);
+    this.moonLight = new THREE.DirectionalLight("#8a70f0", 1.1);
+    this.moonLight.position.set(-3.5, 6.2, -5.5);
     this.scene.add(this.moonLight);
 
-    // ─── ARCHITECTURE ──────────────────────────────────────────────────────
-    const floorGeo = new THREE.PlaneGeometry(18, 11);
+    // ─── FLOOR & EMBROIDERED CATHEDRAL RUNNER ──────────────────────────────
+    const floorTex = spriteManifest.getFlagstoneTextures("crypt");
+    const floorGeo = new THREE.PlaneGeometry(20, 12);
     floorGeo.rotateX(-Math.PI / 2);
     const floorMat = new THREE.MeshStandardMaterial({
-      map: spriteManifest.getFlagstoneTexture("crypt"),
-      roughness: 0.92,
-      metalness: 0.04
+      map: floorTex.map,
+      normalMap: floorTex.normalMap,
+      normalScale: new THREE.Vector2(1.4, 1.4),
+      roughness: 0.78,
+      metalness: 0.1
     });
     this.floorMesh = new THREE.Mesh(floorGeo, floorMat);
     this.floorMesh.receiveShadow = true;
     this.scene.add(this.floorMesh);
 
-    const wallGeo = new THREE.PlaneGeometry(18, 8.4);
+    const carpetGeo = new THREE.PlaneGeometry(11.4, 2.35);
+    carpetGeo.rotateX(-Math.PI / 2);
+    const carpetMat = new THREE.MeshStandardMaterial({
+      map: spriteManifest.getCarpetTexture("crypt"),
+      roughness: 0.94,
+      metalness: 0.04,
+      transparent: true,
+      opacity: 0.92
+    });
+    this.carpetMesh = new THREE.Mesh(carpetGeo, carpetMat);
+    this.carpetMesh.position.set(0.3, 0.015, 0.25);
+    this.carpetMesh.receiveShadow = true;
+    this.scene.add(this.carpetMesh);
+
+    // ─── GRAND CATHEDRAL BACKDROP WALL ─────────────────────────────────────
+    const wallGeo = new THREE.PlaneGeometry(17.5, 9.8);
     const wallMat = new THREE.MeshStandardMaterial({
       map: spriteManifest.getBackdropTexture("crypt"),
-      roughness: 0.95,
-      metalness: 0.04,
-      emissive: new THREE.Color("#2a1d4d"),
-      emissiveIntensity: 0.25
+      roughness: 0.92,
+      metalness: 0.05,
+      emissive: new THREE.Color("#2b1e4d"),
+      emissiveIntensity: 0.34
     });
     this.backWallMesh = new THREE.Mesh(wallGeo, wallMat);
-    this.backWallMesh.position.set(0, 4.15, -3.9);
+    this.backWallMesh.position.set(0, 4.45, -4.35);
     this.scene.add(this.backWallMesh);
 
-    // Carved gothic stone pillars (midground + foreground bokeh-framing pillars)
-    this.buildPillars();
+    // ─── 3D GOTHIC ARCHITECTURE, SARCOPHAGI & GOD RAYS ─────────────────────
+    this.buildGothicArchitecture();
+    this.buildVolumetricGodRays();
 
-    // 4 ornate candle stands with flickering flames & real PointLights
-    this.buildCandleStand(-4.4, -1.6, 0.3);
-    this.buildCandleStand(4.4, -1.6, 1.9);
-    this.buildCandleStand(-3.2, 1.85, 3.4);
-    this.buildCandleStand(3.2, 1.85, 4.7);
+    // 4 ornate multi-candle wrought-iron candelabras
+    this.buildCandelabra(-4.3, -1.75, 0.3);
+    this.buildCandelabra(4.5, -1.75, 1.9);
+    this.buildCandelabra(-3.6, 1.95, 3.4);
+    this.buildCandelabra(3.8, 1.95, 4.7);
 
-    // Reflective dark water layer (shown in Flooded Catacombs)
-    this.water = new WaterPlane(18, 11);
+    // Boss Telegraph Rotating Arcane Ground Rune Ring
+    const runeGeo = new THREE.RingGeometry(0.95, 1.48, 32);
+    runeGeo.rotateX(-Math.PI / 2);
+    const runeMat = new THREE.MeshBasicMaterial({
+      color: "#ff5c72",
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    this.bossRuneRing = new THREE.Mesh(runeGeo, runeMat);
+    this.bossRuneRing.position.y = 0.075;
+    this.bossRuneRing.visible = false;
+    this.scene.add(this.bossRuneRing);
+
+    // Dark reflective rippling water layer (Flooded Catacombs)
+    this.water = new WaterPlane(20, 12);
     this.scene.add(this.water.mesh);
 
-    // Floating candle embers / atmospheric dust motes
-    const moteCount = 65;
+    // Floating candle embers / cathedral dust motes
+    const moteCount = 95;
     const positions = new Float32Array(moteCount * 3);
     this.motePhases = new Float32Array(moteCount);
     for (let i = 0; i < moteCount; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 12;
-      positions[i * 3 + 1] = 0.4 + Math.random() * 4.2;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 6;
+      positions[i * 3] = (Math.random() - 0.5) * 13;
+      positions[i * 3 + 1] = 0.3 + Math.random() * 4.8;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 7;
       this.motePhases[i] = Math.random() * Math.PI * 2;
     }
     const moteGeo = new THREE.BufferGeometry();
     moteGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     const moteMat = new THREE.PointsMaterial({
-      color: "#ffcf78",
-      size: 0.075,
+      color: "#ffd685",
+      size: 0.08,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.78,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     });
@@ -196,78 +246,212 @@ export class HD2DStage {
     this.resize(window.innerWidth, window.innerHeight, Math.min(window.devicePixelRatio || 1, 2));
   }
 
-  private buildPillars(): void {
-    const pillarMat = new THREE.MeshStandardMaterial({
-      color: "#2a2538",
-      roughness: 0.9,
-      metalness: 0.08
+  private buildGothicArchitecture(): void {
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: "#2b253a",
+      roughness: 0.88,
+      metalness: 0.1
     });
-    const capMat = new THREE.MeshStandardMaterial({
-      color: "#3d3652",
-      roughness: 0.85,
-      metalness: 0.12
+    const trimMat = new THREE.MeshStandardMaterial({
+      color: "#433a59",
+      roughness: 0.8,
+      metalness: 0.18
+    });
+    const goldAccentMat = new THREE.MeshStandardMaterial({
+      color: "#b8913b",
+      roughness: 0.45,
+      metalness: 0.75
     });
 
-    const placements: [number, number, number][] = [
-      [-6.1, -2.5, 0.95],
-      [6.1, -2.5, 0.95],
-      [-2.5, -3.2, 0.72],
-      [2.5, -3.2, 0.72],
-      // Foreground corner pillars that catch crisp bokeh blur
-      [-5.1, 3.6, 1.15],
-      [5.1, 3.6, 1.15]
+    // Fluted gothic columns with plinths & capitals
+    const columns: [number, number, number][] = [
+      [-6.0, -2.8, 1.0],
+      [6.0, -2.8, 1.0],
+      [-5.6, 0.3, 0.95],
+      [5.8, 0.3, 0.95],
+      // Foreground bokeh-framed columns
+      [-5.3, 3.7, 1.25],
+      [5.3, 3.7, 1.25]
     ];
 
-    for (const [x, z, scale] of placements) {
-      const g = new THREE.Group();
-      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.85 * scale, 6.5, 0.85 * scale), pillarMat);
-      shaft.position.y = 3.25;
+    for (const [x, z, s] of columns) {
+      const col = new THREE.Group();
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * s, 0.46 * s, 6.8, 10), stoneMat);
+      shaft.position.y = 3.4;
       shaft.castShadow = true;
       shaft.receiveShadow = true;
-      g.add(shaft);
+      col.add(shaft);
 
-      const base = new THREE.Mesh(new THREE.BoxGeometry(1.15 * scale, 0.45, 1.15 * scale), capMat);
-      base.position.y = 0.225;
-      g.add(base);
+      // Stepped plinth base
+      const base1 = new THREE.Mesh(new THREE.BoxGeometry(1.25 * s, 0.38, 1.25 * s), trimMat);
+      base1.position.y = 0.19;
+      col.add(base1);
+      const base2 = new THREE.Mesh(new THREE.BoxGeometry(1.0 * s, 0.28, 1.0 * s), stoneMat);
+      base2.position.y = 0.52;
+      col.add(base2);
 
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.18 * scale, 0.4, 1.18 * scale), capMat);
-      cap.position.y = 5.6;
-      g.add(cap);
+      // Carved gold band & gothic capital
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.5 * s, 0.48 * s, 0.12, 10), goldAccentMat);
+      ring.position.y = 4.9;
+      col.add(ring);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.22 * s, 0.36, 1.22 * s), trimMat);
+      cap.position.y = 5.3;
+      col.add(cap);
 
-      g.position.set(x, 0, z);
-      this.scene.add(g);
+      col.position.set(x, 0, z);
+      this.scene.add(col);
+    }
+
+    // Overhead gothic stone transverse vault rib framing the upper screen
+    const archRib = new THREE.Mesh(new THREE.TorusGeometry(6.2, 0.28, 8, 28, Math.PI), stoneMat);
+    archRib.position.set(0, 3.1, -2.8);
+    this.scene.add(archRib);
+
+    // Carved Royal Crypt Sarcophagi flanking left & right rear edges
+    for (const sx of [-4.9, 5.1]) {
+      const tomb = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.72, 2.3), stoneMat);
+      body.position.y = 0.36;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      tomb.add(body);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.18, 2.42), trimMat);
+      lid.position.y = 0.8;
+      tomb.add(lid);
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.06, 1.2), goldAccentMat);
+      crest.position.y = 0.91;
+      tomb.add(crest);
+      tomb.position.set(sx, 0, -1.2);
+      tomb.rotation.y = sx < 0 ? 0.18 : -0.18;
+      this.scene.add(tomb);
     }
   }
 
-  private buildCandleStand(x: number, z: number, phase: number): void {
+  private buildVolumetricGodRays(): void {
+    const rayConfigs: { x: number; rotZ: number; width: number; opacity: number }[] = [
+      { x: -1.35, rotZ: -0.22, width: 2.3, opacity: 0.11 },
+      { x: 0.1, rotZ: -0.16, width: 3.1, opacity: 0.14 },
+      { x: 1.55, rotZ: -0.11, width: 2.2, opacity: 0.09 }
+    ];
+
+    // Soft vertical gradient texture for volumetric shafts
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 128;
+    const ctx = c.getContext("2d")!;
+    const g = ctx.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, "rgba(255,255,255,0.0)");
+    g.addColorStop(0.22, "rgba(255,255,255,0.85)");
+    g.addColorStop(0.85, "rgba(255,255,255,0.18)");
+    g.addColorStop(1, "rgba(255,255,255,0.0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 128);
+    const hFade = ctx.createLinearGradient(0, 0, 64, 0);
+    hFade.addColorStop(0, "rgba(0,0,0,1)");
+    hFade.addColorStop(0.25, "rgba(0,0,0,0)");
+    hFade.addColorStop(0.75, "rgba(0,0,0,0)");
+    hFade.addColorStop(1, "rgba(0,0,0,1)");
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = hFade;
+    ctx.fillRect(0, 0, 64, 128);
+    const rayTex = new THREE.CanvasTexture(c);
+
+    for (const rc of rayConfigs) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: rayTex,
+        color: "#b79cff",
+        transparent: true,
+        opacity: rc.opacity,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(rc.width, 8.2), mat);
+      mesh.position.set(rc.x, 3.6, -2.2);
+      mesh.rotation.z = rc.rotZ;
+      this.scene.add(mesh);
+      this.godRays.push(mesh);
+    }
+  }
+
+  private buildCandelabra(x: number, z: number, phase: number): void {
     const group = new THREE.Group();
-    const ironMat = new THREE.MeshStandardMaterial({ color: "#221e2b", roughness: 0.65, metalness: 0.7 });
-    const waxMat = new THREE.MeshStandardMaterial({ color: "#e8dfc5", roughness: 0.85 });
+    const ironMat = new THREE.MeshStandardMaterial({ color: "#1d1826", roughness: 0.55, metalness: 0.78 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: "#d4a942", roughness: 0.4, metalness: 0.8 });
+    const waxMat = new THREE.MeshStandardMaterial({ color: "#efe6cc", roughness: 0.82 });
 
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.14, 1.55, 6), ironMat);
-    stem.position.y = 0.78;
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.34, 0.22, 8), ironMat);
+    foot.position.y = 0.11;
+    group.add(foot);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.1, 1.55, 7), ironMat);
+    stem.position.y = 0.94;
     group.add(stem);
+    const crossbar = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.06, 0.06), goldMat);
+    crossbar.position.y = 1.68;
+    group.add(crossbar);
 
-    const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.14, 0.12, 8), ironMat);
-    dish.position.y = 1.56;
-    group.add(dish);
+    const flames: THREE.Mesh[] = [];
+    const halos: THREE.Mesh[] = [];
 
-    const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.42, 7), waxMat);
-    candle.position.y = 1.82;
-    group.add(candle);
+    for (const [ox, oy] of [[-0.28, 1.72], [0, 1.84], [0.28, 1.72]] as const) {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.06, 0.08, 7), goldMat);
+      cup.position.set(ox, oy, 0);
+      group.add(cup);
 
-    const flameMat = new THREE.MeshBasicMaterial({ color: "#ffcf6e" });
-    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.28, 5), flameMat);
-    flame.position.y = 2.15;
-    group.add(flame);
+      const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.34, 7), waxMat);
+      candle.position.set(ox, oy + 0.19, 0);
+      group.add(candle);
 
-    const light = new THREE.PointLight("#ff9f45", 2.9, 10.5, 1.7);
-    light.position.y = 2.35;
+      const flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.065, 0.24, 5),
+        new THREE.MeshBasicMaterial({ color: "#ffe082" })
+      );
+      flame.position.set(ox, oy + 0.46, 0);
+      group.add(flame);
+      flames.push(flame);
+
+      const halo = new THREE.Mesh(
+        new THREE.CircleGeometry(0.32, 12),
+        new THREE.MeshBasicMaterial({
+          color: "#ff9e3d",
+          transparent: true,
+          opacity: 0.24,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        })
+      );
+      halo.position.set(ox, oy + 0.46, 0.05);
+      group.add(halo);
+      halos.push(halo);
+    }
+
+    const light = new THREE.PointLight("#ffa447", 3.3, 12.0, 1.55);
+    light.position.y = 2.45;
     group.add(light);
 
     group.position.set(x, 0, z);
     this.scene.add(group);
-    this.candles.push({ light, flame, baseIntensity: 2.9, phase });
+    this.candles.push({ light, flames, halos, baseIntensity: 3.3, phase });
+  }
+
+  private spawnSlashArc(pos: THREE.Vector3, colorHex: string, heavy: boolean, fromHero: boolean): void {
+    const geo = new THREE.RingGeometry(heavy ? 0.55 : 0.42, heavy ? 1.25 : 0.92, 18, 1, -0.9, 1.8);
+    const mat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(colorHex),
+      transparent: true,
+      opacity: 0.95,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(pos.x, pos.y + 0.1, pos.z + 0.35);
+    const startRot = fromHero ? 0.9 : Math.PI - 0.9;
+    const endRot = fromHero ? -1.1 : Math.PI + 1.1;
+    mesh.rotation.z = startRot;
+    this.scene.add(mesh);
+    this.slashArcs.push({ mesh, age: 0, life: heavy ? 0.28 : 0.2, startRot, endRot });
   }
 
   setBiome(biome: BiomeId): void {
@@ -275,28 +459,39 @@ export class HD2DStage {
     this.biome = biome;
     const isCat = biome === "catacombs";
 
-    this.scene.background = new THREE.Color(isCat ? "#04111a" : "#090712");
-    this.scene.fog = new THREE.FogExp2(isCat ? "#07202b" : "#0d0a1a", isCat ? 0.056 : 0.048);
+    this.scene.background = new THREE.Color(isCat ? "#03101a" : "#07050f");
+    this.scene.fog = new THREE.FogExp2(isCat ? "#06202e" : "#0c081a", isCat ? 0.052 : 0.044);
 
+    const floorTex = spriteManifest.getFlagstoneTextures(biome);
     const floorMat = this.floorMesh.material as THREE.MeshStandardMaterial;
-    floorMat.map = spriteManifest.getFlagstoneTexture(biome);
+    floorMat.map = floorTex.map;
+    floorMat.normalMap = floorTex.normalMap;
     floorMat.needsUpdate = true;
+
+    const carpetMat = this.carpetMesh.material as THREE.MeshStandardMaterial;
+    carpetMat.map = spriteManifest.getCarpetTexture(biome);
+    carpetMat.opacity = isCat ? 0.5 : 0.92;
+    carpetMat.needsUpdate = true;
 
     const wallMat = this.backWallMesh.material as THREE.MeshStandardMaterial;
     wallMat.map = spriteManifest.getBackdropTexture(biome);
-    wallMat.emissive.set(isCat ? "#114857" : "#2a1d4d");
+    wallMat.emissive.set(isCat ? "#0f4e61" : "#2b1e4d");
     wallMat.needsUpdate = true;
 
-    this.ambientLight.color.set(isCat ? "#3c99a8" : "#6a5a9e");
-    this.keyLight.color.set(isCat ? "#a8f0f5" : "#ffd9a8");
-    this.moonLight.color.set(isCat ? "#38e8df" : "#7b62d9");
+    this.ambientLight.color.set(isCat ? "#40a8ba" : "#7c68b8");
+    this.keyLight.color.set(isCat ? "#b8f6fa" : "#ffe0b2");
+    this.moonLight.color.set(isCat ? "#47f5eb" : "#8a70f0");
 
+    for (const ray of this.godRays) {
+      (ray.material as THREE.MeshBasicMaterial).color.set(isCat ? "#6ef5ed" : "#b79cff");
+    }
     for (const c of this.candles) {
-      c.light.color.set(isCat ? "#4af2ea" : "#ff9f45");
-      (c.flame.material as THREE.MeshBasicMaterial).color.set(isCat ? "#8ffffa" : "#ffcf6e");
+      c.light.color.set(isCat ? "#52f7ee" : "#ffa447");
+      for (const fl of c.flames) (fl.material as THREE.MeshBasicMaterial).color.set(isCat ? "#b3fffb" : "#ffe082");
+      for (const ha of c.halos) (ha.material as THREE.MeshBasicMaterial).color.set(isCat ? "#3de8e0" : "#ff9e3d");
     }
 
-    (this.motes.material as THREE.PointsMaterial).color.set(isCat ? "#7afff6" : "#ffcf78");
+    (this.motes.material as THREE.PointsMaterial).color.set(isCat ? "#7afff6" : "#ffd685");
     this.water.setVisible(isCat);
   }
 
@@ -304,8 +499,9 @@ export class HD2DStage {
     this.quality = quality;
     this.look.post.tuned.values.quality = quality;
     this.look.post.tuned.values.bloom = quality !== "low";
-    this.dofPass.setParams({ enabled: quality !== "low", blurRadius: quality === "high" ? 3.5 : 2.3 });
+    this.dofPass.setParams({ enabled: quality !== "low", blurRadius: quality === "high" ? 3.0 : 2.0 });
     this.renderer.shadowMap.enabled = quality !== "low";
+    for (const r of this.godRays) r.visible = quality !== "low";
   }
 
   setAccessibility(opts: { reducedMotion: boolean; flashes: number }): void {
@@ -313,59 +509,66 @@ export class HD2DStage {
     this.look.setAccessibility({ reducedMotion: opts.reducedMotion, flashes: opts.flashes });
   }
 
-  /** Spawns / replaces the active diorama actors for a battle or showcase (Title/Vane Hall). */
   setShowcaseActor(spriteKey: string, auraColor?: string): void {
     this.clearActors();
+    this.bossRuneTargetId = null;
+    this.bossRuneRing.visible = false;
+    this.cameraZoomTarget = 0.45;
     const hero = new PixelBillboard({
       texture: spriteManifest.getTexture(spriteKey),
-      width: 2.1,
-      height: 2.1,
+      normalMap: spriteManifest.getNormalMap(spriteKey),
+      width: 2.45,
+      height: 2.45,
       facing: "right",
       auraColor
     });
-    hero.setHome(0, 0, 0.25);
+    hero.setHome(0, 0, 0.35);
     this.scene.add(hero.root);
     this.actors.set("hero", hero);
   }
 
   syncBattleActors(hero: CombatantState, enemies: CombatantState[], heroAuraColor?: string): void {
     this.clearActors();
+    this.bossRuneTargetId = null;
+    this.bossRuneRing.visible = false;
+    this.cameraZoomTarget = enemies.some((e) => e.isBoss) ? 0.3 : 0;
 
     const heroActor = new PixelBillboard({
       texture: spriteManifest.getTexture(hero.spriteKey),
-      width: 2.05,
-      height: 2.05,
+      normalMap: spriteManifest.getNormalMap(hero.spriteKey),
+      width: 2.35,
+      height: 2.35,
       facing: "right",
       auraColor: heroAuraColor
     });
-    heroActor.setHome(-2.45, 0, 0.25);
+    heroActor.setHome(-2.35, 0, 0.25);
     this.scene.add(heroActor.root);
     this.actors.set(hero.id, heroActor);
 
     const count = enemies.length;
     for (let i = 0; i < count; i++) {
       const e = enemies[i]!;
-      const size = e.isBoss ? 3.15 : e.isRival ? 2.4 : 1.95;
+      const size = e.isBoss ? 3.5 : e.isRival ? 2.6 : 2.15;
       const aura = e.isBoss ? "#ff4d6d" : e.isRival ? "#ff7744" : e.isNemesis ? "#f5d061" : undefined;
       const actor = new PixelBillboard({
         texture: spriteManifest.getTexture(e.spriteKey),
+        normalMap: spriteManifest.getNormalMap(e.spriteKey),
         width: size,
         height: size,
         facing: "left",
         auraColor: aura
       });
 
-      // Stagger enemy formation cleanly in 3D depth so silhouettes never overlap
-      let ex = 2.3;
+      let ex = 2.35;
       let ez = 0.2;
       if (count === 2) {
-        ex = i === 0 ? 1.85 : 3.25;
-        ez = i === 0 ? 0.55 : -0.55;
+        ex = i === 0 ? 1.8 : 3.35;
+        ez = i === 0 ? 0.65 : -0.5;
       } else if (count === 3) {
-        const coords: [number, number][] = [[1.65, 0.65], [2.75, -0.35], [3.65, 0.45]];
+        const coords: [number, number][] = [[1.55, 0.7], [2.8, -0.45], [3.75, 0.5]];
         [ex, ez] = coords[i]!;
       } else if (count >= 4) {
-        const coords: [number, number][] = [[1.45, 0.75], [2.45, -0.55], [3.2, 0.6], [4.0, -0.35]];
+        const coords: [number, number][] = [[1.35, 0.8], [2.45, -0.6], [3.25, 0.65], [4.15, -0.35]];
         [ex, ez] = coords[Math.min(i, 3)]!;
       }
       actor.setHome(ex, 0, ez);
@@ -386,7 +589,20 @@ export class HD2DStage {
     return this.actors.get(id);
   }
 
+  setBossTelegraph(unitId: string | null): void {
+    this.bossRuneTargetId = unitId;
+    this.bossRuneRing.visible = unitId !== null;
+    if (unitId) {
+      const a = this.actors.get(unitId);
+      if (a) {
+        this.bossRuneRing.position.set(a.homePosition.x, 0.08, a.homePosition.z);
+        a.triggerWindup(true);
+      }
+    }
+  }
+
   playAttackVisual(attackerId: string, targetId: string, heavy: boolean, crit: boolean): void {
+    if (this.bossRuneTargetId === attackerId) this.setBossTelegraph(null);
     const atk = this.actors.get(attackerId);
     const tgt = this.actors.get(targetId);
     if (atk && tgt) {
@@ -394,15 +610,18 @@ export class HD2DStage {
       tgt.triggerHit(crit ? "#ffe066" : "#ff3d4d");
       const impactPos = tgt.getCenterWorldPosition();
       const dir = new THREE.Vector3().subVectors(tgt.homePosition, atk.homePosition).normalize();
+      const slashColor = crit ? "#ffe678" : attackerId === "hero" ? "#7df7ff" : "#ff5268";
+      this.spawnSlashArc(impactPos, slashColor, heavy || crit, attackerId === "hero");
+
       this.look.vfx.play("fx.impact.burst", {
         position: impactPos,
         direction: dir,
-        scale: crit ? 1.35 : heavy ? 1.15 : 0.8,
+        scale: crit ? 1.45 : heavy ? 1.2 : 0.85,
         tint: crit ? "highlight" : attackerId === "hero" ? "ember" : "danger"
       });
       if (crit || heavy) {
         this.feel.impact("hit.heavy", { position: impactPos, direction: dir });
-        this.look.post.pulse("chromatic.hit", crit ? 0.65 : 0.35);
+        this.look.post.pulse("chromatic.hit", crit ? 0.72 : 0.38);
       } else {
         this.feel.impact("hit.light", { position: impactPos, direction: dir });
       }
@@ -413,23 +632,24 @@ export class HD2DStage {
     const hero = this.actors.get("hero");
     if (!hero) return;
     const pos = hero.getCenterWorldPosition();
-    this.look.vfx.play("fx.shockwave.ring", { position: pos, scale: 1.4, tint: "highlight" });
-    this.look.post.pulse("bloom.flare", 0.75);
+    this.look.vfx.play("fx.shockwave.ring", { position: pos, scale: 1.55, tint: "highlight" });
+    this.look.post.pulse("bloom.flare", 0.85);
   }
 
   playDeathVisual(unitId: string, isBoss: boolean): void {
+    if (this.bossRuneTargetId === unitId) this.setBossTelegraph(null);
     const actor = this.actors.get(unitId);
     if (!actor) return;
     actor.triggerDeath();
     const pos = actor.getCenterWorldPosition();
     this.look.vfx.play(isBoss ? "fx.explosion" : "fx.smoke.puff", {
       position: pos,
-      scale: isBoss ? 1.8 : 1.0,
+      scale: isBoss ? 1.9 : 1.05,
       tint: isBoss ? "highlight" : "soul"
     });
     if (isBoss || unitId === "hero") {
       this.feel.impact("hit.kill", { position: pos });
-      this.look.post.pulse("vignette.squeeze", 0.7);
+      this.look.post.pulse("vignette.squeeze", 0.75);
     }
   }
 
@@ -439,7 +659,7 @@ export class HD2DStage {
     hero.triggerVictoryHop();
     this.look.vfx.play("fx.impact.burst", {
       position: hero.getHeadWorldPosition(),
-      scale: 1.4,
+      scale: 1.5,
       tint: "highlight"
     });
   }
@@ -462,60 +682,93 @@ export class HD2DStage {
     this.dofPass.setResolution(width * clampedDpr, height * clampedDpr);
   }
 
-  /** Steps FeelDirector (returning simDt for combat) and renders the HD-2D frame. */
   stepAndRender(realDt: number): { simDt: number; presentationDt: number } {
     const clampedDt = Math.min(realDt, 0.05);
     const step = this.feel.step(clampedDt);
     const dt = step.presentationDt;
     this.elapsed += dt;
 
-    // Apply live ?tune HD-2D values
     const t = this.hd2dTuned;
-    const targetFov = Number(t.fov ?? 33);
+    const targetFov = Number(t.fov ?? 32);
     if (Math.abs(this.camera.fov - targetFov) > 0.1) {
       this.camera.fov = targetFov;
       this.camera.updateProjectionMatrix();
     }
     this.dofPass.setParams({
       enabled: this.quality !== "low",
-      blurRadius: Number(t.dofBlur ?? 3.4),
-      focusY: Number(t.dofFocusY ?? 0.44)
+      blurRadius: Number(t.dofBlur ?? 3.0),
+      focusY: Number(t.dofFocusY ?? 0.45)
     });
 
-    // Flicker candles organically
-    const baseCandle = Number(t.candleIntensity ?? 2.9);
-    const flickerAmt = Number(t.flickerAmount ?? 0.32);
+    // Flicker 3-candle candelabras & additive glow halos
+    const baseCandle = Number(t.candleIntensity ?? 3.3);
+    const flickerAmt = Number(t.flickerAmount ?? 0.3);
     for (const c of this.candles) {
       const f =
-        Math.sin(this.elapsed * 9.5 + c.phase) * 0.5 +
-        Math.sin(this.elapsed * 21.3 + c.phase * 2.1) * 0.35 +
-        Math.sin(this.elapsed * 3.7 + c.phase) * 0.15;
+        Math.sin(this.elapsed * 9.2 + c.phase) * 0.5 +
+        Math.sin(this.elapsed * 21.7 + c.phase * 2.1) * 0.35 +
+        Math.sin(this.elapsed * 3.4 + c.phase) * 0.15;
       c.light.intensity = baseCandle * (1 + f * flickerAmt);
-      c.flame.scale.set(1 + f * 0.12, 1 + f * 0.24, 1 + f * 0.12);
+      for (let i = 0; i < c.flames.length; i++) {
+        c.flames[i]!.scale.set(1 + f * 0.12, 1 + f * 0.25, 1 + f * 0.12);
+        c.halos[i]!.scale.setScalar(1 + f * 0.18);
+      }
     }
 
-    // Drift ambient embers gently upward
+    // Subtle volumetric god-ray breathing
+    for (let i = 0; i < this.godRays.length; i++) {
+      const ray = this.godRays[i]!;
+      const mat = ray.material as THREE.MeshBasicMaterial;
+      mat.opacity = (i === 1 ? 0.14 : 0.1) * (0.85 + Math.sin(this.elapsed * 0.8 + i * 1.4) * 0.15);
+    }
+
+    // Boss telegraph rune ring animation
+    if (this.bossRuneRing.visible) {
+      this.bossRuneRing.rotation.z = this.elapsed * 2.4;
+      const mat = this.bossRuneRing.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.55 + Math.sin(this.elapsed * 14) * 0.28;
+      this.bossRuneRing.scale.setScalar(1 + Math.sin(this.elapsed * 10) * 0.08);
+    }
+
+    // Animate 3D crescent slash arcs
+    for (let i = this.slashArcs.length - 1; i >= 0; i--) {
+      const s = this.slashArcs[i]!;
+      s.age += dt;
+      if (s.age >= s.life) {
+        this.scene.remove(s.mesh);
+        s.mesh.geometry.dispose();
+        (s.mesh.material as THREE.Material).dispose();
+        this.slashArcs.splice(i, 1);
+        continue;
+      }
+      const u = s.age / s.life;
+      s.mesh.rotation.z = THREE.MathUtils.lerp(s.startRot, s.endRot, u);
+      s.mesh.scale.setScalar(0.85 + u * 0.45);
+      (s.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - u) * 0.95;
+    }
+
+    // Drift embers upward through light beams
     const posAttr = this.motes.geometry.getAttribute("position") as THREE.BufferAttribute;
     for (let i = 0; i < posAttr.count; i++) {
-      let y = posAttr.getY(i) + dt * 0.22;
-      if (y > 4.6) y = 0.35;
-      const x = posAttr.getX(i) + Math.sin(this.elapsed * 0.9 + this.motePhases[i]!) * dt * 0.08;
+      let y = posAttr.getY(i) + dt * 0.24;
+      if (y > 5.0) y = 0.3;
+      const x = posAttr.getX(i) + Math.sin(this.elapsed * 0.95 + this.motePhases[i]!) * dt * 0.1;
       posAttr.setXY(i, x, y);
     }
     posAttr.needsUpdate = true;
 
-    // Animate water & all actors
     if (this.biome === "catacombs") this.water.update(this.elapsed);
     for (const actor of this.actors.values()) actor.update(dt, this.elapsed);
 
-    // Subtle diorama sway + FeelDirector trauma shake
+    // Smooth cinematic camera breathing + zoom + trauma shake
+    this.cameraZoom = THREE.MathUtils.lerp(this.cameraZoom, this.cameraZoomTarget, Math.min(1, dt * 3));
     const sway = this.reducedMotion ? 0 : 1;
-    const shakeX = this.feel.shake.offset.x * 0.42 * sway;
-    const shakeY = this.feel.shake.offset.y * 0.42 * sway;
+    const shakeX = this.feel.shake.offset.x * 0.45 * sway;
+    const shakeY = this.feel.shake.offset.y * 0.45 * sway;
     this.camera.position.set(
-      this.baseCameraPos.x + Math.sin(this.elapsed * 0.38) * 0.14 * sway + shakeX,
-      this.baseCameraPos.y + Math.cos(this.elapsed * 0.29) * 0.06 * sway + shakeY,
-      this.baseCameraPos.z
+      this.baseCameraPos.x + Math.sin(this.elapsed * 0.35) * 0.16 * sway + shakeX,
+      this.baseCameraPos.y + Math.cos(this.elapsed * 0.27) * 0.06 * sway + shakeY - this.cameraZoom * 0.22,
+      this.baseCameraPos.z - this.cameraZoom * 1.15
     );
     this.camera.lookAt(this.baseCameraLook.x + shakeX * 0.4, this.baseCameraLook.y + shakeY * 0.4, this.baseCameraLook.z);
 

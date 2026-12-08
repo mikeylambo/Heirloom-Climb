@@ -2,6 +2,7 @@ import * as THREE from "three";
 
 export interface BillboardOptions {
   texture: THREE.Texture;
+  normalMap?: THREE.Texture;
   width: number;
   height: number;
   facing: "right" | "left";
@@ -47,11 +48,13 @@ export class PixelBillboard {
 
     this.material = new THREE.MeshStandardMaterial({
       map: options.texture,
+      normalMap: options.normalMap ?? null,
+      normalScale: new THREE.Vector2(1.15, 1.15),
       transparent: true,
       alphaTest: 0.45,
       side: THREE.DoubleSide,
-      roughness: 0.82,
-      metalness: 0.08,
+      roughness: 0.72,
+      metalness: 0.16,
       emissive: new THREE.Color("#000000"),
       emissiveIntensity: 0
     });
