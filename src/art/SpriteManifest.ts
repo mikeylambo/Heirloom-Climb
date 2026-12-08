@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import {
   forgeCarpetCanvas,
-  forgeCathedralBackdropCanvas,
   forgeCharacterCanvas,
   forgeFlagstoneCanvas,
   generateNormalMapCanvas
@@ -19,6 +18,7 @@ const SHIPPED_PNG_SPRITES = new Set<string>([
 ]);
 
 class SpriteManifestStore {
+  private readonly loader = new THREE.TextureLoader();
   private readonly textureCache = new Map<string, THREE.Texture>();
   private readonly normalCache = new Map<string, THREE.Texture>();
   private readonly dataUrlCache = new Map<string, string>();
@@ -34,43 +34,46 @@ class SpriteManifestStore {
   }
 
   getTexture(key: string): THREE.Texture {
-    let tex = this.textureCache.get(key);
-    if (tex) return tex;
+    const existing = this.textureCache.get(key);
+    if (existing) return existing;
+
+    if (SHIPPED_PNG_SPRITES.has(key)) {
+      const fileSlug = key.replace(/\./g, "-");
+      const tex = this.loader.load(`./sprites/${fileSlug}.png`, (loaded) => {
+        loaded.magFilter = THREE.NearestFilter;
+        loaded.minFilter = THREE.NearestFilter;
+        loaded.generateMipmaps = false;
+        loaded.colorSpace = THREE.SRGBColorSpace;
+        loaded.needsUpdate = true;
+        // Also update cached normal map once real image arrives
+        const img = loaded.image as HTMLImageElement | undefined;
+        const norm = this.normalCache.get(key);
+        if (img && norm) {
+          const tmp = document.createElement("canvas");
+          tmp.width = img.naturalWidth || 192;
+          tmp.height = img.naturalHeight || 192;
+          const tctx = tmp.getContext("2d")!;
+          tctx.drawImage(img, 0, 0, tmp.width, tmp.height);
+          norm.image = generateNormalMapCanvas(tmp, 1.8);
+          norm.needsUpdate = true;
+        }
+      });
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      this.textureCache.set(key, tex);
+      return tex;
+    }
 
     const canvas = this.getCanvas(key);
-    tex = new THREE.CanvasTexture(canvas);
+    const tex = new THREE.CanvasTexture(canvas);
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.NearestFilter;
     tex.generateMipmaps = false;
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
     this.textureCache.set(key, tex);
-
-    // Load authored PNG override from public/sprites/ when present
-    const fileSlug = key.replace(/\./g, "-");
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      tex!.image = img;
-      tex!.needsUpdate = true;
-      this.dataUrlCache.set(key, img.src);
-      // Rebuild normal map from the authored PNG so candle lights sculpt real pixel contours
-      const norm = this.normalCache.get(key);
-      if (norm) {
-        const tmp = document.createElement("canvas");
-        tmp.width = img.naturalWidth || 192;
-        tmp.height = img.naturalHeight || 192;
-        const tctx = tmp.getContext("2d")!;
-        tctx.drawImage(img, 0, 0, tmp.width, tmp.height);
-        norm.image = generateNormalMapCanvas(tmp, 2.0);
-        norm.needsUpdate = true;
-      }
-    };
-    img.onerror = () => {
-      /* ArtForge sprite remains active when no custom PNG override is present. */
-    };
-    img.src = `./sprites/${fileSlug}.png`;
-
     return tex;
   }
 
@@ -129,22 +132,14 @@ class SpriteManifestStore {
     const existing = this.textureCache.get(cacheKey);
     if (existing) return existing;
 
-    const canvas = forgeCathedralBackdropCanvas(biome);
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.magFilter = THREE.LinearFilter;
-    tex.minFilter = THREE.LinearFilter;
-    tex.generateMipmaps = false;
+    const tex = this.loader.load(`./sprites/backdrop-${biome}.jpg`, (loaded) => {
+      loaded.magFilter = THREE.LinearFilter;
+      loaded.minFilter = THREE.LinearMipmapLinearFilter;
+      loaded.colorSpace = THREE.SRGBColorSpace;
+      loaded.needsUpdate = true;
+    });
     tex.colorSpace = THREE.SRGBColorSpace;
     this.textureCache.set(cacheKey, tex);
-
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      tex.image = img;
-      tex.needsUpdate = true;
-    };
-    img.onerror = () => {};
-    img.src = `./sprites/backdrop-${biome}.jpg`;
     return tex;
   }
 

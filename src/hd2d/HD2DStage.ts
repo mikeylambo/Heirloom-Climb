@@ -16,7 +16,7 @@ export interface HD2DStageOptions {
 interface CandleStand {
   light: THREE.PointLight;
   flames: THREE.Mesh[];
-  halos: THREE.Mesh[];
+  halos: THREE.Sprite[];
   baseIntensity: number;
   phase: number;
 }
@@ -89,7 +89,7 @@ export class HD2DStage {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color("#07050f");
-    this.scene.fog = new THREE.FogExp2("#0c081a", 0.044);
+    this.scene.fog = new THREE.FogExp2("#0c081a", 0.022);
 
     this.camera = new THREE.PerspectiveCamera(32, 16 / 9, 0.2, 60);
     this.camera.position.copy(this.baseCameraPos);
@@ -178,16 +178,13 @@ export class HD2DStage {
     this.scene.add(this.carpetMesh);
 
     // ─── GRAND CATHEDRAL BACKDROP WALL ─────────────────────────────────────
-    const wallGeo = new THREE.PlaneGeometry(17.5, 9.8);
-    const wallMat = new THREE.MeshStandardMaterial({
+    const wallGeo = new THREE.PlaneGeometry(18.6, 10.4);
+    const wallMat = new THREE.MeshBasicMaterial({
       map: spriteManifest.getBackdropTexture("crypt"),
-      roughness: 0.92,
-      metalness: 0.05,
-      emissive: new THREE.Color("#2b1e4d"),
-      emissiveIntensity: 0.34
+      color: new THREE.Color("#e8e2ff")
     });
     this.backWallMesh = new THREE.Mesh(wallGeo, wallMat);
-    this.backWallMesh.position.set(0, 4.45, -4.35);
+    this.backWallMesh.position.set(0, 3.65, -4.45);
     this.scene.add(this.backWallMesh);
 
     // ─── 3D GOTHIC ARCHITECTURE, SARCOPHAGI & GOD RAYS ─────────────────────
@@ -374,11 +371,27 @@ export class HD2DStage {
     }
   }
 
+  private createSoftGlowTexture(): THREE.CanvasTexture {
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 64;
+    const ctx = c.getContext("2d")!;
+    const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+    g.addColorStop(0, "rgba(255, 250, 220, 0.95)");
+    g.addColorStop(0.28, "rgba(255, 196, 105, 0.45)");
+    g.addColorStop(0.65, "rgba(255, 130, 45, 0.12)");
+    g.addColorStop(1, "rgba(255, 100, 20, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  }
+
   private buildCandelabra(x: number, z: number, phase: number): void {
     const group = new THREE.Group();
     const ironMat = new THREE.MeshStandardMaterial({ color: "#1d1826", roughness: 0.55, metalness: 0.78 });
     const goldMat = new THREE.MeshStandardMaterial({ color: "#d4a942", roughness: 0.4, metalness: 0.8 });
     const waxMat = new THREE.MeshStandardMaterial({ color: "#efe6cc", roughness: 0.82 });
+    const glowTex = this.createSoftGlowTexture();
 
     const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.34, 0.22, 8), ironMat);
     foot.position.y = 0.11;
@@ -391,7 +404,7 @@ export class HD2DStage {
     group.add(crossbar);
 
     const flames: THREE.Mesh[] = [];
-    const halos: THREE.Mesh[] = [];
+    const halos: THREE.Sprite[] = [];
 
     for (const [ox, oy] of [[-0.28, 1.72], [0, 1.84], [0.28, 1.72]] as const) {
       const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.06, 0.08, 7), goldMat);
@@ -403,25 +416,25 @@ export class HD2DStage {
       group.add(candle);
 
       const flame = new THREE.Mesh(
-        new THREE.ConeGeometry(0.065, 0.24, 5),
-        new THREE.MeshBasicMaterial({ color: "#ffe082" })
+        new THREE.ConeGeometry(0.05, 0.22, 5),
+        new THREE.MeshBasicMaterial({ color: "#ffe99e" })
       );
-      flame.position.set(ox, oy + 0.46, 0);
+      flame.position.set(ox, oy + 0.45, 0);
       group.add(flame);
       flames.push(flame);
 
-      const halo = new THREE.Mesh(
-        new THREE.CircleGeometry(0.32, 12),
-        new THREE.MeshBasicMaterial({
-          color: "#ff9e3d",
+      const halo = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: glowTex,
+          color: "#ffb454",
           transparent: true,
-          opacity: 0.24,
+          opacity: 0.72,
           blending: THREE.AdditiveBlending,
-          depthWrite: false,
-          side: THREE.DoubleSide
+          depthWrite: false
         })
       );
-      halo.position.set(ox, oy + 0.46, 0.05);
+      halo.position.set(ox, oy + 0.48, 0.06);
+      halo.scale.set(0.85, 0.85, 1);
       group.add(halo);
       halos.push(halo);
     }
@@ -460,7 +473,7 @@ export class HD2DStage {
     const isCat = biome === "catacombs";
 
     this.scene.background = new THREE.Color(isCat ? "#03101a" : "#07050f");
-    this.scene.fog = new THREE.FogExp2(isCat ? "#06202e" : "#0c081a", isCat ? 0.052 : 0.044);
+    this.scene.fog = new THREE.FogExp2(isCat ? "#06202e" : "#0c081a", isCat ? 0.028 : 0.022);
 
     const floorTex = spriteManifest.getFlagstoneTextures(biome);
     const floorMat = this.floorMesh.material as THREE.MeshStandardMaterial;
@@ -473,9 +486,9 @@ export class HD2DStage {
     carpetMat.opacity = isCat ? 0.5 : 0.92;
     carpetMat.needsUpdate = true;
 
-    const wallMat = this.backWallMesh.material as THREE.MeshStandardMaterial;
+    const wallMat = this.backWallMesh.material as THREE.MeshBasicMaterial;
     wallMat.map = spriteManifest.getBackdropTexture(biome);
-    wallMat.emissive.set(isCat ? "#0f4e61" : "#2b1e4d");
+    wallMat.color.set(isCat ? "#ccf7ff" : "#e8e2ff");
     wallMat.needsUpdate = true;
 
     this.ambientLight.color.set(isCat ? "#40a8ba" : "#7c68b8");
@@ -487,8 +500,8 @@ export class HD2DStage {
     }
     for (const c of this.candles) {
       c.light.color.set(isCat ? "#52f7ee" : "#ffa447");
-      for (const fl of c.flames) (fl.material as THREE.MeshBasicMaterial).color.set(isCat ? "#b3fffb" : "#ffe082");
-      for (const ha of c.halos) (ha.material as THREE.MeshBasicMaterial).color.set(isCat ? "#3de8e0" : "#ff9e3d");
+      for (const fl of c.flames) (fl.material as THREE.MeshBasicMaterial).color.set(isCat ? "#b3fffb" : "#ffe99e");
+      for (const ha of c.halos) (ha.material as THREE.SpriteMaterial).color.set(isCat ? "#5cf7ef" : "#ffb454");
     }
 
     (this.motes.material as THREE.PointsMaterial).color.set(isCat ? "#7afff6" : "#ffd685");
@@ -711,7 +724,8 @@ export class HD2DStage {
       c.light.intensity = baseCandle * (1 + f * flickerAmt);
       for (let i = 0; i < c.flames.length; i++) {
         c.flames[i]!.scale.set(1 + f * 0.12, 1 + f * 0.25, 1 + f * 0.12);
-        c.halos[i]!.scale.setScalar(1 + f * 0.18);
+        const hs = 0.82 + f * 0.16;
+        c.halos[i]!.scale.set(hs, hs, 1);
       }
     }
 
