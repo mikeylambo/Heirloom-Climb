@@ -63,7 +63,17 @@ help lazy play too. Reward reading instead, which lazy play never does (difficul
 
 Done when the thoughtful 3-straight rate is under 15%, `first` stays under the balance cap, and the stake picker reads clearly in a playtest.
 
-## M2. Build variety
+## M2. Build variety (built, targets missed)
+
+Changed what panes do: Keen's second strike only on foes above half health (then 1.5×); Leech drinks below 85% health; Hollow Eye +15%
+damage (was 25%); Cleave reaches two other foes; Ward blocks each foe's first hit (more at tier 3 and for Oathknight); Deathless charges
+its price only in the fight after it saves you; curses can be staked. Each boss now draws its feared pane per house from three
+(`fearsOf`), because a fixed fear put that pane in almost every winning window (Heart fearing Cleave: Cleave 92%).
+Result (`npx vite-node tuning/variety.ts 120 9000`): max 54% (Headsman), min 3% (Deathless), win 96.7% (was 100%). Misses all three.
+Knock-on to M1b (`tuning/boss.ts 300 9000`): thoughtful 3-straight 25.3% (M1b had 7.0%), lost for good 13.4%. Also a miss.
+Next lever to try: a reason to hold Deathless and Thirst outside the Hexblade, and the Reaver wins only 14 of 116 houses.
+
+Brief:
 
 Winning windows (120 dynasties): Keen 71%, Leech 73%, Hollow 55%, while Pyre is 3% and Deathless 2%.
 Rule from `AGENTS.md`: no single simple loot rule may do as well as thoughtful play, and thoughtful play should not collapse to two panes.

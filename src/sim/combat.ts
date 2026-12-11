@@ -1,9 +1,16 @@
-import { BOSS_AT, FOES, floorScale, isBossFloor } from "./foes";
+import { BOSS_AT, FOES, fearsOf, floorScale, isBossFloor } from "./foes";
 import { CLASSES, PASSIVE, critChance, critMult, curseOdds, heroStats } from "./heroes";
 import { paneOf, stealable } from "./heirloom";
 import { PANES, POWER, PRICE } from "./panes";
 import type { SeededRng } from "./rng";
 import type { CombatEvent, Combatant, Door, House, PaneId, Run, Stats } from "./types";
+
+/** Keen strikes twice only on foes above this share of health. */
+export const KEEN_ABOVE = 0.5;
+/** Cleave reaches this many other foes. */
+export const CLEAVE_REACH = 2;
+/** Leech drinks only below this share of health. */
+export const LEECH_BELOW = 0.85;
 
 /** Fights advance in fixed steps, so a seed always plays out the same way on any device. */
 export const STEP = 0.05;
@@ -21,7 +28,9 @@ export interface Battle {
   killer?: Combatant;
   strikes: number;
   wounds: number;
+  /** Hits Ward blocks from each foe. */
   wardLeft: number;
+  warded: Map<string, number>;
   tearUsed: boolean;
   deathlessUsed: boolean;
   struck: Set<string>;
@@ -40,7 +49,7 @@ export function staked(house: House): PaneId | undefined {
   const run = house.run;
   if (!run || !isBossFloor(run.floor)) return undefined;
   const chosen = run.stake && paneOf(house.heirloom, run.stake);
-  if (chosen && PANES[chosen.id].kind !== "cursed") return chosen.id;
+  if (chosen) return chosen.id;
   // Left unchosen, the stake is what a killer would take anyway.
   return house.heirloom.panes[stealable(house.heirloom)]?.id;
 }
@@ -119,6 +128,7 @@ export function createBattle(house: House, run: Run, door: Door, rng: SeededRng)
     wardLeft: ward ? POWER.ward(ward, run.heir.classId) : 0,
     tearUsed: false,
     deathlessUsed: false,
+    warded: new Map(),
     struck: new Set()
   };
   const banner =
@@ -126,10 +136,12 @@ export function createBattle(house: House, run: Run, door: Door, rng: SeededRng)
   events.push({ type: "battle.start", banner });
 
   const deathless = tierOf(house, "deathless");
-  if (deathless && rng.chance(curseOdds(stats.lck, run.heir.classId))) {
+  // Deathless collects only after it has saved someone: the fight after it rises starts wounded.
+  if (deathless && run.debt && rng.chance(curseOdds(stats.lck, run.heir.classId))) {
     hero.hp = Math.max(1, hero.hp - Math.round(hero.maxHp * PRICE.deathless(deathless)));
     events.push({ type: "pane", pane: "deathless", bite: true });
   }
+  if (run.debt) run.debt = false;
   return { battle, events };
 }
 
@@ -216,14 +228,14 @@ function swing(battle: Battle, house: House, run: Run, foe: Combatant, scale: nu
   let dealt = wound(battle, house, run, foe, raw, crit, events);
 
   const keen = tierOf(house, "keen");
-  if (crit && keen && foe.alive) {
+  if (crit && keen && foe.alive && foe.hp > foe.maxHp * KEEN_ABOVE) {
     events.push({ type: "pane", pane: "keen" });
     dealt += wound(battle, house, run, foe, raw * POWER.keen(keen), false, events);
   }
 
   const cleave = tierOf(house, "cleave");
   if (cleave) {
-    const others = battle.enemies.filter((e) => e.alive && e !== foe);
+    const others = battle.enemies.filter((e) => e.alive && e !== foe).slice(0, CLEAVE_REACH);
     if (others.length) events.push({ type: "pane", pane: "cleave" });
     for (const other of others) dealt += wound(battle, house, run, other, raw * POWER.cleave(cleave), false, events);
   }
@@ -231,7 +243,7 @@ function swing(battle: Battle, house: House, run: Run, foe: Combatant, scale: nu
   if (tierOf(house, "pyre") && foe.alive) foe.burn = Math.min(3, foe.burn + 1);
 
   const leech = tierOf(house, "leech");
-  if (leech) {
+  if (leech && battle.hero.hp < battle.hero.maxHp * LEECH_BELOW) {
     events.push({ type: "pane", pane: "leech" });
     heal(battle, house, run, dealt * POWER.leech(leech, run.heir.classId), rng, events);
   }
@@ -254,6 +266,7 @@ function lose(battle: Battle, house: House, run: Run, amount: number, killer: Co
     const deathless = tierOf(house, "deathless");
     if (deathless && !battle.deathlessUsed) {
       battle.deathlessUsed = true;
+      run.debt = true;
       hero.hp = Math.max(1, Math.round(hero.maxHp * POWER.deathless(deathless)));
       events.push({ type: "pane", pane: "deathless" });
     } else {
@@ -280,8 +293,9 @@ function strikeHero(
   events: Events
 ): number {
   const hero = battle.hero;
-  if (battle.wardLeft > 0) {
-    battle.wardLeft -= 1;
+  const blocked = battle.warded.get(foe.id) ?? 0;
+  if (blocked < battle.wardLeft) {
+    battle.warded.set(foe.id, blocked + 1);
     events.push({ type: "pane", pane: "ward" });
     events.push({ type: "block", attackerId: foe.id, targetId: "hero" });
     return 0;
@@ -362,13 +376,14 @@ function foeTurn(battle: Battle, house: House, run: Run, foe: Combatant, rng: Se
 function landSpecial(battle: Battle, house: House, run: Run, foe: Combatant, rng: SeededRng, events: Events): void {
   const special = foe.special!;
   // The answer is on the door: the pane the boss fears blunts the special, and staked it breaks it.
-  const fear = fearOf(house, special.fears);
+  const fears = fearsOf(house.seed, BOSS_AT[run.floor] ?? "ossuary_king")!;
+  const fear = fearOf(house, fears);
   if (fear === "staked") {
-    events.push({ type: "pane", pane: special.fears });
+    events.push({ type: "pane", pane: fears });
     events.push({ type: "boss.special", attackerId: foe.id, targetId: "hero", name: `${special.name} breaks`, damage: 0 });
     return;
   }
-  if (fear === "set") events.push({ type: "pane", pane: special.fears });
+  if (fear === "set") events.push({ type: "pane", pane: fears });
   const mult = fear === "set" ? 1 + (special.mult - 1) * FEAR_SOFTEN : special.mult;
   const damage = strikeHero(battle, house, run, foe, foe.atk * mult, rng, events);
   events.push({ type: "boss.special", attackerId: foe.id, targetId: "hero", name: special.name, damage });

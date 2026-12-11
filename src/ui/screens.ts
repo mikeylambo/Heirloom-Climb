@@ -1,7 +1,7 @@
 import { portraitUrl } from "../art/figures/paint";
 import type { StyleId } from "../stage/types";
 import type { Battle } from "../sim/combat";
-import { FOES, MAX_FLOOR, ROLES, doorName, isBossFloor } from "../sim/foes";
+import { FOES, MAX_FLOOR, ROLES, doorName, fearsOf, isBossFloor } from "../sim/foes";
 import { MAX_TIER, nextLost, paneOf, placement } from "../sim/heirloom";
 import { CLASSES, critChance, critMult, curseOdds, heroStats, temper } from "../sim/heroes";
 import { PANES, paneDetail } from "../sim/panes";
@@ -122,7 +122,7 @@ export function heirScreen(house: House, heirs: Heir[], style: StyleId, selected
 
 const REWARD_NAMES = { forge: "Forge", altar: "Altar", rest: "Rest", claim: "Claim" } as const;
 
-function doorCard(door: Door, i: number, style: StyleId): string {
+function doorCard(door: Door, i: number, style: StyleId, seed: number): string {
   const boss = door.role === "boss";
   const thief = door.role === "thief";
   const title = boss ? doorName(door) : thief ? "Thief" : REWARD_NAMES[door.reward];
@@ -132,7 +132,8 @@ function doorCard(door: Door, i: number, style: StyleId): string {
   else if (boss) {
     // The telegraph: what the boss's special does, so a death teaches.
     const special = FOES[door.foes[0]!].special!;
-    line = `<b>${special.name}.</b> ${special.line}${held ? ` Holds your ${held}.` : ""}<span class="fears">${iconSvg(special.fears)} Fears ${PANES[special.fears].name}</span>`;
+    const fears = fearsOf(seed, door.foes[0]!)!;
+    line = `<b>${special.name}.</b> ${special.line}${held ? ` Holds your ${held}.` : ""}<span class="fears">${iconSvg(fears)} Fears ${PANES[fears].name}</span>`;
   }
   else line = `${ROLES[door.role as keyof typeof ROLES].name}. ${ROLES[door.role as keyof typeof ROLES].line}`;
   const foes = door.foes.map((id) => `<img src="${portraitUrl(FOES[id].spriteKey, style)}" alt="">`).join("");
@@ -167,7 +168,7 @@ export function doorScreen(house: House, run: Run, style: StyleId, selected?: nu
       </div>
     </section>
     ${stakePicker(house, run)}
-    <div class="list">${run.doors.map((d, i) => doorCard(d, i, style)).join("")}</div>
+    <div class="list">${run.doors.map((d, i) => doorCard(d, i, style, house.seed)).join("")}</div>
   </main>`;
 }
 

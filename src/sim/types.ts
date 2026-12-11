@@ -88,6 +88,8 @@ export interface Run {
   offers: Offer[];
   /** The pane put on the line for this floor's boss: it fires a tier deeper, and is what the boss takes. */
   stake?: PaneId;
+  /** Deathless saved this heir: its price is owed at the start of the next fight. */
+  debt?: boolean;
 }
 
 export interface House {
@@ -106,8 +108,8 @@ export interface BossSpecial {
   name: string;
   /** Shown on the boss door. Eight words at most. */
   line: string;
-  /** The pane this boss fears. Set, it blunts the special; staked, it breaks it. */
-  fears: PaneId;
+  /** Panes this boss may fear; each house draws one. Set, it blunts the special; staked, it breaks it. */
+  fears: PaneId[];
   every: number;
   mult: number;
   heal: number;

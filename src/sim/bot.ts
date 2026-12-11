@@ -3,7 +3,7 @@
  * the lazy habits the design must not reward.
  */
 import { createBattle, stepBattle } from "./combat";
-import { BOSS_AT, BOSS_FLOORS, COURT, FOES, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, isBossFloor } from "./foes";
+import { BOSS_AT, BOSS_FLOORS, COURT, fearsOf, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, isBossFloor } from "./foes";
 import { heroStats } from "./heroes";
 import { placement, setPane } from "./heirloom";
 import { PANES, WINDOW_SIZE } from "./panes";
@@ -35,7 +35,7 @@ function trial(house: House, classId: ClassId, panes: Pane[], floor: number, doo
   const rng = new SeededRng(floor * 7919 + door.foes.length * 31 + door.foes[0]!.length);
   const max = heroStats(classId, copy.heirloom).hp;
   // Against a boss, a reader stakes what the door says it fears, if the window has it; else the current stake.
-  const fears = door.role === "boss" ? FOES[door.foes[0]!].special?.fears : undefined;
+  const fears = door.role === "boss" ? fearsOf(house.seed, door.foes[0]!) : undefined;
   const stake = chosen ?? (fears && panes.some((p) => p.id === fears) ? fears : house.run?.floor === floor ? house.run.stake : undefined);
   const run: Run = { heir: { name: "", classId }, floor, hp: Math.round(max * health), kills: 0, doors: [door], offers: [], stake };
   copy.run = run;
@@ -163,6 +163,8 @@ export interface DynastyResult {
   /** Stolen panes pushed off the thief list for good. */
   lost: number;
   bossKills: number;
+  /** The window that broke the curse, and the class that carried it. */
+  window?: { classId: ClassId; panes: PaneId[] };
 }
 
 export interface BotOptions {
@@ -213,6 +215,7 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
         result.floors.push(run.floor);
         breakCurse(house, run);
         result.won = true;
+        result.window = { classId: run.heir.classId, panes: house.heirloom.panes.map((p) => p.id) };
         break;
       }
     }

@@ -4,7 +4,7 @@ import { playDynasty } from "../src/sim/bot";
 import { critChance, critMult, curseOdds, heroStats } from "../src/sim/heroes";
 import { MAX_THEFTS, createHeirloom, nextLost, placement, setPane, stealable } from "../src/sim/heirloom";
 import { PANES, POWER, WINDOW_SIZE } from "../src/sim/panes";
-import { FOES } from "../src/sim/foes";
+import { FOES, fearsOf } from "../src/sim/foes";
 import { advance, choose, createHouse, die, generateDoors, stakePane, startRun, winFight } from "../src/sim/run";
 import { SeededRng } from "../src/sim/rng";
 import { deserializeHouse, serializeHouse } from "../src/sim/save";
@@ -130,11 +130,11 @@ describe("bosses", () => {
     const hit = (stake: boolean, set: boolean) => {
       const house = createHouse(11);
       setPane(house.heirloom, pane("keen"));
-      if (set) setPane(house.heirloom, pane("ward"));
+      if (set) setPane(house.heirloom, pane(fearsOf(11, "ossuary_king")!));
       const run = startRun(house, { name: "Wren", classId: "reaver" }, rng);
       run.floor = 5;
       run.doors = generateDoors(house, 5, rng);
-      if (stake) stakePane(house, run, "ward");
+      if (stake) stakePane(house, run, fearsOf(11, "ossuary_king")!);
       const { battle } = createBattle(house, run, run.doors[0]!, rng);
       let damage = -1;
       while (!battle.finished && damage < 0) {
@@ -142,17 +142,32 @@ describe("bosses", () => {
       }
       return damage;
     };
-    for (const def of Object.values(FOES).filter((f) => f.special)) expect(PANES[def.special!.fears].kind).not.toBe("cursed");
-    expect(FOES.ossuary_king.special!.fears).toBe("ward");
     expect(hit(true, true)).toBe(0);
+    const drawn = new Set(Array.from({ length: 40 }, (_, seed) => fearsOf(seed, "heart_of_crypt")));
+    expect(drawn.size).toBeGreaterThan(1);
   });
 
-  it("cannot be staked a curse", () => {
+  it("can be staked a curse, and then takes it", () => {
     const house = createHouse(6);
     setPane(house.heirloom, pane("thirst"));
+    setPane(house.heirloom, pane("keen"));
     const run = startRun(house, { name: "Wren", classId: "reaver" }, new SeededRng(6));
     run.floor = 5;
-    expect(stakePane(house, run, "thirst")).toBe(false);
+    expect(stakePane(house, run, "thirst")).toBe(true);
+    expect(die(house, run, { foe: "ossuary_king", name: "The Ossuary King" }).theft!.pane.id).toBe("thirst");
+    expect(house.heirloom.panes.map((p) => p.id)).toEqual(["keen"]);
+  });
+
+  it("makes Deathless collect only in the fight after it saves someone", () => {
+    const house = createHouse(12);
+    setPane(house.heirloom, pane("deathless"));
+    const run = startRun(house, { name: "Wren", classId: "reaver" }, new SeededRng(12));
+    run.floor = 3;
+    const door = generateDoors(house, 3, new SeededRng(12))[0]!;
+    for (let i = 0; i < 20; i++) expect(createBattle(house, run, door, new SeededRng(i)).events.some((e) => e.type === "pane")).toBe(false);
+    run.debt = true;
+    createBattle(house, run, door, new SeededRng(1));
+    expect(run.debt).toBe(false);
   });
 
   it("gives back every pane it holds, each one deeper", () => {

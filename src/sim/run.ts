@@ -170,8 +170,8 @@ function remember(house: House, run: Run, fellTo: string, won: boolean): void {
   house.run = undefined;
 }
 
-/** The panes a boss may be staked against: anything but a curse. */
-export const stakeable = (house: House): PaneId[] => house.heirloom.panes.filter((p) => PANES[p.id].kind !== "cursed").map((p) => p.id);
+/** The panes a boss may be staked against: any pane, curses included. A staked curse is the one way to lose one to a killer. */
+export const stakeable = (house: House): PaneId[] => house.heirloom.panes.map((p) => p.id);
 
 /** Puts a pane on the line for this floor's boss. Returns false off a boss floor or for a pane that cannot be staked. */
 export function stakePane(house: House, run: Run, id: PaneId): boolean {

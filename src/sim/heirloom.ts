@@ -84,7 +84,7 @@ export const nextLost = (house: House): Theft | undefined => (house.thefts.lengt
 
 /** A killer takes a pane: the one in `slot` if given (a stake), else the newest earned one. */
 export function steal(house: House, foe: FoeId, foeName: string, floor: number, from: string, slot = stealable(house.heirloom)): Loss {
-  if (slot < 0 || !house.heirloom.panes[slot] || PANES[house.heirloom.panes[slot]!.id].kind === "cursed") return { lost: [] };
+  if (slot < 0 || !house.heirloom.panes[slot]) return { lost: [] };
   const [pane] = house.heirloom.panes.splice(slot, 1);
   const theft: Theft = { pane: pane!, floor, foe, foeName, from };
   house.thefts.push(theft);

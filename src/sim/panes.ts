@@ -15,11 +15,11 @@ export interface PaneDef {
 const def = (id: PaneId, kind: PaneKind, name: string, line: string, price?: string): PaneDef => ({ id, kind, name, line, price });
 
 export const PANES: Record<PaneId, PaneDef> = {
-  keen: def("keen", "forged", "Keen", "Crits strike a second time."),
+  keen: def("keen", "forged", "Keen", "Crits on unhurt foes strike twice."),
   barbed: def("barbed", "forged", "Barbed", "Wounds you take cut back."),
-  leech: def("leech", "forged", "Leech", "Your strikes heal you."),
-  ward: def("ward", "forged", "Ward", "Blocks the first hits of a fight."),
-  cleave: def("cleave", "forged", "Cleave", "Strikes spill onto every other foe."),
+  leech: def("leech", "forged", "Leech", "Hurt, your strikes heal you."),
+  ward: def("ward", "forged", "Ward", "Blocks each foe's first hits."),
+  cleave: def("cleave", "forged", "Cleave", "Strikes spill onto two other foes."),
   firstblood: def("firstblood", "forged", "First Blood", "Your first blow on a foe doubles."),
   headsman: def("headsman", "forged", "Headsman", "Hits wounded foes far harder."),
   flurry: def("flurry", "forged", "Flurry", "Every third strike lands twice."),
@@ -30,7 +30,7 @@ export const PANES: Record<PaneId, PaneDef> = {
   thirst: def("thirst", "cursed", "Blood Thirst", "Strike far harder.", "May bite you."),
   frenzy: def("frenzy", "cursed", "Frenzy", "Strike far faster.", "Blows on you may land harder."),
   pyre: def("pyre", "cursed", "Pyre", "Your strikes set foes alight.", "Healing may fail."),
-  deathless: def("deathless", "cursed", "Deathless", "Survive one killing blow.", "Fights may start wounded.")
+  deathless: def("deathless", "cursed", "Deathless", "Survive one killing blow.", "Next fight after rising starts wounded.")
 };
 
 export const FORGED_IDS = Object.values(PANES).filter((p) => p.kind === "forged").map((p) => p.id);
@@ -41,17 +41,17 @@ export const depth = (tier: number): number => 1 + (tier - 1) * 0.5;
 
 /** Every pane's numbers live here so the rules and the inspect text cannot drift apart. */
 export const POWER = {
-  keen: (t: number) => 0.85 * depth(t),
+  keen: (t: number) => 1.5 * depth(t),
   barbed: (t: number, c?: ClassId) => 0.25 * depth(t) * (c === "oathknight" ? 1.7 : 1),
   leech: (t: number, c?: ClassId) => 0.09 * depth(t) * (c === "reaver" ? 1.5 : 1),
-  ward: (t: number, c?: ClassId) => 1 + t + (c === "oathknight" ? 1 : 0),
+  ward: (t: number, c?: ClassId) => Math.ceil(t / 2) + (c === "oathknight" ? 1 : 0),
   cleave: (t: number) => 0.42 * depth(t),
   firstblood: (t: number) => 1 * depth(t),
   headsman: (t: number) => 1 * depth(t),
   flurry: (t: number) => 0.8 * depth(t),
   crown: (t: number) => 0.35 * depth(t),
   tear: (t: number) => 0.55 * depth(t),
-  hollow: (t: number) => 0.25 * depth(t),
+  hollow: (t: number) => 0.15 * depth(t),
   heart: (t: number) => 0.25 * depth(t),
   thirst: (t: number) => 0.4 * depth(t),
   frenzy: (t: number) => 0.45 * depth(t),
@@ -72,17 +72,17 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 export function paneDetail(pane: Pane, classId?: ClassId): string {
   const t = pane.tier;
   switch (pane.id) {
-    case "keen": return `Second strike for ${pct(POWER.keen(t))}.`;
+    case "keen": return `Above half health, second strike for ${pct(POWER.keen(t))}.`;
     case "barbed": return `Returns ${pct(POWER.barbed(t, classId))} of each wound.`;
-    case "leech": return `Heals ${pct(POWER.leech(t, classId))} of damage dealt.`;
-    case "ward": return `Blocks ${POWER.ward(t, classId)} hits.`;
-    case "cleave": return `${pct(POWER.cleave(t))} to every other foe.`;
+    case "leech": return `Below 85% health, heals ${pct(POWER.leech(t, classId))} of damage dealt.`;
+    case "ward": return `Blocks ${POWER.ward(t, classId)} hits from each foe.`;
+    case "cleave": return `${pct(POWER.cleave(t))} to two other foes.`;
     case "firstblood": return `First blow +${pct(POWER.firstblood(t))}.`;
     case "headsman": return `+${pct(POWER.headsman(t))} to foes below 40%.`;
     case "flurry": return `Extra strike for ${pct(POWER.flurry(t))}.`;
     case "crown": return `Shield of ${pct(POWER.crown(t))} health per kill.`;
     case "tear": return `Below 30%, heals ${pct(POWER.tear(t))}.`;
-    case "hollow": return `Also +${pct(POWER.hollow(t))} damage.`;
+    case "hollow": return `No armour, no healing. +${pct(POWER.hollow(t))} damage.`;
     case "heart": return `+${pct(POWER.heart(t))} attack and speed.`;
     case "thirst": return `+${pct(POWER.thirst(t))} damage. A bite costs ${pct(PRICE.thirst(t))}.`;
     case "frenzy": return `+${pct(POWER.frenzy(t))} speed. A bite adds ${pct(PRICE.frenzy(t))}.`;
