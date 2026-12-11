@@ -163,6 +163,8 @@ export interface DynastyResult {
   /** Stolen panes pushed off the thief list for good. */
   lost: number;
   bossKills: number;
+  /** The window that broke the curse, and the class that carried it. */
+  window?: { classId: ClassId; panes: PaneId[] };
 }
 
 export interface BotOptions {
@@ -213,6 +215,7 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
         result.floors.push(run.floor);
         breakCurse(house, run);
         result.won = true;
+        result.window = { classId: run.heir.classId, panes: house.heirloom.panes.map((p) => p.id) };
         break;
       }
     }
