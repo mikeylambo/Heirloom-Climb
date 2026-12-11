@@ -10,6 +10,7 @@ import {
   getHeirloomDisplayName,
   maybeDeepenCurseOnSuccession,
   purifyHeirloomCurse,
+  reforgeHeirloom,
   tryAwakenHeirloom
 } from "./heirloom";
 import { generateRouteRows } from "./routes";
@@ -151,6 +152,9 @@ export function computeHeroMaxHp(stats: StatBlock): number {
   return Math.max(60, Math.round(105 + stats.vit * 9));
 }
 
+/** Reforges each heir starts with; every boss slain grants one more. */
+export const STARTING_FORGES = 2;
+
 export function startRun(
   save: DynastySave,
   heir: HeirCandidate,
@@ -183,6 +187,7 @@ export function startRun(
     bossesSlain: 0,
     routeMap: generateRouteRows(rng, 1, 3),
     rivalSpawned: false,
+    forgesLeft: STARTING_FORGES,
     sourceVaultId: vaultItem.id
   };
 }
@@ -204,14 +209,16 @@ export function applyLootChoice(
   let summary = "";
   let awakened: string | undefined;
 
-  if (option.kind === "item" && option.item) {
-    if (option.item.slot === "weapon") {
-      run.weapon = cloneHeirloom(option.item);
-    } else {
-      run.relic = cloneHeirloom(option.item);
-    }
+  if (option.kind === "item" && option.item && run.forgesLeft > 0) {
+    run.forgesLeft -= 1;
+    const target = option.item.slot === "weapon" ? run.weapon : run.relic;
+    reforgeHeirloom(target, option.item, {
+      heirName: run.heir.name,
+      generation: run.heir.generation,
+      floor: run.floor
+    });
     refreshRunMaxHp(run);
-    summary = `Equipped ${getHeirloomDisplayName(option.item)}.`;
+    summary = `Reforged ${option.item.baseName} into ${getHeirloomDisplayName(target)}.`;
   } else if (option.kind === "charm" && option.charm) {
     if (run.charms.length >= 3) run.charms.shift();
     run.charms.push(option.charm);

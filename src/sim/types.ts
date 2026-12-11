@@ -67,6 +67,14 @@ export interface BearerRecord {
   fellTo?: string;
 }
 
+/** One line of an heirloom's story: a drop that was melted into it. */
+export interface ForgeRecord {
+  material: string;
+  heirName: string;
+  generation: number;
+  floor: number;
+}
+
 export interface HeirloomItem {
   id: string;
   baseName: string;
@@ -84,6 +92,9 @@ export interface HeirloomItem {
   killsByFamily: Record<EnemyFamily, number>;
   bossKills: number;
   bearers: BearerRecord[];
+  /** Traits taken from reforged drops, oldest first. Capped by traitSockets(). Optional for older saves. */
+  traits?: ItemEffect[];
+  forgings?: ForgeRecord[];
 }
 
 export interface RunCharm {
@@ -215,6 +226,8 @@ export interface ActiveRunState {
   routeMap: RouteChoiceRow[];
   currentNode?: RouteNode;
   rivalSpawned: boolean;
+  /** Reforges this heir can still perform. */
+  forgesLeft: number;
   rerollUsed?: boolean;
   /** Original vault item ID brought into this run (replaced on succession). */
   sourceVaultId?: string;

@@ -5,6 +5,7 @@ import type {
   CurseId,
   EnemyFamily,
   HeirloomItem,
+  ItemEffect,
   StatBlock,
   StatKey,
   TitleId
@@ -20,8 +21,114 @@ export function cloneHeirloom(item: HeirloomItem): HeirloomItem {
     curses: item.curses.map((c) => ({ ...c })),
     titles: [...item.titles],
     killsByFamily: { ...item.killsByFamily },
-    bearers: item.bearers.map((b) => ({ ...b }))
+    bearers: item.bearers.map((b) => ({ ...b })),
+    traits: (item.traits ?? []).map((t) => ({ ...t })),
+    forgings: (item.forgings ?? []).map((f) => ({ ...f }))
   };
+}
+
+/** History opens sockets: 1 to start, +1 at 2 bearers, +1 at 4. */
+export function traitSockets(item: HeirloomItem): number {
+  return 1 + Math.min(2, Math.floor(item.bearers.length / 2));
+}
+
+/** The innate effect (if any) followed by every forged trait. */
+export function itemEffects(item: HeirloomItem): ItemEffect[] {
+  return [...(item.effect ? [item.effect] : []), ...(item.traits ?? [])];
+}
+
+/** How much of the gap to a better drop a single reforge closes. */
+export const REFORGE_TEMPER_RATE = 0.6;
+/** Ceiling on what one reforge can add to a single stat. */
+export const REFORGE_MAX_GAIN = 8;
+
+export interface ReforgePreview {
+  /** Base stat increases the heirloom would receive. */
+  gains: Partial<StatBlock>;
+  /** Trait the heirloom would gain or deepen. */
+  trait?: ItemEffect;
+  deepensTrait: boolean;
+  /** Oldest forged trait that would be pushed out of a full heirloom. */
+  displaced?: ItemEffect;
+  curses: CurseId[];
+}
+
+const TRAIT_DEEPEN_STEP = 0.03;
+
+/** Ceiling for a trait deepened by repeated reforging. */
+const TRAIT_CAP: Record<ItemEffect["id"], number> = {
+  lifesteal: 0.24,
+  thorns: 0.45,
+  first_strike: 0.8,
+  execute: 0.5,
+  ward_burst: 0.28,
+  hex_touch: 0.24
+};
+
+export function previewReforge(target: HeirloomItem, material: HeirloomItem): ReforgePreview {
+  const gains: Partial<StatBlock> = {};
+  for (const k of STAT_KEYS) {
+    const gap = (material.baseStats[k] ?? 0) - (target.baseStats[k] ?? 0);
+    if (gap > 0) gains[k] = Math.min(REFORGE_MAX_GAIN, Math.ceil(gap * REFORGE_TEMPER_RATE));
+  }
+  // A reforge is never a dead pick: weaker material still leaves a small mark.
+  if (Object.keys(gains).length === 0 && !material.effect) {
+    const best = [...STAT_KEYS].sort((a, b) => (material.baseStats[b] ?? 0) - (material.baseStats[a] ?? 0))[0]!;
+    gains[best] = 1;
+  }
+
+  const traits = target.traits ?? [];
+  const trait = material.effect ? { ...material.effect } : undefined;
+  let deepensTrait = false;
+  let displaced: ItemEffect | undefined;
+  if (trait) {
+    const held = itemEffects(target).find((t) => t.id === trait.id);
+    if (held) {
+      deepensTrait = true;
+      trait.value = Number(
+        Math.max(held.value, Math.min(TRAIT_CAP[trait.id], Math.max(held.value, trait.value) + TRAIT_DEEPEN_STEP)).toFixed(2)
+      );
+    } else if (traits.length >= traitSockets(target)) {
+      displaced = traits[0];
+    }
+  }
+
+  return { gains, trait, deepensTrait, displaced, curses: material.curses.map((c) => c.id) };
+}
+
+/**
+ * Melts a drop into an heirloom. The heirloom keeps its identity and history; it takes the
+ * drop's better stats, its trait and its curses. Mutates `target`.
+ */
+export function reforgeHeirloom(
+  target: HeirloomItem,
+  material: HeirloomItem,
+  by: { heirName: string; generation: number; floor: number }
+): ReforgePreview {
+  const preview = previewReforge(target, material);
+
+  for (const k of STAT_KEYS) {
+    const gain = preview.gains[k];
+    if (gain) target.baseStats[k] = (target.baseStats[k] ?? 0) + gain;
+  }
+
+  target.traits ??= [];
+  const { trait } = preview;
+  if (trait) {
+    if (preview.deepensTrait) {
+      if (target.effect?.id === trait.id) target.effect = trait;
+      else target.traits = target.traits.map((t) => (t.id === trait.id ? trait : t));
+    } else {
+      if (preview.displaced) target.traits.shift();
+      target.traits.push(trait);
+    }
+  }
+
+  for (const curseId of preview.curses) addOrDeepenCurse(target, curseId);
+
+  target.forgings ??= [];
+  target.forgings.push({ material: material.baseName, ...by });
+  return preview;
 }
 
 export function totalCurseTiers(item: HeirloomItem): number {
@@ -68,30 +175,16 @@ export function computeHeirloomStats(item: HeirloomItem): StatBlock {
   }
 
   // Generational Storied scaling: meaningful cross-generation progression
-  const priorBearers = Math.max(0, item.bearers.length);
-  if (priorBearers > 0) {
-    const mult = 1 + Math.min(priorBearers, 10) * 0.28;
-    if (item.slot === "weapon") {
-      out.pow = Math.round(out.pow * mult) + priorBearers * 5;
-      out.vit += priorBearers * 4;
-      out.def += Math.floor(priorBearers * 1.2);
-      out.crit += Math.min(priorBearers * 2, 20);
-    } else {
-      out.vit = Math.round(out.vit * mult) + priorBearers * 5;
-      out.def += Math.floor(priorBearers * 1.8);
-      out.pow += priorBearers * 4;
-    }
-  }
-
-  // Kill-experience growth (smooth power curve inside & across runs)
-  const killTier = Math.floor(item.kills / 15);
-  if (killTier > 0) {
-    if (item.slot === "weapon") {
-      out.pow += Math.min(killTier * 2, 24);
-    } else {
-      out.vit += Math.min(killTier * 2, 24);
-      out.def += Math.min(Math.floor(killTier * 0.6), 8);
-    }
+  // History adds only modest raw stats; most of its weight is behaviour (traits, titles, awakenings).
+  const priorBearers = Math.min(item.bearers.length, 10);
+  const killTier = Math.min(Math.floor(item.kills / 15), 10);
+  const history = priorBearers * 2 + killTier;
+  if (item.slot === "weapon") {
+    out.pow += history;
+    out.vit += priorBearers;
+  } else {
+    out.vit += history;
+    out.def += Math.floor(priorBearers / 2);
   }
 
   // Mechanical Title bonuses
@@ -154,7 +247,7 @@ export function heirloomPowerScore(item: HeirloomItem): number {
     s.res * 0.8 +
     item.titles.length * 10 +
     (item.awakening ? 40 : 0) +
-    (item.effect ? 14 : 0)
+    itemEffects(item).length * 14
   );
 }
 
@@ -191,6 +284,10 @@ export function evaluateHeirloomTitles(
   return gained;
 }
 
+function hasEffect(item: HeirloomItem, id: ItemEffect["id"]): boolean {
+  return itemEffects(item).some((t) => t.id === id);
+}
+
 /** Checks if an heirloom meets Mythic Awakening conditions. */
 export function tryAwakenHeirloom(item: HeirloomItem, forceAwaken = false): AwakeningId | null {
   if (item.awakening) return null;
@@ -206,13 +303,13 @@ export function tryAwakenHeirloom(item: HeirloomItem, forceAwaken = false): Awak
   if (!qualifies) return null;
 
   let chosen: AwakeningId;
-  if (item.curses.some((c) => c.id === "bloodthirst") || item.effect?.id === "lifesteal") {
+  if (item.curses.some((c) => c.id === "bloodthirst") || hasEffect(item, "lifesteal")) {
     chosen = "crimson_tithe";
-  } else if (item.slot === "relic" || item.effect?.id === "ward_burst" || item.effect?.id === "thorns") {
+  } else if (item.slot === "relic" || hasEffect(item, "ward_burst") || hasEffect(item, "thorns")) {
     chosen = "aegis_of_ash";
   } else if (item.curses.length >= 2 || item.titles.includes("avenger")) {
     chosen = "oathbreaker";
-  } else if (item.effect?.id === "first_strike" || (item.baseStats.crit ?? 0) >= 8) {
+  } else if (hasEffect(item, "first_strike") || (item.baseStats.crit ?? 0) >= 8) {
     chosen = "grave_echo";
   } else {
     chosen = "soul_cleave";

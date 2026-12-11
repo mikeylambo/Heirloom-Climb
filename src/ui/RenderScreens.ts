@@ -1,16 +1,24 @@
 import { spriteManifest } from "../art/SpriteManifest";
 import { CLASSES, STANCE_LIST } from "../sim/data/classes";
-import { AWAKENINGS, TITLES } from "../sim/data/cursesTitles";
+import { AWAKENINGS, CURSES, TITLES } from "../sim/data/cursesTitles";
 import { BLOODLINES, MARRIAGE_HOUSE_LIST, RENOWN_UNLOCKS } from "../sim/data/dynasty";
 import { EFFECT_LABELS } from "../sim/data/items";
 import { canBuyUnlock } from "../sim/dynasty";
-import { computeHeirloomStats, describeCurseSummary, getHeirloomDisplayName } from "../sim/heirloom";
+import {
+  computeHeirloomStats,
+  describeCurseSummary,
+  getHeirloomDisplayName,
+  itemEffects,
+  previewReforge,
+  traitSockets
+} from "../sim/heirloom";
 import type { BattleSession } from "../sim/combat";
 import type {
   ActiveRunState,
   DynastySave,
   HeirCandidate,
   HeirloomItem,
+  ItemEffect,
   ItemSlot,
   LootOption,
   MarriageHouseId,
@@ -58,7 +66,9 @@ function heirloomDetailsHtml(item: HeirloomItem, compact = false): string {
     </div>
     <div class="stat-pills">${statPillsHtml(stats)}</div>
     <div class="stat-pills">
-      ${item.effect ? `<span class="stat-pill stat-pill--cyan">${esc(EFFECT_LABELS[item.effect.id](item.effect.value))}</span>` : ""}
+      ${itemEffects(item)
+        .map((t) => `<span class="stat-pill stat-pill--cyan">${esc(effectLabel(t))}</span>`)
+        .join("")}
       ${aw ? `<span class="stat-pill stat-pill--gold">★ ${esc(aw.name)}</span>` : ""}
       ${curses.map((c) => `<span class="stat-pill stat-pill--curse">${esc(c)}</span>`).join("")}
       ${item.sanctifiedCount > 0 ? `<span class="stat-pill stat-pill--gold">Sanctified +${item.sanctifiedCount}</span>` : ""}
@@ -66,12 +76,38 @@ function heirloomDetailsHtml(item: HeirloomItem, compact = false): string {
     ${
       !compact
         ? `<div class="ff-label" style="margin-top:2px">
-            ${item.kills} ${item.kills === 1 ? "kill" : "kills"} · ${item.bearers.length} ${item.bearers.length === 1 ? "bearer" : "bearers"}${
+            ${item.kills} ${item.kills === 1 ? "kill" : "kills"} · ${item.bearers.length} ${item.bearers.length === 1 ? "bearer" : "bearers"} · ${(item.traits ?? []).length}/${traitSockets(item)} traits${
+              (item.forgings ?? []).length > 0 ? ` · reforged ${item.forgings!.length}×` : ""
+            }${
               item.titles.length > 0 ? ` · ${item.titles.map((t) => TITLES[t]?.label ?? t).join(", ")}` : ""
             }
           </div>`
         : ""
     }
+  `;
+}
+
+function effectLabel(effect: ItemEffect): string {
+  return EFFECT_LABELS[effect.id](effect.value);
+}
+
+/** What melting `material` into `target` would change. */
+function reforgePreviewHtml(target: HeirloomItem, material: HeirloomItem): string {
+  const preview = previewReforge(target, material);
+  const trait = preview.trait
+    ? `<span class="stat-pill stat-pill--cyan">${preview.deepensTrait ? "▲" : "+"} ${esc(effectLabel(preview.trait))}</span>`
+    : "";
+  const displaced = preview.displaced
+    ? `<span class="stat-pill stat-pill--curse">− ${esc(effectLabel(preview.displaced))}</span>`
+    : "";
+  const curses = preview.curses
+    .map((id) => `<span class="stat-pill stat-pill--curse">+ ${esc(CURSES[id].name)}</span>`)
+    .join("");
+
+  return `
+    <div class="ff-label">Into ${esc(getHeirloomDisplayName(target))}</div>
+    <div class="stat-pills">${statPillsHtml(preview.gains)}</div>
+    <div class="stat-pills">${trait}${displaced}${curses}</div>
   `;
 }
 
@@ -592,7 +628,7 @@ export function renderNodeChoiceScreen(
         <div class="row row--between">
           <div>
             <h2 class="ff-title" style="font-size:21px">${esc(headerTitle)}</h2>
-            <div class="ff-label">Floor ${run.floor} · HP ${run.hp}/${run.maxHp} · Weapon: ${esc(run.weapon.baseName)} · Relic: ${esc(run.relic.baseName)}</div>
+            <div class="ff-label">Floor ${run.floor} · HP ${run.hp}/${run.maxHp} · Forges ${run.forgesLeft} · Weapon: ${esc(run.weapon.baseName)} · Relic: ${esc(run.relic.baseName)}</div>
           </div>
           <button class="ff-btn ff-btn--sm" data-action="open-pause">Pause (Esc)</button>
         </div>
@@ -612,7 +648,11 @@ export function renderNodeChoiceScreen(
                 <span class="stat-pill">${idx + 1}</span>
               </div>
               <div style="font-size:13px;color:#e2edff">${esc(opt.subtitle)}</div>
-              ${opt.item ? `<div class="ff-divider">❖</div>${heirloomDetailsHtml(opt.item, true)}` : ""}
+              ${
+                opt.item
+                  ? `<div class="ff-divider">❖</div>${reforgePreviewHtml(opt.item.slot === "weapon" ? run.weapon : run.relic, opt.item)}`
+                  : ""
+              }
             </button>`;
           })
           .join("")}

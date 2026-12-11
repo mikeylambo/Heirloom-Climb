@@ -8,7 +8,7 @@ import {
   healBetweenFloors,
   startRun
 } from "./dynasty";
-import { heirloomPowerScore } from "./heirloom";
+import { cloneHeirloom, heirloomPowerScore, reforgeHeirloom, totalCurseTiers } from "./heirloom";
 import { MAX_FLOOR, generateNodeChoices, generateRouteRows } from "./routes";
 import { SeededRng } from "./rng";
 import { createFreshDynasty } from "./save";
@@ -27,6 +27,7 @@ export interface BalanceReport {
   houses: number;
   clearRate: number;
   medianGenerationsToClear: number;
+  avgGenerationsToClear: number;
   minGenerationsToClear: number;
   maxGenerationsToClear: number;
   avgGen1Floor: number;
@@ -35,15 +36,22 @@ export interface BalanceReport {
 }
 
 /**
+ * How the bot picks at loot, shrine and altar screens. "smart" weighs the choice; the others are
+ * one-line rules that must never do as well as it (see tests/sim.balance.test.ts).
+ */
+export type LootPolicy = "smart" | "first" | "always_reforge" | "never_reforge";
+
+/**
  * Simulates an entire multi-generation House Vane dynasty headlessly in milliseconds.
  * Used by tests/sim.balance.test.ts to pin the 5-8 generation Curse-Break curve.
  */
 export function simulateHouse(
   seed: number,
-  options: { maxGenerations?: number; smartBot?: boolean } = {}
+  options: { maxGenerations?: number; smartBot?: boolean; lootPolicy?: LootPolicy } = {}
 ): SimulatedHouseResult {
   const maxGen = options.maxGenerations ?? 12;
   const smart = options.smartBot ?? true;
+  const policy: LootPolicy = options.lootPolicy ?? (smart ? "smart" : "first");
   const rng = new SeededRng(seed);
   const save: DynastySave = createFreshDynasty(seed);
   const floorHistory: number[] = [];
@@ -89,7 +97,7 @@ export function simulateHouse(
 
       if (node.type === "shrine" || node.type === "reliquary" || node.type === "cursed_altar") {
         const choices = generateNodeChoices(rng, run, node);
-        const picked = pickLootOption(choices, run, smart);
+        const picked = pickLootOption(choices, run, policy);
         applyLootChoice(run, picked, rng);
       } else {
         const { session } = createBattleSession(save, run, node, rng);
@@ -113,7 +121,7 @@ export function simulateHouse(
         }
 
         const choices = generateNodeChoices(rng, run, node);
-        const picked = pickLootOption(choices, run, smart);
+        const picked = pickLootOption(choices, run, policy);
         applyLootChoice(run, picked, rng);
       }
 
@@ -182,50 +190,65 @@ function pickStance(classId: string, isBoss: boolean, hpRatio: number, smart: bo
   return "aggressive";
 }
 
-function pickLootOption(
-  options: ReturnType<typeof generateNodeChoices>,
-  run: ReturnType<typeof startRun>,
-  smart: boolean
-) {
-  if (!smart) return options[0]!;
-  const heal = options.find((o) => o.kind === "heal");
-  if (heal && run.hp / run.maxHp < 0.72) return heal;
+type Options = ReturnType<typeof generateNodeChoices>;
+type Run = ReturnType<typeof startRun>;
 
-  if (run.charms.length < 3) {
-    const charm = options.find((o) => o.kind === "charm");
-    if (charm) return charm;
-  }
-
-  // Prefer keeping storied ancestral weapon unless a drop is dramatically stronger
-  const bestItem = options
-    .filter((o) => o.kind === "item" && o.item)
-    .sort((a, b) => heirloomPowerScore(b.item!) - heirloomPowerScore(a.item!))[0];
-
-  if (bestItem?.item) {
-    const current = bestItem.item.slot === "weapon" ? run.weapon : run.relic;
-    const swapThreshold = current.bearers.length >= 1 ? 1.55 : 1.18;
-    if (heirloomPowerScore(bestItem.item) > heirloomPowerScore(current) * swapThreshold) {
-      return bestItem;
-    }
-  }
-
-  const pact = options.find((o) => o.kind === "dark_pact" && run.weapon.curses.length < 2);
-  if (pact) return pact;
-
-  const keep = options.find((o) => o.kind === "keep");
-  if (keep) return keep;
-
-  return options[0]!;
+/** Value of melting a drop into the matching heirloom, net of the curses it carries. */
+function reforgeValue(option: Options[number], run: Run): number {
+  const material = option.item!;
+  const current = material.slot === "weapon" ? run.weapon : run.relic;
+  const after = cloneHeirloom(current);
+  reforgeHeirloom(after, material, { heirName: run.heir.name, generation: run.heir.generation, floor: run.floor });
+  const likesCurses = run.heir.classId === "hexblade" || run.heir.classId === "templar";
+  const curseCost = material.curses.length * (likesCurses ? 0 : 18 + totalCurseTiers(current) * 14);
+  return heirloomPowerScore(after) - heirloomPowerScore(current) - curseCost;
 }
 
-export function runBalanceReport(houses = 200, baseSeed = 1000, smartBot = true): BalanceReport {
+function pickLootOption(options: Options, run: Run, policy: LootPolicy): Options[number] {
+  const items = options.filter((o) => o.kind === "item" && o.item);
+  const charm = options.find((o) => o.kind === "charm");
+  const keep = options.find((o) => o.kind === "keep");
+  const heal = options.find((o) => o.kind === "heal");
+
+  if (policy === "first") return options[0]!;
+  if (policy === "always_reforge") return items[0] ?? options[0]!;
+  if (policy === "never_reforge") {
+    return (heal && run.hp / run.maxHp < 0.72 ? heal : charm) ?? keep ?? heal ?? options[0]!;
+  }
+
+  if (heal && run.hp / run.maxHp < 0.72) return heal;
+
+  const best = items
+    .map((option) => ({ option, value: reforgeValue(option, run) }))
+    .sort((a, b) => b.value - a.value)[0];
+
+  // Charms are strong but die with the heir; take one early unless the reforge is a big gain.
+  if (charm && run.charms.length < 3 && !(best && best.value >= 15)) return charm;
+  // Forges are scarce: hold the last one for a drop worth keeping.
+  const bar = run.forgesLeft >= 2 ? 8 : 20;
+  if (best && best.value >= bar) return best.option;
+
+  const purify = options.find((o) => o.kind === "purify");
+  if (purify) return purify;
+  const pact = options.find((o) => o.kind === "dark_pact" && totalCurseTiers(run.weapon) < 2);
+  if (pact) return pact;
+
+  return keep ?? heal ?? charm ?? best?.option ?? options[0]!;
+}
+
+export function runBalanceReport(
+  houses = 200,
+  baseSeed = 1000,
+  smartBot = true,
+  lootPolicy?: LootPolicy
+): BalanceReport {
   const clearGens: number[] = [];
   let gen1Sum = 0;
   let deepestSum = 0;
   let awakenedHouses = 0;
 
   for (let i = 0; i < houses; i++) {
-    const res = simulateHouse(baseSeed + i * 37, { maxGenerations: 14, smartBot });
+    const res = simulateHouse(baseSeed + i * 37, { maxGenerations: 14, smartBot, lootPolicy });
     gen1Sum += res.floorHistory[0] ?? 0;
     deepestSum += res.deepestFloor;
     if (res.awakenings > 0) awakenedHouses += 1;
@@ -242,6 +265,7 @@ export function runBalanceReport(houses = 200, baseSeed = 1000, smartBot = true)
     houses,
     clearRate: clearGens.length / houses,
     medianGenerationsToClear: median,
+    avgGenerationsToClear: Number((clearGens.reduce((s, g) => s + g, 0) / Math.max(1, clearGens.length)).toFixed(2)),
     minGenerationsToClear: clearGens[0] ?? 99,
     maxGenerationsToClear: clearGens[clearGens.length - 1] ?? 99,
     avgGen1Floor: Number((gen1Sum / houses).toFixed(2)),

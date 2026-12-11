@@ -186,10 +186,23 @@ export function generateNodeChoices(rng: SeededRng, run: ActiveRunState, node: R
     return options.slice(0, 3);
   }
 
+  const canForge = run.forgesLeft > 0;
+
   if (node.type === "reliquary") {
     const c1 = pickFreshCharm(rng, run);
     const c2 = pickFreshCharm(rng, run, [c1.id]);
     const relic = generateDropItem(rng, run.floor, { slot: "relic", bossBonus: true, luckBonus: huntedTiers });
+    const third: LootOption = canForge
+      ? {
+          id: `rel-item-${relic.id}`,
+          kind: "item",
+          item: relic,
+          title: relic.baseName,
+          subtitle: `Reforge your relic · ${relic.rarity}`,
+          badge: "relic",
+          cursed: relic.curses.length > 0
+        }
+      : restOption();
     return [
       {
         id: `rel-charm-${c1.id}`,
@@ -207,15 +220,7 @@ export function generateNodeChoices(rng: SeededRng, run: ActiveRunState, node: R
         subtitle: `Run Charm · ${c2.summary}`,
         badge: "charm"
       },
-      {
-        id: `rel-item-${relic.id}`,
-        kind: "item",
-        item: relic,
-        title: relic.baseName,
-        subtitle: `Relic (${relic.rarity})`,
-        badge: "relic",
-        cursed: relic.curses.length > 0
-      }
+      third
     ];
   }
 
@@ -223,15 +228,17 @@ export function generateNodeChoices(rng: SeededRng, run: ActiveRunState, node: R
   const bossBonus = node.type === "boss" || node.type === "ossuary";
   const drop1 = generateDropItem(rng, run.floor, { bossBonus, luckBonus: huntedTiers });
   const options: LootOption[] = [
-    {
-      id: `loot-item-${drop1.id}`,
-      kind: "item",
-      item: drop1,
-      title: drop1.baseName,
-      subtitle: `${drop1.slot === "weapon" ? "Weapon" : "Relic"} · ${drop1.rarity}`,
-      badge: drop1.slot,
-      cursed: drop1.curses.length > 0
-    }
+    canForge
+      ? {
+          id: `loot-item-${drop1.id}`,
+          kind: "item",
+          item: drop1,
+          title: drop1.baseName,
+          subtitle: `Reforge your ${drop1.slot} · ${drop1.rarity}`,
+          badge: drop1.slot,
+          cursed: drop1.curses.length > 0
+        }
+      : restOption()
   ];
 
   // Offer a Run Charm if hero has open slots (or swap), or a Cursed/Dark Pact card
@@ -260,7 +267,7 @@ export function generateNodeChoices(rng: SeededRng, run: ActiveRunState, node: R
   }
 
   // Third option: Cursed drop OR Keep & Temper current heirloom
-  if (rng.chance(0.5)) {
+  if (canForge && rng.chance(0.5)) {
     const cursedDrop = generateDropItem(rng, run.floor, {
       forceCursed: true,
       slot: drop1.slot === "weapon" ? "relic" : "weapon",
@@ -271,21 +278,35 @@ export function generateNodeChoices(rng: SeededRng, run: ActiveRunState, node: R
       kind: "item",
       item: cursedDrop,
       title: cursedDrop.baseName,
-      subtitle: `Cursed ${cursedDrop.slot === "weapon" ? "Weapon" : "Relic"}`,
+      subtitle: `Reforge your ${cursedDrop.slot} · cursed`,
       badge: cursedDrop.slot,
       cursed: true
     });
+  } else if (canForge) {
+    options.push(restOption());
   } else {
+    const spare = pickFreshCharm(rng, run, options.flatMap((o) => (o.charm ? [o.charm.id] : [])));
     options.push({
-      id: "loot-keep-temper",
-      kind: "keep",
-      title: "Keep & Temper",
-      subtitle: "Keep your heirloom intact and restore +15% HP.",
-      badge: "pack"
+      id: `loot-spare-${spare.id}`,
+      kind: "charm",
+      charm: spare,
+      title: spare.name,
+      subtitle: `Run Charm · ${spare.summary}`,
+      badge: "charm"
     });
   }
 
   return options;
+}
+
+function restOption(): LootOption {
+  return {
+    id: "loot-keep-temper",
+    kind: "keep",
+    title: "Rest",
+    subtitle: "Leave your heirlooms as they are and restore 15% HP.",
+    badge: "pack"
+  };
 }
 
 function pickFreshCharm(rng: SeededRng, run: ActiveRunState, excludeIds: string[] = []) {

@@ -3,7 +3,7 @@ import { AWAKENINGS, TITLES } from "./data/cursesTitles";
 import { BLOODLINES } from "./data/dynasty";
 import { BOSSES, RIVAL_CHAMPION_NAMES, biomeForFloor, createRivalArchetype, enemiesForFloor } from "./data/enemies";
 import { computeEffectiveHeroStats, computeHeroMaxHp } from "./dynasty";
-import { evaluateHeirloomTitles, getDamageMultAgainst, getHeirloomDisplayName, totalCurseTiers, tryAwakenHeirloom } from "./heirloom";
+import { evaluateHeirloomTitles, getDamageMultAgainst, getHeirloomDisplayName, itemEffects, totalCurseTiers, tryAwakenHeirloom } from "./heirloom";
 import { MAX_FLOOR } from "./routes";
 import type { SeededRng } from "./rng";
 import type {
@@ -33,8 +33,9 @@ export interface BattleSession {
 
 function sumEffect(run: ActiveRunState, id: ItemEffectId): number {
   let total = 0;
-  if (run.weapon.effect?.id === id) total += run.weapon.effect.value;
-  if (run.relic.effect?.id === id) total += run.relic.effect.value;
+  for (const t of [...itemEffects(run.weapon), ...itemEffects(run.relic)]) {
+    if (t.id === id) total += t.value;
+  }
   for (const c of run.charms) {
     if (c.effect?.id === id) total += c.effect.value;
   }
@@ -63,9 +64,11 @@ function buildEnemyCombatant(
   const packHpScale = arch.isBoss ? 1 : 1 / (1 + Math.max(0, packSize - 1) * 0.36);
   const packPowScale = arch.isBoss ? 1 : 1 / (1 + Math.max(0, packSize - 1) * 0.32);
 
-  // Smooth curve: Gen 1 lands around Floors 6-9; Gen 5-7 clears Floor 20 via heirloom legacy
-  const baseHp = (112 + floor * 35 + Math.pow(floor, 1.48) * 4.5) * ageScale * ossuaryScale * packHpScale;
-  const basePow = (19.5 + floor * 3.8 + Math.pow(floor, 1.3) * 0.65) * ageScale * (isOssuary && !arch.isBoss ? 1.08 : 1) * packPowScale;
+  // Gen 1 lands around the first boss (floor 5); the ramp is what an heirloom's history has to beat.
+  const hpRamp = 0.9 + (floor - 1) * 0.13;
+  const powRamp = 0.9 + (floor - 1) * 0.095;
+  const baseHp = (112 + floor * 35 + Math.pow(floor, 1.48) * 4.5) * hpRamp * ageScale * ossuaryScale * packHpScale;
+  const basePow = (19.5 + floor * 3.8 + Math.pow(floor, 1.3) * 0.65) * powRamp * ageScale * (isOssuary && !arch.isBoss ? 1.08 : 1) * packPowScale;
 
   const nemesis = save.nemeses.find((n) => n.enemyId === arch.id);
   const nemesisBoost = nemesis ? 1 + Math.min(0.4, nemesis.kills * 0.1) : 1;
@@ -330,7 +333,10 @@ function handleEnemyKill(
 ): void {
   enemy.alive = false;
   run.kills += 1;
-  if (enemy.isBoss) run.bossesSlain += 1;
+  if (enemy.isBoss) {
+    run.bossesSlain += 1;
+    run.forgesLeft += 1;
+  }
 
   const isAvenging = Boolean(
     enemy.isNemesis &&

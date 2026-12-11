@@ -1,6 +1,6 @@
 import { AWAKENINGS, TITLES } from "../sim/data/cursesTitles";
 import { EFFECT_LABELS } from "../sim/data/items";
-import { computeHeirloomStats, describeCurseSummary, getHeirloomDisplayName } from "../sim/heirloom";
+import { computeHeirloomStats, describeCurseSummary, getHeirloomDisplayName, itemEffects } from "../sim/heirloom";
 import type { HeirloomItem } from "../sim/types";
 
 /**
@@ -100,10 +100,20 @@ export function renderLegendCardCanvas(item: HeirloomItem, dynastyAge: number): 
     y += 46;
   }
 
-  if (item.effect) {
+  const effects = itemEffects(item);
+  if (effects.length > 0) {
     ctx.fillStyle = "#6ef5ed";
     ctx.font = "600 14px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillText(`◆ ${EFFECT_LABELS[item.effect.id](item.effect.value)}`, 36, y);
+    ctx.fillText(`◆ ${effects.map((t) => EFFECT_LABELS[t.id](t.value)).join(" · ")}`, 36, y, 360);
+    y += 24;
+  }
+
+  const forgings = item.forgings ?? [];
+  if (forgings.length > 0) {
+    ctx.fillStyle = "#e8e3d5";
+    ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
+    const recent = forgings.slice(-3).map((f) => f.material).join(" · ");
+    ctx.fillText(`FORGED FROM ${forgings.length}: ${recent}`, 36, y, 360);
     y += 24;
   }
 
