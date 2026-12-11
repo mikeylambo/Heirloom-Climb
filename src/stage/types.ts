@@ -27,5 +27,7 @@ export interface Stage {
   stepAndRender(realDt: number): { simDt: number; presentationDt: number };
   setQuality(quality: Quality): void;
   setAccessibility(opts: { reducedMotion: boolean; flashes: number }): void;
+  /** Fight speed, so hit-stop shortens at 2x and 3x. */
+  setSpeed(speed: number): void;
   dispose(): void;
 }

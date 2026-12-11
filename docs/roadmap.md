@@ -63,6 +63,19 @@ help lazy play too. Reward reading instead, which lazy play never does (difficul
 
 Done when the thoughtful 3-straight rate is under 15%, `first` stays under the balance cap, and the stake picker reads clearly in a playtest.
 
+## M2. Build variety (partly met, on `claude/clean-m1b-m3`)
+
+Kept, each measured with `tuning/boss.ts 300 9000` and `tuning/variety.ts 120 9000`, each under 15% thoughtful 3-straight and 10% lost:
+Hollow Eye +15% (was +25%); Deathless collects only in the fight after it saves you; Keen's second strike only on foes above half
+health, at 1.5x; the Heart fears Cleave or any curse (fixed, shown on its door; a curse may be staked on it); Leech only below 85% health.
+Tried and dropped: Ward blocking per foe (Ward fell to 10%, Cleave rose to 95%), Cleave reaching two foes (no change, Cleave 95%),
+Headsman below 33% or 25% (variety max 54%, min 8%, but thoughtful 3-straight 17.7%).
+The thoughtful bot now picks heirs by short rollouts (see Reaver below).
+Now: max 67% (Headsman), min 8%, win 100%, thoughtful 3-straight 12.3%, lost 3.5%. The max is still a miss.
+
+Reaver (`tuning/classes.ts`): held to one class it wins 100% in the fewest heirs (median 4), so it was never weak; the bot picked it for
+6% of heirs because it judged heirs by one fresh fight. With rollouts, Reaver heirs win 47 of 120 houses (was 17).
+
 ## M2. Build variety
 
 Winning windows (120 dynasties): Keen 71%, Leech 73%, Hollow 55%, while Pyre is 3% and Deathless 2%.
@@ -79,7 +92,9 @@ Built: each pane fires with its own mark (its icon and name popping over the hei
 `src/ui/paneFx.ts`), its own screen kick and hit-stop through the stage's FeelDirector, and its own voice through the semantic
 event `pane.fire.<id>` (a curse biting plays `pane.bite.<id>`). Headsman is an axe on a slanted haft. Marks from one blow stack.
 Check (`npx vite-node tuning/feel.ts`): 0 of 120 pane pairs share a silhouette or a motion. Seen in a headless screenshot of a
-floor-1 fight. Not done: a person watching with the sound off, hit-stop felt at 2× and 3× speed, music, glass vs ink.
+floor-1 fight. Reduced motion (pause menu; saved; defaults to the system setting) turns off shake, hit-stop and pane-fire motion in both stages.
+Hit-stop is divided by fight speed: an 80 ms hold is 100/50/33 ms at 1x/2x/3x at 60 fps (`tests/motion.test.ts`).
+Not done: a person watching with the sound off, music, glass vs ink.
 `npm run build:single` (`tools/single-file.mjs`, no extra dependency) writes one self-contained `dist-single/index.html`.
 
 Brief:

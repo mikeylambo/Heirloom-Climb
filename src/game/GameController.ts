@@ -45,6 +45,8 @@ import {
 
 /** localStorage throws in some private and embedded contexts; fall back to memory. */
 let storageCache: Storage | null = null;
+const MOTION_KEY = "heirloom_climb_motion";
+
 function safeStorage(): Storage {
   if (storageCache) return storageCache;
   try {
@@ -124,6 +126,9 @@ export class GameController {
   ) {
     this.house = house;
     this.rng = new SeededRng(house.seed);
+    // Reduced motion is remembered; with nothing saved, the system's own setting decides.
+    const saved = safeStorage().getItem(MOTION_KEY);
+    this.setReducedMotion(saved ? saved === "reduced" : Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
     this.bindEvents();
     this.showTitle();
     this.startLoop();
@@ -586,6 +591,7 @@ export class GameController {
         return this.setStyle(this.stage.style === "ink" ? "glass" : "ink");
       case "cycle-speed":
         this.speed = this.speed === 1 ? 2 : this.speed === 2 ? 3 : 1;
+        this.stage.setSpeed(this.speed);
         break;
       case "vol-music-down":
       case "vol-music-up":
@@ -603,14 +609,20 @@ export class GameController {
         break;
       }
       case "toggle-reduced-motion":
-        this.reducedMotion = !this.reducedMotion;
-        this.stage.setAccessibility({ reducedMotion: this.reducedMotion, flashes: this.reducedMotion ? 0.25 : 1 });
+        this.setReducedMotion(!this.reducedMotion);
+        safeStorage().setItem(MOTION_KEY, this.reducedMotion ? "reduced" : "full");
         break;
       default:
         return;
     }
     this.audio.playSfx("ui.cursor");
     this.render();
+  }
+
+  /** Off: no shake, no hit-stop, no pane-fire motion, softer flashes. */
+  private setReducedMotion(on: boolean): void {
+    this.reducedMotion = on;
+    this.stage.setAccessibility({ reducedMotion: on, flashes: on ? 0.25 : 1 });
   }
 
   private setStyle(style: StyleId): void {

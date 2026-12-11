@@ -26,6 +26,7 @@ export class StageHost {
   private biome: BiomeId = "crypt";
   private quality: Quality = "high";
   private access = { reducedMotion: false, flashes: 1 };
+  private speed = 1;
 
   constructor(
     private readonly canvases: Record<StyleId, HTMLCanvasElement>,
@@ -73,6 +74,7 @@ export class StageHost {
     stage.setBiome(this.biome);
     stage.setQuality(this.quality);
     stage.setAccessibility(this.access);
+    stage.setSpeed(this.speed);
     this.scene?.(stage);
   }
 
@@ -101,6 +103,11 @@ export class StageHost {
   setQuality(quality: Quality): void {
     this.quality = quality;
     this.current.setQuality(quality);
+  }
+
+  setSpeed(speed: number): void {
+    this.speed = speed;
+    this.current.setSpeed(speed);
   }
 
   setAccessibility(opts: { reducedMotion: boolean; flashes: number }): void {

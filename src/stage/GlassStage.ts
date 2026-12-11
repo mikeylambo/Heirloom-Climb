@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { createLook, type LookKit } from "@slu/web-shell/look/three";
 import { FeelDirector } from "@slu/web-shell/feel";
+import { applyMotion } from "./motion";
 import { boundsOf, glassGrad, paintPart } from "../art/figures/paint";
 import type { Part, PartId } from "../art/figures/rig";
 import { BIOME_GLASS, windowCanvas } from "../art/glassArt";
@@ -571,12 +572,17 @@ export class GlassStage implements Stage {
   }
 
   paneImpact(trauma: number, hitstopMs: number): void {
-    if (trauma > 0) this.feel.addTrauma(trauma);
+    if (trauma > 0 && !this.reducedMotion) this.feel.addTrauma(trauma);
     if (hitstopMs > 0) this.feel.hitstop(hitstopMs);
+  }
+
+  setSpeed(speed: number): void {
+    applyMotion(this.feel, { speed });
   }
 
   setAccessibility(opts: { reducedMotion: boolean; flashes: number }): void {
     this.reducedMotion = opts.reducedMotion;
+    applyMotion(this.feel, { reduced: opts.reducedMotion });
     this.look.setAccessibility({ reducedMotion: opts.reducedMotion, flashes: opts.flashes });
   }
 

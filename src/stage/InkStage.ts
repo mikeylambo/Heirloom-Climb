@@ -1,4 +1,5 @@
 import { FeelDirector } from "@slu/web-shell/feel";
+import { applyMotion } from "./motion";
 import { INK, paintFigure } from "../art/figures/paint";
 import type { BiomeId, Combatant } from "../sim/types";
 import { Actor, FIGURE_UNIT, HERO_MARK, enemyMark, PORTRAIT_SPREAD } from "./actors";
@@ -175,12 +176,17 @@ export class InkStage implements Stage {
   }
 
   paneImpact(trauma: number, hitstopMs: number): void {
-    if (trauma > 0) this.feel.addTrauma(trauma);
+    if (trauma > 0 && !this.reducedMotion) this.feel.addTrauma(trauma);
     if (hitstopMs > 0) this.feel.hitstop(hitstopMs);
+  }
+
+  setSpeed(speed: number): void {
+    applyMotion(this.feel, { speed });
   }
 
   setAccessibility(opts: { reducedMotion: boolean; flashes: number }): void {
     this.reducedMotion = opts.reducedMotion;
+    applyMotion(this.feel, { reduced: opts.reducedMotion });
     this.flashes = opts.flashes;
   }
 
