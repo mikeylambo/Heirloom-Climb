@@ -29,22 +29,11 @@ npm run sim:balance  # balance simulation only
 
 Rules live in `src/sim/` (no DOM, seeded, fixed-step). The game and the headless bot run the same code.
 
-## Parked, to return as the design asks for them
+## Parked concepts
 
-Nothing here is rejected. Each has to pass the heirloom rule in `AGENTS.md` when it comes back.
-
-- Stances
-- Bloodlines
-- Marriages
-- Renown
-- Rarity
-- Duelist and Templar, once the first three heirs feel distinct (their figures are still in `src/art/figures/`)
-
-Also set aside in the five-pane rebuild, with the code in git history before it:
-the House Morrow rival, slayer titles and awakenings as separate systems, the vault, family tree and hall screens,
-first-run tips, and poison.
-
-Dropped: the relic slot and run charms.
+Stances, bloodlines, marriages, renown, rarity, Duelist and Templar, slayer titles, awakenings, House Morrow,
+poison and the family screens are recorded in [`docs/parked.md`](docs/parked.md): what each did, where its code is,
+and how it could come back. The relic slot and run charms are dropped.
 
 ## Saves
 
