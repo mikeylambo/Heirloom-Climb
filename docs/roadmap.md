@@ -7,7 +7,15 @@ Where the game stands (`claude/five-panes`): a complete, playable loop. One heir
 Every milestone below is one session, one intent, one commit. Each starts from a measured problem and ends on a number.
 Work that doesn't pass the heirloom rule (`AGENTS.md`) isn't on this list; see `parked.md` for those.
 
-## M1. Boss pass (next)
+## M1. Boss pass (rules built, targets not met)
+
+Built: stake, telegraph, return-all, cracked pane and loss notice, with rule tests. Measure with `npx vite-node tuning/boss.ts 300 9000`.
+Result (300 dynasties, seed 9000): smart boss-floor deaths 89.9%, `first` 3-straight 85.3%, lost for good 6.1% smart / 23.3% `first`.
+Tried and reverted: a boss weakened by each pane it holds (-20% health per pane, held panes firing for the heir) brought `first`
+streaks to 7.5% and losses to 9%, but lifted `first` to an 84% win rate, breaking the balance test. The targets need that kind of
+help plus a cost for careless play elsewhere; that is the next decision.
+
+Original brief:
 
 The problem, measured over 200 simulated dynasties:
 

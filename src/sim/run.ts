@@ -1,8 +1,8 @@
 import { BOSS_AT, COURT, FOES, MAX_FLOOR, ROLES, ROLE_IDS, isBossFloor } from "./foes";
 import { CLASS_IDS, HEIR_NAMES, heroStats } from "./heroes";
-import { createHeirloom, paneOf, placement, recovered, setPane, steal, MAX_TIER } from "./heirloom";
+import { createHeirloom, paneOf, placement, recovered, setPane, slotOf, steal, MAX_TIER, type Loss } from "./heirloom";
 import { CURSED_IDS, FORGED_IDS, PANES } from "./panes";
-import type { Battle } from "./combat";
+import { staked, type Battle } from "./combat";
 import type { SeededRng } from "./rng";
 import type { Door, FoeId, Heir, House, Offer, Pane, PaneId, RewardKind, Run, StatKey, Theft } from "./types";
 
@@ -101,11 +101,19 @@ export function winFight(house: House, run: Run, battle: Battle, rng: SeededRng)
   run.offers = [];
   const maxHp = () => heroStats(run.heir.classId, house.heirloom).hp;
 
-  if (door.theft) {
+  if (door.role === "boss") {
+    // A slain boss gives back every pane it holds, each one deeper.
+    const foe = door.foes[0]!;
+    for (const theft of house.thefts.filter((t) => t.foe === foe)) {
+      run.offers.push({ kind: "claim", from: "boss", panes: [recovered(theft, run.heir.name, house.generation)] });
+    }
+    house.thefts = house.thefts.filter((t) => t.foe !== foe);
+  } else if (door.theft) {
     house.thefts = house.thefts.filter((t) => !(t.foe === door.theft!.foe && t.floor === door.theft!.floor && t.pane.id === door.theft!.pane.id));
     run.offers.push({ kind: "claim", from: "thief", panes: [recovered(door.theft, run.heir.name, house.generation)] });
   }
   if (door.role === "boss") {
+    run.stake = undefined;
     run.hp = maxHp();
     run.offers.push({ kind: "claim", from: "boss", panes: [newPane(BOSS_PANE[door.foes[0]!]!, run, house)] });
   } else if (door.reward === "rest") {
@@ -148,6 +156,7 @@ export function advance(house: House, run: Run, rng: SeededRng): boolean {
   house.deepestFloor = Math.max(house.deepestFloor, run.floor);
   if (run.floor >= MAX_FLOOR) return true;
   run.floor += 1;
+  run.stake = undefined;
   const maxHp = heroStats(run.heir.classId, house.heirloom).hp;
   run.hp = Math.min(maxHp, Math.round(run.hp + maxHp * BREATHER));
   run.doors = generateDoors(house, run.floor, rng);
@@ -161,12 +170,26 @@ function remember(house: House, run: Run, fellTo: string, won: boolean): void {
   house.run = undefined;
 }
 
-/** The heir is dead. Whatever killed them takes a pane. */
-export function die(house: House, run: Run, killer: { foe: FoeId; name: string }): Theft | undefined {
+/** The panes a boss may be staked against: anything but a curse. */
+export const stakeable = (house: House): PaneId[] => house.heirloom.panes.filter((p) => PANES[p.id].kind !== "cursed").map((p) => p.id);
+
+/** Puts a pane on the line for this floor's boss. Returns false off a boss floor or for a pane that cannot be staked. */
+export function stakePane(house: House, run: Run, id: PaneId): boolean {
+  if (!isBossFloor(run.floor) || !stakeable(house).includes(id)) return false;
+  run.stake = id;
+  return true;
+}
+
+/** What is on the line before a boss: the chosen stake, or the pane a killer would take anyway. */
+export const stakeOf = (house: House): PaneId | undefined => staked(house);
+
+/** The heir is dead. Whatever killed them takes a pane: on a boss floor, the one staked. */
+export function die(house: House, run: Run, killer: { foe: FoeId; name: string }): Loss {
   // A thief that wins again simply keeps hold of what it has and takes more.
-  const theft = steal(house, killer.foe, killer.name, run.floor, run.heir.name);
+  const stake = run === house.run ? stakeOf(house) : undefined;
+  const loss = steal(house, killer.foe, killer.name, run.floor, run.heir.name, stake ? slotOf(house.heirloom, stake) : undefined);
   remember(house, run, killer.name, false);
-  return theft;
+  return loss;
 }
 
 export function breakCurse(house: House, run: Run): void {

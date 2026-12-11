@@ -3,12 +3,12 @@
  * the lazy habits the design must not reward.
  */
 import { createBattle, stepBattle } from "./combat";
-import { BOSS_AT, BOSS_FLOORS, COURT, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor } from "./foes";
+import { BOSS_AT, BOSS_FLOORS, COURT, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, isBossFloor } from "./foes";
 import { heroStats } from "./heroes";
 import { placement, setPane } from "./heirloom";
 import { PANES, WINDOW_SIZE } from "./panes";
 import { SeededRng } from "./rng";
-import { advance, breakCurse, choose, createHouse, die, heirCandidates, killerOf, startRun, winFight, type Choice } from "./run";
+import { advance, breakCurse, choose, createHouse, die, heirCandidates, killerOf, stakePane, stakeable, startRun, winFight, type Choice } from "./run";
 import type { ClassId, Door, Heir, Heirloom, House, Pane, Run } from "./types";
 
 export type Policy = "smart" | "first" | "random" | "forge_only" | "rest_only" | "altar_only" | "never_set" | "luck_only";
@@ -92,6 +92,23 @@ function smartDoor(house: House, run: Run): number {
   return scores.indexOf(Math.max(...scores));
 }
 
+/** Before a boss, a thoughtful player stakes the pane that does most against it. Lazy play leaves the default. */
+function pickStake(policy: Policy, house: House, run: Run, rng: SeededRng): void {
+  const options = stakeable(house);
+  if (!isBossFloor(run.floor) || !options.length) return;
+  if (policy === "random") stakePane(house, run, rng.pick(options));
+  if (policy !== "smart") return;
+  const health = run.hp / heroStats(run.heir.classId, house.heirloom).hp;
+  let best = -1;
+  let pick = options[0]!;
+  for (const id of options) {
+    run.stake = id;
+    const score = trial(house, run.heir.classId, house.heirloom.panes, run.floor, run.doors[0]!, health);
+    if (score > best) [best, pick] = [score, id];
+  }
+  stakePane(house, run, pick);
+}
+
 function pickDoor(policy: Policy, house: House, run: Run, rng: SeededRng): number {
   const want = (reward: string) => Math.max(0, run.doors.findIndex((d) => d.reward === reward));
   switch (policy) {
@@ -138,6 +155,10 @@ export interface DynastyResult {
   fightSeconds: number;
   thefts: number;
   recoveries: number;
+  /** Every death in order: the floor, and the foe that claimed the pane. */
+  deaths: { floor: number; foe: string }[];
+  /** Stolen panes pushed off the thief list for good. */
+  lost: number;
 }
 
 export interface BotOptions {
@@ -153,7 +174,7 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
   const { maxGenerations = 16, policy = "smart", only, prepare } = options;
   const rng = new SeededRng(seed);
   const house = createHouse(seed);
-  const result: DynastyResult = { won: false, generations: 0, floors: [], fights: 0, fightSeconds: 0, thefts: 0, recoveries: 0 };
+  const result: DynastyResult = { won: false, generations: 0, floors: [], fights: 0, fightSeconds: 0, thefts: 0, recoveries: 0, deaths: [], lost: 0 };
 
   while (result.generations < maxGenerations && !result.won) {
     prepare?.(house);
@@ -163,6 +184,7 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
     const run = startRun(house, heir, rng);
 
     for (;;) {
+      pickStake(policy, house, run, rng);
       const door = run.doors[pickDoor(policy, house, run, rng)]!;
       const { battle } = createBattle(house, run, door, rng);
       while (!battle.finished) stepBattle(battle, house, run, rng);
@@ -170,7 +192,11 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
       result.fightSeconds += battle.elapsed;
       if (!battle.won) {
         result.floors.push(run.floor);
-        if (die(house, run, killerOf(door, battle))) result.thefts += 1;
+        const killer = killerOf(door, battle);
+        result.deaths.push({ floor: run.floor, foe: killer.foe });
+        const loss = die(house, run, killer);
+        if (loss.theft) result.thefts += 1;
+        result.lost += loss.lost.length;
         break;
       }
       if (door.theft) result.recoveries += 1;

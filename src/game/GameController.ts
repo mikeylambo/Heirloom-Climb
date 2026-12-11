@@ -22,7 +22,7 @@ import { paneOf, placement, slotOf, stealable } from "../sim/heirloom";
 import { CLASSES } from "../sim/heroes";
 import { PANES } from "../sim/panes";
 import { SeededRng } from "../sim/rng";
-import { advance, breakCurse, choose, createHouse, die, heirCandidates, killerOf, startRun, winFight } from "../sim/run";
+import { advance, breakCurse, choose, createHouse, die, heirCandidates, killerOf, stakePane, startRun, winFight } from "../sim/run";
 import { SAVE_KEY, deserializeHouse, serializeHouse } from "../sim/save";
 import type { CombatEvent, Heir, House, PaneId } from "../sim/types";
 import { FloatingTextLayer } from "../ui/FloatingText";
@@ -324,10 +324,10 @@ export class GameController {
 
   private fall(killer: ReturnType<typeof killerOf>): void {
     const run = this.house.run!;
-    const theft = die(this.house, run, killer);
+    const { theft, lost } = die(this.house, run, killer);
     this.persist();
     this.audio.playSfx("combat.hero_death");
-    this.showGrave({ bearer: this.house.fallen.at(-1)!, theft });
+    this.showGrave({ bearer: this.house.fallen.at(-1)!, theft, lost });
   }
 
   private showGrave(grave: GraveView): void {
@@ -525,6 +525,11 @@ export class GameController {
       case "door":
         if (this.screen === "door") this.enterDoor(index);
         return;
+      case "stake": {
+        const run = this.house.run;
+        if (this.screen === "door" && run && stakePane(this.house, run, el?.dataset.pane as PaneId)) this.persist();
+        break;
+      }
       case "take":
         return this.take(index);
       case "pane":

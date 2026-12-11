@@ -2,10 +2,10 @@ import { portraitUrl } from "../art/figures/paint";
 import type { StyleId } from "../stage/types";
 import type { Battle } from "../sim/combat";
 import { FOES, MAX_FLOOR, ROLES, doorName, isBossFloor } from "../sim/foes";
-import { MAX_TIER, paneOf, placement } from "../sim/heirloom";
+import { MAX_TIER, nextLost, paneOf, placement } from "../sim/heirloom";
 import { CLASSES, critChance, critMult, curseOdds, heroStats, temper } from "../sim/heroes";
 import { PANES, paneDetail } from "../sim/panes";
-import { STAT_KEYS } from "../sim/run";
+import { STAT_KEYS, stakeOf, stakeable } from "../sim/run";
 import type { Bearer, ClassId, Door, Heir, House, Offer, Pane, PaneId, Run, StatKey, Stats, Theft } from "../sim/types";
 import { iconSvg } from "./icons";
 import { windowHtml, type WindowView } from "./window";
@@ -83,8 +83,10 @@ export function titleScreen(hasProgress: boolean, style: StyleId): string {
 
 /* ── heir ───────────────────────────────────────────────────────────────── */
 
-const theftLine = (t: Theft): string =>
-  `<li>${iconSvg(t.pane.id)}<span>${esc(t.foeName)} holds ${PANES[t.pane.id].name}, floor ${t.floor}</span></li>`;
+const theftLine = (t: Theft, cracked: boolean): string =>
+  `<li class="${cracked ? "cracked" : ""}">${iconSvg(t.pane.id)}<span>${esc(t.foeName)} holds ${PANES[t.pane.id].name}, floor ${t.floor}${
+    cracked ? "<small>Cracked. Lost if another pane is taken.</small>" : ""
+  }</span></li>`;
 
 export function heirScreen(house: House, heirs: Heir[], style: StyleId, selected?: number): string {
   const cards = heirs
@@ -111,7 +113,7 @@ export function heirScreen(house: House, heirs: Heir[], style: StyleId, selected
         ${btn(iconSvg("pause"), "open-pause", "", 'aria-label="Menu"')}
       </div>
     </header>
-    ${house.thefts.length ? `<ul class="thefts">${house.thefts.map(theftLine).join("")}</ul>` : ""}
+    ${house.thefts.length ? `<ul class="thefts">${house.thefts.map((t) => theftLine(t, t === nextLost(house))).join("")}</ul>` : ""}
     <div class="list">${cards}</div>
   </main>`;
 }
@@ -127,7 +129,11 @@ function doorCard(door: Door, i: number, style: StyleId): string {
   const held = door.theft ? PANES[door.theft.pane.id].name : "";
   let line: string;
   if (thief) line = `${esc(door.theft!.foeName)} holds ${held}`;
-  else if (boss) line = held ? `Boss. Holds your ${held}.` : "Boss";
+  else if (boss) {
+    // The telegraph: what the boss's special does, so a death teaches.
+    const special = FOES[door.foes[0]!].special!;
+    line = `<b>${special.name}.</b> ${special.line}${held ? ` Holds your ${held}.` : ""}`;
+  }
   else line = `${ROLES[door.role as keyof typeof ROLES].name}. ${ROLES[door.role as keyof typeof ROLES].line}`;
   const foes = door.foes.map((id) => `<img src="${portraitUrl(FOES[id].spriteKey, style)}" alt="">`).join("");
   return `<button type="button" class="card card--door ${boss ? "card--boss" : ""} ${thief ? "card--thief" : ""}" data-action="door" data-index="${i}" ${i === 0 ? "data-default" : ""}>
@@ -160,8 +166,27 @@ export function doorScreen(house: House, run: Run, style: StyleId, selected?: nu
         ${cursed ? `<span class="price">Curses bite ${pct(curseOdds(values.lck, run.heir.classId))}</span>` : ""}
       </div>
     </section>
+    ${stakePicker(house, run)}
     <div class="list">${run.doors.map((d, i) => doorCard(d, i, style)).join("")}</div>
   </main>`;
+}
+
+/** Before a boss: which pane goes on the line. */
+function stakePicker(house: House, run: Run): string {
+  const ids = stakeable(house);
+  if (!isBossFloor(run.floor) || !ids.length) return "";
+  const on = stakeOf(house);
+  const chips = ids
+    .map(
+      (id) => `<button type="button" class="btn chip ${id === on ? "chip--on" : ""}" data-action="stake" data-pane="${id}" aria-pressed="${id === on}">
+        ${iconSvg(id)}<span>${PANES[id].name}</span></button>`
+    )
+    .join("");
+  return `<section class="panel stake">
+    <span class="name">Stake a pane</span>
+    <span class="line">${run.stake ? "Fires deeper here. Lost if you fall." : "Choose one to fire deeper. Lost if you fall."}</span>
+    <div class="row">${chips}</div>
+  </section>`;
 }
 
 /* ── fight ──────────────────────────────────────────────────────────────── */
@@ -311,11 +336,24 @@ export function forgeScreen(house: House, run: Run, view: ForgeView): string {
 export interface GraveView {
   bearer: Bearer;
   theft?: Theft;
+  /** Stolen panes that fell off the thief list with this death: gone for good. */
+  lost?: Theft[];
   selected?: number;
 }
 
 export function graveScreen(house: House, view: GraveView): string {
   const { bearer, theft } = view;
+  const gone = (view.lost ?? [])
+    .map(
+      (t) => `<div class="card card--offer card--static card--lost">
+        <span class="gem">${iconSvg(t.pane.id)}</span>
+        <span class="grow">
+          <span class="name">${PANES[t.pane.id].name} is lost for good</span>
+          <span class="line">${mid(t.foeName)} kept it too long.</span>
+        </span>
+      </div>`
+    )
+    .join("");
   const lost = theft
     ? `<div class="card card--offer card--static card--thief">
         <span class="gem">${iconSvg(theft.pane.id)}</span>
@@ -329,7 +367,7 @@ export function graveScreen(house: House, view: GraveView): string {
   <main class="column">
     <header class="head"><h2 class="heading">${bearer.won ? "The curse is broken" : `${esc(bearer.name)} has fallen`}</h2></header>
     <p class="meta">${bearer.won ? `${esc(bearer.name)} carried it to the top.` : `Floor ${bearer.floor}, to ${mid(bearer.fellTo)}.`}</p>
-    ${bearer.won ? `<p class="meta">The crypt hits harder in age ${house.age}.</p>` : lost}
+    ${bearer.won ? `<p class="meta">The crypt hits harder in age ${house.age}.</p>` : lost + gone}
     <div class="row">
       ${btn(bearer.won ? "Next age" : "Next heir", "next-heir", "btn--big btn--primary", "data-default")}
       ${btn("Legend card", "legend")}

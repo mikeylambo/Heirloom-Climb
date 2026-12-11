@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { createBattle, stepBattle } from "../src/sim/combat";
 import { playDynasty } from "../src/sim/bot";
 import { critChance, critMult, curseOdds, heroStats } from "../src/sim/heroes";
-import { createHeirloom, placement, setPane, stealable } from "../src/sim/heirloom";
-import { PANES, WINDOW_SIZE } from "../src/sim/panes";
-import { advance, choose, createHouse, die, generateDoors, startRun, winFight } from "../src/sim/run";
+import { MAX_THEFTS, createHeirloom, nextLost, placement, setPane, stealable } from "../src/sim/heirloom";
+import { PANES, POWER, WINDOW_SIZE } from "../src/sim/panes";
+import { FOES } from "../src/sim/foes";
+import { advance, choose, createHouse, die, generateDoors, stakePane, startRun, winFight } from "../src/sim/run";
 import { SeededRng } from "../src/sim/rng";
 import { deserializeHouse, serializeHouse } from "../src/sim/save";
 import type { Pane, PaneId } from "../src/sim/types";
@@ -103,6 +104,72 @@ describe("theft", () => {
     expect(house.thefts).toHaveLength(0);
     expect(choose(house, run, { take: 0 })).toBe(true);
     expect(house.heirloom.panes[0]).toMatchObject({ id: "keen", tier: 2 });
+  });
+});
+
+describe("bosses", () => {
+  it("fires the staked pane deeper, and the boss takes that pane, not the newest", () => {
+    const rng = new SeededRng(5);
+    const house = createHouse(5);
+    setPane(house.heirloom, pane("ward"));
+    setPane(house.heirloom, pane("crown", { floor: 5 }));
+    const run = startRun(house, { name: "Wren", classId: "reaver" }, rng);
+    expect(stakePane(house, run, "ward")).toBe(false);
+    run.floor = 5;
+    run.doors = generateDoors(house, 5, rng);
+    expect(stakePane(house, run, "ward")).toBe(true);
+    expect(createBattle(house, run, run.doors[0]!, rng).battle.wardLeft).toBe(POWER.ward(2, "reaver"));
+    const { theft, lost } = die(house, run, { foe: "ossuary_king", name: "The Ossuary King" });
+    expect(theft!.pane.id).toBe("ward");
+    expect(lost).toEqual([]);
+    expect(house.heirloom.panes.map((p) => p.id)).toEqual(["crown"]);
+  });
+
+  it("cannot be staked a curse", () => {
+    const house = createHouse(6);
+    setPane(house.heirloom, pane("thirst"));
+    const run = startRun(house, { name: "Wren", classId: "reaver" }, new SeededRng(6));
+    run.floor = 5;
+    expect(stakePane(house, run, "thirst")).toBe(false);
+  });
+
+  it("gives back every pane it holds, each one deeper", () => {
+    const rng = new SeededRng(7);
+    const house = createHouse(7);
+    const held = (id: PaneId) => ({ pane: pane(id), floor: 5, foe: "ossuary_king" as const, foeName: "The Ossuary King", from: "Wren" });
+    house.thefts = [held("keen"), held("ward")];
+    const run = startRun(house, { name: "Odile", classId: "oathknight" }, rng);
+    run.floor = 5;
+    run.doors = generateDoors(house, 5, rng);
+    const { battle } = createBattle(house, run, run.doors[0]!, rng);
+    battle.won = true;
+    winFight(house, run, battle, rng);
+    expect(house.thefts).toEqual([]);
+    const claims = run.offers.filter((o) => o.kind === "claim" && o.from === "boss");
+    expect(claims.flatMap((o) => o.panes).filter((p) => p.id !== "crown").map((p) => [p.id, p.tier])).toEqual([["keen", 2], ["ward", 2]]);
+  });
+
+  it("tells every boss door what its special does, in eight words or fewer", () => {
+    for (const def of Object.values(FOES).filter((f) => f.special)) {
+      expect(def.special!.line.split(" ").length, def.name).toBeLessThanOrEqual(8);
+    }
+  });
+
+  it("warns which stolen pane is next to go, and reports it when it goes", () => {
+    const house = createHouse(8);
+    for (const id of ["keen", "ward", "leech", "cleave"] as const) setPane(house.heirloom, pane(id));
+    for (let i = 0; i < MAX_THEFTS; i++) {
+      expect(nextLost(house)).toBeUndefined();
+      const run = startRun(house, { name: "Wren", classId: "reaver" }, new SeededRng(i));
+      run.floor = 3;
+      expect(die(house, run, { foe: "ghoul", name: "Crypt Ghoul" }).lost).toEqual([]);
+    }
+    const cracked = nextLost(house)!;
+    expect(cracked).toBe(house.thefts[0]);
+    const run = startRun(house, { name: "Wren", classId: "reaver" }, new SeededRng(9));
+    run.floor = 3;
+    expect(die(house, run, { foe: "ghoul", name: "Crypt Ghoul" }).lost).toEqual([cracked]);
+    expect(house.thefts).toHaveLength(MAX_THEFTS);
   });
 });
 

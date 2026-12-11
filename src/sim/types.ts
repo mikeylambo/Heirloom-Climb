@@ -86,6 +86,8 @@ export interface Run {
   entered?: number;
   /** Rewards still to be chosen before the next floor. */
   offers: Offer[];
+  /** The pane put on the line for this floor's boss: it fires a tier deeper, and is what the boss takes. */
+  stake?: PaneId;
 }
 
 export interface House {
@@ -98,6 +100,15 @@ export interface House {
   fallen: Bearer[];
   seed: number;
   run?: Run;
+}
+
+export interface BossSpecial {
+  name: string;
+  /** Shown on the boss door. Eight words at most. */
+  line: string;
+  every: number;
+  mult: number;
+  heal: number;
 }
 
 export interface Combatant {
@@ -120,7 +131,7 @@ export interface Combatant {
   /** Seconds until a telegraphed blow lands. */
   windup: number;
   mends: boolean;
-  special?: { name: string; every: number; mult: number; heal: number };
+  special?: BossSpecial;
 }
 
 export type CombatEvent =

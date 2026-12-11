@@ -1,9 +1,9 @@
-import { BOSS_AT, FOES, floorScale } from "./foes";
+import { BOSS_AT, FOES, floorScale, isBossFloor } from "./foes";
 import { CLASSES, PASSIVE, critChance, critMult, curseOdds, heroStats } from "./heroes";
-import { paneOf } from "./heirloom";
+import { paneOf, stealable } from "./heirloom";
 import { PANES, POWER, PRICE } from "./panes";
 import type { SeededRng } from "./rng";
-import type { CombatEvent, Combatant, Door, House, PaneId, Run, Stats, Tier } from "./types";
+import type { CombatEvent, Combatant, Door, House, PaneId, Run, Stats } from "./types";
 
 /** Fights advance in fixed steps, so a seed always plays out the same way on any device. */
 export const STEP = 0.05;
@@ -29,18 +29,32 @@ export interface Battle {
 
 type Events = CombatEvent[];
 
-const tierOf = (house: House, id: PaneId): Tier | 0 => paneOf(house.heirloom, id)?.tier ?? 0;
+/** How deep a pane fires. A pane deliberately staked on a boss fires one tier deeper than it is set. */
+function tierOf(house: House, id: PaneId): number {
+  const tier = paneOf(house.heirloom, id)?.tier ?? 0;
+  return tier && house.run?.stake === id && staked(house) === id ? tier + 1 : tier;
+}
+
+/** The pane on the line, while a boss is being fought. */
+export function staked(house: House): PaneId | undefined {
+  const run = house.run;
+  if (!run || !isBossFloor(run.floor)) return undefined;
+  const chosen = run.stake && paneOf(house.heirloom, run.stake);
+  if (chosen && PANES[chosen.id].kind !== "cursed") return chosen.id;
+  // Left unchosen, the stake is what a killer would take anyway.
+  return house.heirloom.panes[stealable(house.heirloom)]?.id;
+}
 
 export function curseTiers(house: House): number {
   return house.heirloom.panes.reduce((sum, p) => sum + (PANES[p.id].kind === "cursed" ? p.tier : 0), 0);
 }
 
-function buildFoe(door: Door, index: number, floor: number, age: number): Combatant {
+function buildFoe(house: House, door: Door, index: number, floor: number, age: number): Combatant {
   const def = FOES[door.foes[index]!];
   const scale = floorScale(floor, age);
   const thief = door.role === "thief";
   const isBoss = door.role === "boss" && Boolean(def.special);
-  const holder = isBoss && Boolean(door.theft);
+  const holder = isBoss && house.thefts.some((t) => t.foe === def.id);
   // A thief is a champion whatever it started as; a boss holding a pane is a little hardier.
   const hp = Math.round(scale.hp * (thief ? 2.1 : def.hp * (holder ? 1.12 : 1)));
   return {
@@ -94,7 +108,7 @@ export function createBattle(house: House, run: Run, door: Door, rng: SeededRng)
     floor: run.floor,
     door,
     hero,
-    enemies: door.foes.map((_, i) => buildFoe(door, i, run.floor, house.age)),
+    enemies: door.foes.map((_, i) => buildFoe(house, door, i, run.floor, house.age)),
     stats,
     elapsed: 0,
     burnTimer: 0,

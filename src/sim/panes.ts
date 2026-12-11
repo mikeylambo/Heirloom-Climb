@@ -37,33 +37,33 @@ export const FORGED_IDS = Object.values(PANES).filter((p) => p.kind === "forged"
 export const CURSED_IDS = Object.values(PANES).filter((p) => p.kind === "cursed").map((p) => p.id);
 
 /** Deeper panes are stronger: ×1, ×1.5, ×2. */
-export const depth = (tier: Tier): number => 1 + (tier - 1) * 0.5;
+export const depth = (tier: number): number => 1 + (tier - 1) * 0.5;
 
 /** Every pane's numbers live here so the rules and the inspect text cannot drift apart. */
 export const POWER = {
-  keen: (t: Tier) => 0.85 * depth(t),
-  barbed: (t: Tier, c?: ClassId) => 0.25 * depth(t) * (c === "oathknight" ? 1.7 : 1),
-  leech: (t: Tier, c?: ClassId) => 0.09 * depth(t) * (c === "reaver" ? 1.5 : 1),
-  ward: (t: Tier, c?: ClassId) => 1 + t + (c === "oathknight" ? 1 : 0),
-  cleave: (t: Tier) => 0.42 * depth(t),
-  firstblood: (t: Tier) => 1 * depth(t),
-  headsman: (t: Tier) => 1 * depth(t),
-  flurry: (t: Tier) => 0.8 * depth(t),
-  crown: (t: Tier) => 0.35 * depth(t),
-  tear: (t: Tier) => 0.55 * depth(t),
-  hollow: (t: Tier) => 0.25 * depth(t),
-  heart: (t: Tier) => 0.25 * depth(t),
-  thirst: (t: Tier) => 0.4 * depth(t),
-  frenzy: (t: Tier) => 0.45 * depth(t),
-  pyre: (t: Tier) => 0.13 * depth(t),
-  deathless: (t: Tier) => 0.4 * depth(t)
+  keen: (t: number) => 0.85 * depth(t),
+  barbed: (t: number, c?: ClassId) => 0.25 * depth(t) * (c === "oathknight" ? 1.7 : 1),
+  leech: (t: number, c?: ClassId) => 0.09 * depth(t) * (c === "reaver" ? 1.5 : 1),
+  ward: (t: number, c?: ClassId) => 1 + t + (c === "oathknight" ? 1 : 0),
+  cleave: (t: number) => 0.42 * depth(t),
+  firstblood: (t: number) => 1 * depth(t),
+  headsman: (t: number) => 1 * depth(t),
+  flurry: (t: number) => 0.8 * depth(t),
+  crown: (t: number) => 0.35 * depth(t),
+  tear: (t: number) => 0.55 * depth(t),
+  hollow: (t: number) => 0.25 * depth(t),
+  heart: (t: number) => 0.25 * depth(t),
+  thirst: (t: number) => 0.4 * depth(t),
+  frenzy: (t: number) => 0.45 * depth(t),
+  pyre: (t: number) => 0.13 * depth(t),
+  deathless: (t: number) => 0.4 * depth(t)
 } as const;
 
 /** What each curse takes when its price lands. */
 export const PRICE = {
-  thirst: (t: Tier) => 0.03 * depth(t),
-  frenzy: (t: Tier) => 0.3 * depth(t),
-  deathless: (t: Tier) => 0.18 * depth(t)
+  thirst: (t: number) => 0.03 * depth(t),
+  frenzy: (t: number) => 0.3 * depth(t),
+  deathless: (t: number) => 0.18 * depth(t)
 } as const;
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;

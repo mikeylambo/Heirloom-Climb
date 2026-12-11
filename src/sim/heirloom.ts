@@ -2,7 +2,7 @@ import { PANES, WINDOW_SIZE } from "./panes";
 import type { FoeId, Heirloom, House, Pane, Theft, Tier } from "./types";
 
 export const MAX_TIER = 3;
-const MAX_THEFTS = 3;
+export const MAX_THEFTS = 3;
 
 export function createHeirloom(): Heirloom {
   return { name: "Vane's Edge", panes: [], kills: 0, bossKills: 0 };
@@ -73,15 +73,24 @@ export function stealable(heirloom: Heirloom): number {
   return best;
 }
 
-export function steal(house: House, foe: FoeId, foeName: string, floor: number, from: string): Theft | undefined {
-  const slot = stealable(house.heirloom);
-  if (slot < 0) return undefined;
+export interface Loss {
+  theft?: Theft;
+  /** Thefts pushed off the end of the list: those panes are gone for good. */
+  lost: Theft[];
+}
+
+/** The theft that falls off the list if one more pane is taken. Shown cracked, so it is never a surprise. */
+export const nextLost = (house: House): Theft | undefined => (house.thefts.length >= MAX_THEFTS ? house.thefts[0] : undefined);
+
+/** A killer takes a pane: the one in `slot` if given (a stake), else the newest earned one. */
+export function steal(house: House, foe: FoeId, foeName: string, floor: number, from: string, slot = stealable(house.heirloom)): Loss {
+  if (slot < 0 || !house.heirloom.panes[slot] || PANES[house.heirloom.panes[slot]!.id].kind === "cursed") return { lost: [] };
   const [pane] = house.heirloom.panes.splice(slot, 1);
   const theft: Theft = { pane: pane!, floor, foe, foeName, from };
   house.thefts.push(theft);
-  // Only so many thieves can be hunted; the oldest takes its prize for good.
-  while (house.thefts.length > MAX_THEFTS) house.thefts.shift();
-  return theft;
+  // Only so many thieves can be hunted; the oldest takes its prize for good, and the player is told.
+  const lost = house.thefts.length > MAX_THEFTS ? house.thefts.splice(0, house.thefts.length - MAX_THEFTS) : [];
+  return { theft, lost };
 }
 
 /** A pane won back comes home one tier deeper. */

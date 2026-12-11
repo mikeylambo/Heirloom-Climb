@@ -239,6 +239,13 @@ svg.leading { position: absolute; inset: 0; width: 100%; height: 100%; overflow:
 .hp-text em { font-style: normal; font-weight: 700; color: #63f2a5; margin-right: calc(var(--u) * 10); }
 .odds { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 4) calc(var(--u) * 22); font-size: 0.92em; }
 .thefts { list-style: none; display: flex; flex-direction: column; gap: calc(var(--u) * 4); }
+.thefts li.cracked { border-left-style: dashed; opacity: 0.8; }
+.thefts li small { display: block; font-weight: 500; color: var(--coral); }
+.card--lost { opacity: 0.85; border-style: dashed; }
+.stake { display: flex; flex-direction: column; gap: calc(var(--u) * 6); }
+.stake .row { flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: calc(var(--u) * 6); }
+.chip--on { outline: calc(var(--u) * 3) solid var(--coral); }
 .thefts li { display: flex; align-items: center; gap: calc(var(--u) * 10); background: var(--panel); border-left: calc(var(--u) * 8) solid var(--coral); padding: calc(var(--u) * 6) calc(var(--u) * 14); font-weight: 700; }
 
 .is-forging { pointer-events: none; }

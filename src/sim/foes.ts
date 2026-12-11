@@ -1,4 +1,4 @@
-import type { BiomeId, Door, FoeId, FoeRole } from "./types";
+import type { BiomeId, BossSpecial, Door, FoeId, FoeRole } from "./types";
 
 export const MAX_FLOOR = 20;
 export const BOSS_FLOORS = [5, 10, 15, 20] as const;
@@ -15,7 +15,7 @@ export interface FoeDef {
   spd: number;
   armour: number;
   mends?: boolean;
-  special?: { name: string; every: number; mult: number; heal: number };
+  special?: BossSpecial;
 }
 
 const foe = (id: FoeId, name: string, hp: number, atk: number, spd: number, armour: number, extra: Partial<FoeDef> = {}): FoeDef => ({
@@ -44,10 +44,10 @@ export const FOES: Record<FoeId, FoeDef> = {
   drowned_ghoul: foe("drowned_ghoul", "Bilge Ghoul", 0.73, 0.78, 14, 0.1),
   barnacle_brute: foe("barnacle_brute", "Barnacle Brute", 2.04, 2.01, 6.8, 1),
   siren: foe("siren", "Siren", 0.83, 0.6, 11.5, 0, { mends: true }),
-  ossuary_king: boss("ossuary_king", "The Ossuary King", 2.48, 1.06, 9.8, 0.5, { name: "Bone Storm", every: 3, mult: 1.7, heal: 0 }),
-  drowned_abbess: boss("drowned_abbess", "The Drowned Abbess", 2.56, 1.02, 11, 0.4, { name: "Lament", every: 3, mult: 1.5, heal: 0.07 }),
-  hollow_father: boss("hollow_father", "The Hollow Father", 2.72, 1.1, 10.5, 0.8, { name: "Unmaking", every: 3, mult: 1.8, heal: 0 }),
-  heart_of_crypt: boss("heart_of_crypt", "Heart of the Crypt", 2.96, 1.1, 11, 0.6, { name: "Heartbeat", every: 3, mult: 1.6, heal: 0.05 })
+  ossuary_king: boss("ossuary_king", "The Ossuary King", 2.48, 1.06, 9.8, 0.5, { name: "Bone Storm", line: "Every third turn, a crushing blow.", every: 3, mult: 1.7, heal: 0 }),
+  drowned_abbess: boss("drowned_abbess", "The Drowned Abbess", 2.56, 1.02, 11, 0.4, { name: "Lament", line: "Heavy blow that heals it. Siren mends.", every: 3, mult: 1.5, heal: 0.07 }),
+  hollow_father: boss("hollow_father", "The Hollow Father", 2.72, 1.1, 10.5, 0.8, { name: "Unmaking", line: "Heavy armour. Every third turn, a huge blow.", every: 3, mult: 1.8, heal: 0 }),
+  heart_of_crypt: boss("heart_of_crypt", "Heart of the Crypt", 2.96, 1.1, 11, 0.6, { name: "Heartbeat", line: "Heavy blow that heals it. Drowned guard it.", every: 3, mult: 1.6, heal: 0.05 })
 };
 
 export const BOSS_AT: Record<number, FoeId> = { 5: "ossuary_king", 10: "drowned_abbess", 15: "hollow_father", 20: "heart_of_crypt" };
