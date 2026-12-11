@@ -47,6 +47,37 @@ function trial(house: House, classId: ClassId, panes: Pane[], floor: number, doo
   return 0.5 * (1 - left);
 }
 
+/**
+ * An heir climbs the whole tower and arrives at most fights hurt, so a fresh single fight misjudges
+ * classes whose strength grows over a run (the Reaver's rage and Leech). A thoughtful player learns which
+ * heir goes furthest; this stands in for that with short rollouts on copies of the house.
+ */
+function heirWorth(house: House, heir: Heir, seed: number): number {
+  let total = 0;
+  for (let k = 0; k < ROLLOUTS; k++) {
+    const copy: House = JSON.parse(JSON.stringify(house));
+    const rng = new SeededRng(seed + k * 101);
+    const run = startRun(copy, heir, rng);
+    for (;;) {
+      const door = run.doors.find((d) => d.reward === "rest") ?? run.doors[0]!;
+      const { battle } = createBattle(copy, run, door, rng);
+      while (!battle.finished) stepBattle(battle, copy, run, rng);
+      if (!battle.won) break;
+      winFight(copy, run, battle, rng);
+      while (run.offers.length) {
+        const offer = run.offers[0]!;
+        const open = offer.panes.findIndex((p) => placement(copy.heirloom, p) === "deepen" || placement(copy.heirloom, p) === "fill");
+        if (!(open >= 0 && choose(copy, run, { take: open }))) choose(copy, run, { skip: true });
+      }
+      if (advance(copy, run, rng)) return total + MAX_FLOOR + 5;
+    }
+    total += run.floor;
+  }
+  return total;
+}
+
+const ROLLOUTS = 4;
+
 function after(house: House, pane: Pane, breakSlot?: number): Pane[] | undefined {
   const heirloom: Heirloom = { ...house.heirloom, panes: [...house.heirloom.panes] };
   return setPane(heirloom, pane, breakSlot) ? heirloom.panes : undefined;
@@ -147,7 +178,8 @@ function pickChoice(policy: Policy, house: House, run: Run, rng: SeededRng): Cho
 function pickHeir(policy: Policy, house: House, heirs: Heir[], rng: SeededRng): Heir {
   if (policy === "random") return rng.pick(heirs);
   if (policy !== "smart") return heirs[0]!;
-  const scores = heirs.map((h) => appraise(house, h.classId, house.heirloom.panes));
+  const seed = house.seed * 31 + house.generation * 977;
+  const scores = heirs.map((h) => heirWorth(house, h, seed));
   return heirs[scores.indexOf(Math.max(...scores))]!;
 }
 
@@ -164,6 +196,8 @@ export interface DynastyResult {
   /** Stolen panes pushed off the thief list for good. */
   lost: number;
   bossKills: number;
+  /** The class of every heir sent up, in order. */
+  heirs: ClassId[];
   /** The window that broke the curse, and the class that carried it. */
   window?: { classId: ClassId; panes: PaneId[] };
 }
@@ -181,13 +215,14 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
   const { maxGenerations = 16, policy = "smart", only, prepare } = options;
   const rng = new SeededRng(seed);
   const house = createHouse(seed);
-  const result: DynastyResult = { won: false, generations: 0, floors: [], fights: 0, fightSeconds: 0, thefts: 0, recoveries: 0, deaths: [], lost: 0, bossKills: 0 };
+  const result: DynastyResult = { won: false, generations: 0, floors: [], fights: 0, fightSeconds: 0, thefts: 0, recoveries: 0, deaths: [], lost: 0, bossKills: 0, heirs: [] };
 
   while (result.generations < maxGenerations && !result.won) {
     prepare?.(house);
     result.generations += 1;
     const candidates = heirCandidates(house, rng);
     const heir = (only && candidates.find((c) => c.classId === only)) || pickHeir(policy, house, candidates, rng);
+    result.heirs.push(heir.classId);
     const run = startRun(house, heir, rng);
 
     for (;;) {
