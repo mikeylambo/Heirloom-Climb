@@ -7,7 +7,8 @@ const PATHS: Record<string, string> = {
   ward: "M12 2l8 3v6c0 5-3.4 9.600-8 11-4.600-1.400-8-6-8-11V5z",
   cleave: "M2 15C5 6 13 2 22 4c-6 1-11 5-13 11l4 1-7 6-4-8z",
   firstblood: "M14 1L4 13h6l-2 10 12-14h-7z",
-  headsman: "M13 2c5 0 9 3 9 8s-4 8-9 8v-6h-2v11H8V2h3v5h2z",
+  // An executioner's axe on a slanted haft, so it cannot read as a letter.
+  headsman: "M2 20.500l12-12 1.500 1.500-12 12zM12 4.500c3-3.500 8.500-3 10.500 1.500 1.500 3.500-.500 8-4 9.500.500-2.500-.500-5-2.500-7s-4.500-3-7-2.500z",
   flurry: "M3 4l8 8-8 8v-5l3-3-3-3zm9 0l9 8-9 8v-5l4-3-4-3z",
   crown: "M3 17l1-11 5 5 3-8 3 8 5-5 1 11zm0 2h18v3H3z",
   tear: "M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zm0 4c2.500 4 4.500 6 4.500 8.500a4.500 4.500 0 0 1-9 0C7.500 11 9.500 9 12 5z",

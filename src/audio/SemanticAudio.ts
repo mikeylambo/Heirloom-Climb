@@ -17,7 +17,29 @@ export type SfxEventId =
   | "heirloom.title"
   | "heirloom.awaken"
   | "heirloom.choose"
-  | "curse.broken";
+  | "curse.broken"
+  | `pane.fire.${string}`
+  | `pane.bite.${string}`;
+
+/** `pane.fire.<id>`: each pane's own voice (start Hz, end Hz, seconds, wave), played in sequence. A recorded take can replace any. */
+export const PANE_TONES: Record<string, [number, number, number, OscillatorType][]> = {
+  keen: [[1400, 2200, 0.06, "square"], [2200, 900, 0.08, "triangle"]],
+  barbed: [[300, 900, 0.05, "sawtooth"], [900, 200, 0.07, "sawtooth"]],
+  leech: [[200, 120, 0.18, "sine"]],
+  ward: [[880, 880, 0.12, "triangle"], [1320, 1320, 0.1, "sine"]],
+  cleave: [[160, 60, 0.16, "sawtooth"]],
+  firstblood: [[600, 1800, 0.05, "square"]],
+  headsman: [[110, 40, 0.22, "square"]],
+  flurry: [[700, 900, 0.04, "triangle"], [900, 1100, 0.04, "triangle"]],
+  crown: [[523, 784, 0.14, "triangle"]],
+  tear: [[1046, 523, 0.4, "sine"]],
+  hollow: [[90, 90, 0.2, "sine"]],
+  heart: [[70, 60, 0.08, "sine"], [70, 60, 0.08, "sine"]],
+  thirst: [[240, 80, 0.12, "sawtooth"]],
+  frenzy: [[400, 1600, 0.1, "sawtooth"]],
+  pyre: [[180, 420, 0.2, "sawtooth"]],
+  deathless: [[60, 300, 0.5, "triangle"], [300, 600, 0.3, "sine"]],
+};
 
 const MUSIC_PATTERNS: Record<MusicSlotId, { tempoMs: number; notes: number[]; wave: OscillatorType; cutoff: number }> = {
   title_hall: { tempoMs: 680, notes: [146.83, 174.61, 220.0, 261.63, 220.0, 174.61, 130.81, 164.81], wave: "triangle", cutoff: 760 },
@@ -287,9 +309,21 @@ export class SemanticAudio implements AudioSystem {
       case "heirloom.choose":
         tone(392, 587.33, 0.22, "triangle", 0.85);
         break;
-      default:
+      default: {
+        // A pane firing has its own voice; a curse biting plays the same voice low and rough.
+        const [, kind, pane] = id.split(".");
+        const recipe = PANE_TONES[pane ?? ""];
+        if (recipe && (kind === "fire" || kind === "bite")) {
+          let at = 0;
+          for (const [from, to, dur, wave] of recipe) {
+            tone(kind === "bite" ? from * 0.5 : from, kind === "bite" ? to * 0.5 : to, dur, kind === "bite" ? "sawtooth" : wave, 0.7, at);
+            at += dur * 0.8;
+          }
+          break;
+        }
         tone(280, 140, 0.08, "triangle", 0.5);
         break;
+      }
     }
   }
 }

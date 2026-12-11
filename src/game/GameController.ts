@@ -25,6 +25,8 @@ import { SeededRng } from "../sim/rng";
 import { advance, breakCurse, choose, createHouse, die, heirCandidates, killerOf, stakePane, startRun, winFight } from "../sim/run";
 import { SAVE_KEY, deserializeHouse, serializeHouse } from "../sim/save";
 import type { CombatEvent, Heir, House, PaneId } from "../sim/types";
+import { PANE_FX } from "../ui/paneFx";
+import { iconSvg } from "../ui/icons";
 import { FloatingTextLayer } from "../ui/FloatingText";
 import { morph } from "../ui/morph";
 import {
@@ -695,6 +697,8 @@ export class GameController {
   private handleEvents(events: CombatEvent[]): void {
     const stage = this.stage.current;
     let hitPlayed = false;
+    // Panes that fire on the same blow stack upward instead of on top of each other.
+    let marks = 0;
     for (const ev of events) {
       switch (ev.type) {
         case "battle.start":
@@ -723,10 +727,22 @@ export class GameController {
         case "dot":
           this.float(ev.targetId, `${ev.damage}`, { color: ev.kind === "burn" ? "#ff9f5a" : "#c678ff" });
           break;
-        case "pane":
+        case "pane": {
           this.firing.delete(ev.pane);
           this.firing.set(ev.pane, { bite: Boolean(ev.bite), left: 0.7 });
+          // Each pane fires its own way: mark, motion, kick and voice, so a silent fight still says which one acted.
+          const fx = PANE_FX[ev.pane];
+          this.audio.playSfx(`${ev.bite ? "pane.bite" : "pane.fire"}.${ev.pane}`, { volume: 0.7 });
+          if (!this.reducedMotion) stage.paneImpact(fx.trauma, fx.hitstopMs);
+          const foe = this.battle?.enemies.find((e) => e.alive)?.id;
+          this.float(fx.at === "foe" && foe && !ev.bite ? foe : "hero", PANES[ev.pane].name, {
+            color: ev.bite ? "#ff425e" : fx.color,
+            label: true,
+            life: 0.9,
+            mark: { svg: iconSvg(ev.pane), motion: ev.bite ? "fx-bite" : fx.motion }
+          }, 110 + 72 * marks++);
           break;
+        }
         case "boss.windup":
           stage.setBossTelegraph(ev.attackerId);
           this.audio.playSfx("combat.boss_windup");
