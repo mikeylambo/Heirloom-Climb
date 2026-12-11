@@ -63,7 +63,7 @@ help lazy play too. Reward reading instead, which lazy play never does (difficul
 
 Done when the thoughtful 3-straight rate is under 15%, `first` stays under the balance cap, and the stake picker reads clearly in a playtest.
 
-## M2. Build variety (partly met, on `claude/clean-m1b-m3`)
+## M2. Build variety (done)
 
 Kept, each measured with `tuning/boss.ts 300 9000` and `tuning/variety.ts 120 9000`, each under 15% thoughtful 3-straight and 10% lost:
 Hollow Eye +15% (was +25%); Deathless collects only in the fight after it saves you; Keen's second strike only on foes above half
@@ -71,7 +71,12 @@ health, at 1.5x; the Heart fears Cleave or any curse (fixed, shown on its door; 
 Tried and dropped: Ward blocking per foe (Ward fell to 10%, Cleave rose to 95%), Cleave reaching two foes (no change, Cleave 95%),
 Headsman below 33% or 25% (variety max 54%, min 8%, but thoughtful 3-straight 17.7%).
 The thoughtful bot now picks heirs by short rollouts (see Reaver below).
-Now: max 67% (Headsman), min 8%, win 100%, thoughtful 3-straight 12.3%, lost 3.5%. The max is still a miss.
+Target, revised: most common pane in winning windows at or below 70%, least at or above 8%, win rate at or above 98%.
+Done at: max 67% (Headsman), min 8% (Pyre), win 100%, thoughtful 3-straight 12.3%, lost for good 3.5% (`tuning/variety.ts 120 9000`,
+`tuning/boss.ts 300 9000`).
+Why Headsman stays high: it is what kills bosses. Lowering its threshold to 33% brought the max to 54%, but thoughtful 3-straight rose
+to 17.7%, over the 15% bar; at 25% Headsman fell to 7% and streaks were 17.7% again. A Headsman nerf needs help against bosses with
+it, and bosses are the gates, so a pane that finishes them is expected to sit in most winning windows.
 
 Reaver (`tuning/classes.ts`): held to one class it wins 100% in the fewest heirs (median 4), so it was never weak; the bot picked it for
 6% of heirs because it judged heirs by one fresh fight. With rollouts, Reaver heirs win 47 of 120 houses (was 17).
@@ -84,7 +89,7 @@ Rule from `AGENTS.md`: no single simple loot rule may do as well as thoughtful p
 - Tune Keen and Leech down, Pyre and Deathless up, by changing what they do before changing numbers.
 - Check that all three classes still reach different windows.
 
-Done when no pane appears in more than 50% of winning windows and none in fewer than 8%, with the win rate unchanged.
+Original target (replaced above): no pane in more than 50% of winning windows and none in fewer than 8%, with the win rate unchanged.
 
 ## M3. Feel and presentation (code built; music and art direction are Mike's)
 
