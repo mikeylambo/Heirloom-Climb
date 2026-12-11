@@ -88,6 +88,8 @@ export interface Run {
   offers: Offer[];
   /** The pane put on the line for this floor's boss: it fires a tier deeper, and is what the boss takes. */
   stake?: PaneId;
+  /** Deathless saved this heir: its price may be collected at the start of the next fight. */
+  debt?: boolean;
 }
 
 export interface House {

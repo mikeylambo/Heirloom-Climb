@@ -30,7 +30,7 @@ export const PANES: Record<PaneId, PaneDef> = {
   thirst: def("thirst", "cursed", "Blood Thirst", "Strike far harder.", "May bite you."),
   frenzy: def("frenzy", "cursed", "Frenzy", "Strike far faster.", "Blows on you may land harder."),
   pyre: def("pyre", "cursed", "Pyre", "Your strikes set foes alight.", "Healing may fail."),
-  deathless: def("deathless", "cursed", "Deathless", "Survive one killing blow.", "Fights may start wounded.")
+  deathless: def("deathless", "cursed", "Deathless", "Survive one killing blow.", "The fight after rising may start wounded.")
 };
 
 export const FORGED_IDS = Object.values(PANES).filter((p) => p.kind === "forged").map((p) => p.id);

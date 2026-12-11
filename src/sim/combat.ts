@@ -126,10 +126,12 @@ export function createBattle(house: House, run: Run, door: Door, rng: SeededRng)
   events.push({ type: "battle.start", banner });
 
   const deathless = tierOf(house, "deathless");
-  if (deathless && rng.chance(curseOdds(stats.lck, run.heir.classId))) {
+  // Deathless collects only after it has saved someone: the fight after it rises may start wounded.
+  if (deathless && run.debt && rng.chance(curseOdds(stats.lck, run.heir.classId))) {
     hero.hp = Math.max(1, hero.hp - Math.round(hero.maxHp * PRICE.deathless(deathless)));
     events.push({ type: "pane", pane: "deathless", bite: true });
   }
+  run.debt = false;
   return { battle, events };
 }
 
@@ -254,6 +256,7 @@ function lose(battle: Battle, house: House, run: Run, amount: number, killer: Co
     const deathless = tierOf(house, "deathless");
     if (deathless && !battle.deathlessUsed) {
       battle.deathlessUsed = true;
+      run.debt = true;
       hero.hp = Math.max(1, Math.round(hero.maxHp * POWER.deathless(deathless)));
       events.push({ type: "pane", pane: "deathless" });
     } else {

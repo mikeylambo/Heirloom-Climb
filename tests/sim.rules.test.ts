@@ -195,6 +195,24 @@ describe("bosses", () => {
   });
 });
 
+describe("deathless", () => {
+  it("collects its price only in the fight after it saves someone", () => {
+    const house = createHouse(12);
+    setPane(house.heirloom, pane("deathless"));
+    const run = startRun(house, { name: "Wren", classId: "reaver" }, new SeededRng(12));
+    run.floor = 3;
+    const door = generateDoors(house, 3, new SeededRng(12))[0]!;
+    for (let i = 0; i < 20; i++) expect(createBattle(house, run, door, new SeededRng(i)).events.some((e) => e.type === "pane")).toBe(false);
+    run.debt = true;
+    const bit = Array.from({ length: 20 }, (_, i) => {
+      run.debt = true;
+      return createBattle(house, run, door, new SeededRng(i)).events.some((e) => e.type === "pane");
+    });
+    expect(bit).toContain(true);
+    expect(run.debt).toBe(false);
+  });
+});
+
 describe("altars", () => {
   it("can strip a curse but not another kind of pane", () => {
     const house = createHouse(2);
