@@ -142,9 +142,20 @@ describe("bosses", () => {
       }
       return damage;
     };
-    for (const def of Object.values(FOES).filter((f) => f.special)) expect(PANES[def.special!.fears].kind).not.toBe("cursed");
-    expect(FOES.ossuary_king.special!.fears).toBe("ward");
+    expect(FOES.ossuary_king.special!.fears).toEqual(["ward"]);
     expect(hit(true, true)).toBe(0);
+  });
+
+  it("lets a curse be staked only on the boss that fears curses, and that boss takes it", () => {
+    const house = createHouse(13);
+    setPane(house.heirloom, pane("thirst"));
+    setPane(house.heirloom, pane("keen"));
+    const run = startRun(house, { name: "Wren", classId: "hexblade" }, new SeededRng(13));
+    run.floor = 5;
+    expect(stakePane(house, run, "thirst")).toBe(false);
+    run.floor = 20;
+    expect(stakePane(house, run, "thirst")).toBe(true);
+    expect(die(house, run, { foe: "heart_of_crypt", name: "Heart of the Crypt" }).theft!.pane.id).toBe("thirst");
   });
 
   it("cannot be staked a curse", () => {

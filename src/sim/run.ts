@@ -2,7 +2,7 @@ import { BOSS_AT, COURT, FOES, MAX_FLOOR, ROLES, ROLE_IDS, isBossFloor } from ".
 import { CLASS_IDS, HEIR_NAMES, heroStats } from "./heroes";
 import { createHeirloom, paneOf, placement, recovered, setPane, slotOf, steal, MAX_TIER, type Loss } from "./heirloom";
 import { CURSED_IDS, FORGED_IDS, PANES } from "./panes";
-import { staked, type Battle } from "./combat";
+import { staked, stakesCurse, type Battle } from "./combat";
 import type { SeededRng } from "./rng";
 import type { Door, FoeId, Heir, House, Offer, Pane, PaneId, RewardKind, Run, StatKey, Theft } from "./types";
 
@@ -171,7 +171,8 @@ function remember(house: House, run: Run, fellTo: string, won: boolean): void {
 }
 
 /** The panes a boss may be staked against: anything but a curse. */
-export const stakeable = (house: House): PaneId[] => house.heirloom.panes.filter((p) => PANES[p.id].kind !== "cursed").map((p) => p.id);
+export const stakeable = (house: House): PaneId[] =>
+  house.heirloom.panes.filter((p) => PANES[p.id].kind !== "cursed" || (house.run && stakesCurse(house.run.floor, p.id))).map((p) => p.id);
 
 /** Puts a pane on the line for this floor's boss. Returns false off a boss floor or for a pane that cannot be staked. */
 export function stakePane(house: House, run: Run, id: PaneId): boolean {

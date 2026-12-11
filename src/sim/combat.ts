@@ -1,4 +1,4 @@
-import { BOSS_AT, FOES, floorScale, isBossFloor } from "./foes";
+import { BOSS_AT, FOES, feared, fearedIn, floorScale, isBossFloor } from "./foes";
 import { CLASSES, PASSIVE, critChance, critMult, curseOdds, heroStats } from "./heroes";
 import { paneOf, stealable } from "./heirloom";
 import { PANES, POWER, PRICE } from "./panes";
@@ -40,10 +40,17 @@ export function staked(house: House): PaneId | undefined {
   const run = house.run;
   if (!run || !isBossFloor(run.floor)) return undefined;
   const chosen = run.stake && paneOf(house.heirloom, run.stake);
-  if (chosen && PANES[chosen.id].kind !== "cursed") return chosen.id;
+  // A curse can be staked only where the boss fears it; otherwise curses cling.
+  if (chosen && (PANES[chosen.id].kind !== "cursed" || stakesCurse(run.floor, chosen.id))) return chosen.id;
   // Left unchosen, the stake is what a killer would take anyway.
   return house.heirloom.panes[stealable(house.heirloom)]?.id;
 }
+
+/** Whether this floor's boss fears this curse, which is what lets it be staked. */
+export const stakesCurse = (floor: number, id: PaneId): boolean => {
+  const boss = BOSS_AT[floor];
+  return Boolean(boss && FOES[boss].special && feared(FOES[boss].special!.fears, id));
+};
 
 export function curseTiers(house: House): number {
   return house.heirloom.panes.reduce((sum, p) => sum + (PANES[p.id].kind === "cursed" ? p.tier : 0), 0);
@@ -366,13 +373,14 @@ function foeTurn(battle: Battle, house: House, run: Run, foe: Combatant, rng: Se
 function landSpecial(battle: Battle, house: House, run: Run, foe: Combatant, rng: SeededRng, events: Events): void {
   const special = foe.special!;
   // The answer is on the door: the pane the boss fears blunts the special, and staked it breaks it.
-  const fear = fearOf(house, special.fears);
+  const pane = fearedIn(special.fears, house.heirloom.panes, house.run?.stake);
+  const fear = pane ? fearOf(house, pane) : undefined;
   if (fear === "staked") {
-    events.push({ type: "pane", pane: special.fears });
+    events.push({ type: "pane", pane: pane! });
     events.push({ type: "boss.special", attackerId: foe.id, targetId: "hero", name: `${special.name} breaks`, damage: 0 });
     return;
   }
-  if (fear === "set") events.push({ type: "pane", pane: special.fears });
+  if (fear === "set") events.push({ type: "pane", pane: pane! });
   const mult = fear === "set" ? 1 + (special.mult - 1) * FEAR_SOFTEN : special.mult;
   const damage = strikeHero(battle, house, run, foe, foe.atk * mult, rng, events);
   events.push({ type: "boss.special", attackerId: foe.id, targetId: "hero", name: special.name, damage });

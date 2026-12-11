@@ -3,7 +3,7 @@
  * the lazy habits the design must not reward.
  */
 import { createBattle, stepBattle } from "./combat";
-import { BOSS_AT, BOSS_FLOORS, COURT, FOES, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, isBossFloor } from "./foes";
+import { BOSS_AT, BOSS_FLOORS, COURT, FOES, fearedIn, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, isBossFloor } from "./foes";
 import { heroStats } from "./heroes";
 import { placement, setPane } from "./heirloom";
 import { PANES, WINDOW_SIZE } from "./panes";
@@ -36,7 +36,8 @@ function trial(house: House, classId: ClassId, panes: Pane[], floor: number, doo
   const max = heroStats(classId, copy.heirloom).hp;
   // Against a boss, a reader stakes what the door says it fears, if the window has it; else the current stake.
   const fears = door.role === "boss" ? FOES[door.foes[0]!].special?.fears : undefined;
-  const stake = chosen ?? (fears && panes.some((p) => p.id === fears) ? fears : house.run?.floor === floor ? house.run.stake : undefined);
+  const read = fears ? fearedIn(fears, panes) : undefined;
+  const stake = chosen ?? read ?? (house.run?.floor === floor ? house.run.stake : undefined);
   const run: Run = { heir: { name: "", classId }, floor, hp: Math.round(max * health), kills: 0, doors: [door], offers: [], stake };
   copy.run = run;
   const { battle } = createBattle(copy, run, door, rng);
