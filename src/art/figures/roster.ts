@@ -568,6 +568,8 @@ const BUILDERS: Record<string, () => FigureEntry> = {
   "boss.ossuary_king": () => entry(humanoid({ head: "crownSkull", torso: "king", skirt: "long", cape: "mantle", arms: "bone", legs: "bone", weapon: "sceptre", swing: "cast", bulk: 1.3 }), "royal", 1.34),
   "boss.drowned_abbess": () => entry(humanoid({ head: "veil", torso: "robe", skirt: "gown", cape: "full", arms: "cloth", weapon: "censer", swing: "cast" }), "drowned", 1.36),
   "boss.hollow_father": () => entry(humanoid({ head: "cowl", torso: "hollow", skirt: "gown", cape: "mantle", arms: "cloth", weapon: "sceptre", offhand: "charm", swing: "cast", bulk: 1.2 }), "spectral", 1.42),
+  // Age 2. A bell-ringer built from existing parts: a great helm for the bell, a mace for the clapper.
+  "boss.bellwright": () => entry(humanoid({ head: "greathelm", torso: "robe", skirt: "gown", cape: "mantle", arms: "armour", legs: "armour", weapon: "mace", swing: "chop", bulk: 1.35 }), "royal", 1.4),
   "boss.heart_of_crypt": () => entry(heart(), "royal", 1.34)
 };
 

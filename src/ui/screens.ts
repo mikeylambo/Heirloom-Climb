@@ -369,7 +369,7 @@ export function graveScreen(house: House, view: GraveView): string {
   <main class="column">
     <header class="head"><h2 class="heading">${bearer.won ? "The curse is broken" : `${esc(bearer.name)} has fallen`}</h2></header>
     <p class="meta">${bearer.won ? `${esc(bearer.name)} carried it to the top.` : `Floor ${bearer.floor}, to ${mid(bearer.fellTo)}.`}</p>
-    ${bearer.won ? `<p class="meta">The crypt hits harder in age ${house.age}.</p>` : lost + gone}
+    ${bearer.won ? `<p class="meta">Age ${house.age}: a new boss waits above.</p>` : lost + gone}
     <div class="row">
       ${btn(bearer.won ? "Next age" : "Next heir", "next-heir", "btn--big btn--primary", "data-default")}
       ${btn("Legend card", "legend")}

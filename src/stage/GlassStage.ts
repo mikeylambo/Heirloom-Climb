@@ -289,7 +289,7 @@ export class GlassStage implements Stage {
   private applyBiome(): void {
     const palette = BIOME_GLASS[this.biome];
     const flooded = this.biome === "catacombs";
-    const maps = this.windows.map((_, i) => canvasTexture(windowCanvas(256, 578, palette, i + (flooded ? 40 : 3))));
+    const maps = this.windows.map((_, i) => canvasTexture(windowCanvas(256, 578, palette, i + (flooded ? 40 : this.biome === "belfry" ? 77 : 3))));
     this.windows.forEach((w, i) => {
       const mat = w.material as THREE.MeshBasicMaterial;
       mat.map?.dispose();

@@ -1,4 +1,4 @@
-import { BOSS_AT, FOES, feared, fearedIn, floorScale, isBossFloor } from "./foes";
+import { FOES, bossAt, feared, fearedIn, floorScale, isBossFloor } from "./foes";
 import { CLASSES, PASSIVE, critChance, critMult, curseOdds, heroStats } from "./heroes";
 import { paneOf, stealable } from "./heirloom";
 import { PANES, POWER, PRICE } from "./panes";
@@ -41,14 +41,14 @@ export function staked(house: House): PaneId | undefined {
   if (!run || !isBossFloor(run.floor)) return undefined;
   const chosen = run.stake && paneOf(house.heirloom, run.stake);
   // A curse can be staked only where the boss fears it; otherwise curses cling.
-  if (chosen && (PANES[chosen.id].kind !== "cursed" || stakesCurse(run.floor, chosen.id))) return chosen.id;
+  if (chosen && (PANES[chosen.id].kind !== "cursed" || stakesCurse(run.floor, chosen.id, house.age))) return chosen.id;
   // Left unchosen, the stake is what a killer would take anyway.
   return house.heirloom.panes[stealable(house.heirloom)]?.id;
 }
 
 /** Whether this floor's boss fears this curse, which is what lets it be staked. */
-export const stakesCurse = (floor: number, id: PaneId): boolean => {
-  const boss = BOSS_AT[floor];
+export const stakesCurse = (floor: number, id: PaneId, age = 1): boolean => {
+  const boss = bossAt(floor, age);
   return Boolean(boss && FOES[boss].special && feared(FOES[boss].special!.fears, id));
 };
 
@@ -129,7 +129,7 @@ export function createBattle(house: House, run: Run, door: Door, rng: SeededRng)
     struck: new Set()
   };
   const banner =
-    door.role === "boss" ? FOES[BOSS_AT[run.floor]!].name : door.theft ? `${door.theft.foeName} holds ${PANES[door.theft.pane.id].name}` : undefined;
+    door.role === "boss" ? FOES[door.foes[0]!].name : door.theft ? `${door.theft.foeName} holds ${PANES[door.theft.pane.id].name}` : undefined;
   events.push({ type: "battle.start", banner });
 
   const deathless = tierOf(house, "deathless");

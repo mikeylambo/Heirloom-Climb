@@ -24,6 +24,11 @@ export const BIOME_GLASS: Record<BiomeId, GlassPalette> = {
     field: ["#06303a", "#0a404a", "#04242e", "#0d4a52", "#10324a"],
     border: ["#14264f", "#1b3366", "#0e1b39"],
     jewel: ["#4fb8a4", "#9fd8c0", "#b8893a"]
+  },
+  belfry: {
+    field: ["#2a1240", "#3a1a58", "#21103a", "#4a2266", "#30163e"],
+    border: ["#6b4a16", "#8a6020", "#4e340e"],
+    jewel: ["#e8c060", "#f0dca0", "#a06ad0"]
   }
 };
 

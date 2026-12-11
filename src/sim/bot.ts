@@ -3,7 +3,7 @@
  * the lazy habits the design must not reward.
  */
 import { createBattle, stepBattle } from "./combat";
-import { BOSS_AT, BOSS_FLOORS, COURT, FOES, fearedIn, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, isBossFloor } from "./foes";
+import { BOSS_FLOORS, FOES, bossAt, courtAt, fearedIn, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, isBossFloor } from "./foes";
 import { heroStats } from "./heroes";
 import { placement, setPane } from "./heirloom";
 import { PANES, WINDOW_SIZE } from "./panes";
@@ -23,8 +23,8 @@ function appraise(house: House, classId: ClassId, panes: Pane[]): number {
   const floor = house.run?.floor ?? 1;
   const ahead = Math.min(MAX_FLOOR - 1, floor + 2);
   const boss = BOSS_FLOORS.find((f) => f > floor) ?? MAX_FLOOR;
-  const biome = biomeForFloor(ahead);
-  let total = 2.5 * trial(house, classId, panes, boss, { role: "boss", reward: "claim", foes: [BOSS_AT[boss]!, ...COURT[boss]!] }, 1);
+  const biome = biomeForFloor(ahead, house.age);
+  let total = 2.5 * trial(house, classId, panes, boss, { role: "boss", reward: "claim", foes: [bossAt(boss, house.age)!, ...courtAt(boss, house.age)] }, 1);
   for (const role of ROLE_IDS) total += trial(house, classId, panes, ahead, { role, reward: "rest", foes: ROLES[role].foes[biome] }, 1);
   return total;
 }
@@ -192,7 +192,9 @@ export interface DynastyResult {
   thefts: number;
   recoveries: number;
   /** Every death in order: the floor, and the foe that claimed the pane. */
-  deaths: { floor: number; foe: string }[];
+  deaths: { floor: number; foe: string; age: number }[];
+  /** Generation on which each age was broken. */
+  agesBroken: number[];
   /** Stolen panes pushed off the thief list for good. */
   lost: number;
   bossKills: number;
@@ -207,15 +209,17 @@ export interface BotOptions {
   policy?: Policy;
   /** Holds the dynasty to one class, to compare them. */
   only?: ClassId;
+  /** How many ages to break before the dynasty counts as won. Default 1. */
+  ages?: number;
   /** Lets a measurement adjust the house before each heir. */
   prepare?: (house: House) => void;
 }
 
 export function playDynasty(seed: number, options: BotOptions = {}): DynastyResult {
-  const { maxGenerations = 16, policy = "smart", only, prepare } = options;
+  const { maxGenerations = 16, policy = "smart", only, prepare, ages = 1 } = options;
   const rng = new SeededRng(seed);
   const house = createHouse(seed);
-  const result: DynastyResult = { won: false, generations: 0, floors: [], fights: 0, fightSeconds: 0, thefts: 0, recoveries: 0, deaths: [], lost: 0, bossKills: 0, heirs: [] };
+  const result: DynastyResult = { won: false, generations: 0, floors: [], fights: 0, fightSeconds: 0, thefts: 0, recoveries: 0, deaths: [], lost: 0, bossKills: 0, heirs: [], agesBroken: [] };
 
   while (result.generations < maxGenerations && !result.won) {
     prepare?.(house);
@@ -235,7 +239,7 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
       if (!battle.won) {
         result.floors.push(run.floor);
         const killer = killerOf(door, battle);
-        result.deaths.push({ floor: run.floor, foe: killer.foe });
+        result.deaths.push({ floor: run.floor, foe: killer.foe, age: house.age });
         const loss = die(house, run, killer);
         if (loss.theft) result.thefts += 1;
         result.lost += loss.lost.length;
@@ -250,8 +254,10 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
       if (advance(house, run, rng)) {
         result.floors.push(run.floor);
         breakCurse(house, run);
-        result.won = true;
-        result.window = { classId: run.heir.classId, panes: house.heirloom.panes.map((p) => p.id) };
+        result.agesBroken.push(result.generations);
+        // The window is recorded when the first age is broken, which is what the variety targets measure.
+        result.window ??= { classId: run.heir.classId, panes: house.heirloom.panes.map((p) => p.id) };
+        result.won = house.age > ages;
         break;
       }
     }

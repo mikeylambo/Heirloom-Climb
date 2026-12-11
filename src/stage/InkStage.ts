@@ -29,7 +29,8 @@ interface Slash {
 
 const SKY: Record<BiomeId, { base: string; deep: string; stripe: string }> = {
   crypt: { base: INK.blue, deep: "#222a9e", stripe: INK.coral },
-  catacombs: { base: "#0e7c80", deep: "#0a5a66", stripe: INK.gold }
+  catacombs: { base: "#0e7c80", deep: "#0a5a66", stripe: INK.gold },
+  belfry: { base: "#6b3f8f", deep: "#3c2160", stripe: INK.gold }
 };
 
 /** Cut ink: flat planes, heavy outlines, everything on a slant. Plain 2D canvas. */

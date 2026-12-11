@@ -220,7 +220,7 @@ export class GameController {
     if (this.screen === "grave" && this.grave?.bearer.won) return "ending";
     const run = this.house.run;
     if (this.screen === "fight" && this.battle?.door.role === "boss") return "boss_battle";
-    if (run && this.screen !== "title") return biomeForFloor(run.floor) === "catacombs" ? "catacomb_battle" : "crypt_battle";
+    if (run && this.screen !== "title") return biomeForFloor(run.floor, this.house.age) === "crypt" ? "crypt_battle" : "catacomb_battle";
     return "title_hall";
   }
 
@@ -247,14 +247,14 @@ export class GameController {
   private showDoors(note = ""): void {
     this.note = note;
     this.go("door");
-    this.stage.setBiome(biomeForFloor(this.house.run!.floor));
+    this.stage.setBiome(biomeForFloor(this.house.run!.floor, this.house.age));
     this.showHero();
     this.render();
   }
 
   private showForge(): void {
     this.go("forge");
-    this.stage.setBiome(biomeForFloor(this.house.run!.floor));
+    this.stage.setBiome(biomeForFloor(this.house.run!.floor, this.house.age));
     this.showHero();
     this.render();
   }
@@ -292,7 +292,7 @@ export class GameController {
     this.endDelay = 0;
     this.audio.playSfx("ui.confirm");
     this.audio.playMusic(this.musicSlot());
-    this.stage.setBiome(biomeForFloor(run.floor));
+    this.stage.setBiome(biomeForFloor(run.floor, this.house.age));
     this.stage.syncBattleActors(battle.hero, battle.enemies, this.aura());
     this.handleEvents(events);
     this.render();

@@ -2,7 +2,7 @@ export type StatKey = "atk" | "hp" | "spd" | "lck";
 export type Stats = Record<StatKey, number>;
 
 export type ClassId = "oathknight" | "reaver" | "hexblade";
-export type BiomeId = "crypt" | "catacombs";
+export type BiomeId = "crypt" | "catacombs" | "belfry";
 export type PaneKind = "forged" | "earned" | "cursed";
 
 export type PaneId =
@@ -53,7 +53,7 @@ export interface Theft {
 export type FoeId =
   | "skeleton" | "bone_archer" | "bone_knight" | "ghoul" | "wraith"
   | "drowned_skeleton" | "drowned_ghoul" | "barnacle_brute" | "siren"
-  | "ossuary_king" | "drowned_abbess" | "hollow_father" | "heart_of_crypt";
+  | "ossuary_king" | "drowned_abbess" | "hollow_father" | "heart_of_crypt" | "bellwright";
 
 export type FoeRole = "swarm" | "quick" | "armoured" | "menders" | "boss" | "thief";
 export type RewardKind = "forge" | "altar" | "rest" | "claim";

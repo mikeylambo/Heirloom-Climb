@@ -112,6 +112,18 @@ Brief:
 
 Done when someone watching a fight with the sound off can still tell which pane just fired.
 
+## M4a. Ages, first slice (built)
+
+Beating the Heart starts the next age. The per-age stat multiplier (+25% foe health and attack per age) is gone; an age changes what
+is on the floors. From Age 2, floors 11-20 are the Belfry (third biome, both art styles) with new lineups of existing foes: a swarm with
+its own Siren, two heavies at once, a Bone Knight behind two healers, mixed archers and ghouls. Floor 15 is the Bellwright: Toll every
+other turn at lighter force, a Mourner mends it, it fears Flurry, and it gives the Hollow Eye. No new screens.
+Measured (`npx vite-node tuning/boss.ts 300 9000 smart,first,luck_only 2`): whole two-age dynasty, thoughtful 3-straight 14.0%,
+lost for good 4.4%; Age 1 alone unchanged (12.3%, 3.5%); balance test green.
+Miss: Age 2 is easy for thoughtful play (breaks in a median of 2 heirs; 11% of its deaths are at bosses) because a finished
+Age-1 window walks in. Lazy play is crushed by it (`first` breaks it in 9.4% of houses that reach it). Next: Age 2 should ask a
+different window (a pane set that changes, per the M4 brief), not more health.
+
 ## M4. Depth for a 15-30 hour game
 
 Today a winning dynasty is about 7 heirs and roughly an hour of fights. To get long, deepen the one object; don't bolt on systems.

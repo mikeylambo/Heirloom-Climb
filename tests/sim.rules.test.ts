@@ -4,7 +4,7 @@ import { playDynasty } from "../src/sim/bot";
 import { critChance, critMult, curseOdds, heroStats } from "../src/sim/heroes";
 import { MAX_THEFTS, createHeirloom, nextLost, placement, setPane, stealable } from "../src/sim/heirloom";
 import { PANES, POWER, WINDOW_SIZE } from "../src/sim/panes";
-import { FOES } from "../src/sim/foes";
+import { FOES, biomeForFloor, bossAt, floorScale } from "../src/sim/foes";
 import { advance, choose, createHouse, die, generateDoors, stakePane, startRun, winFight } from "../src/sim/run";
 import { SeededRng } from "../src/sim/rng";
 import { deserializeHouse, serializeHouse } from "../src/sim/save";
@@ -221,6 +221,45 @@ describe("deathless", () => {
     });
     expect(bit).toContain(true);
     expect(run.debt).toBe(false);
+  });
+});
+
+describe("ages", () => {
+  it("changes what is on the floors, not how hard the numbers hit", () => {
+    for (const floor of [1, 7, 15, 20]) expect(floorScale(floor, 2)).toEqual(floorScale(floor, 1));
+    expect(biomeForFloor(12, 1)).toBe("catacombs");
+    expect(biomeForFloor(12, 2)).toBe("belfry");
+    expect(biomeForFloor(4, 2)).toBe("crypt");
+  });
+
+  it("puts a new boss on floor 15 from the second age, which fears a pane and says what it does", () => {
+    expect(bossAt(15, 1)).toBe("hollow_father");
+    expect(bossAt(15, 2)).toBe("bellwright");
+    expect(bossAt(20, 2)).toBe("heart_of_crypt");
+    const special = FOES.bellwright.special!;
+    expect(special.fears.length).toBeGreaterThan(0);
+    expect(special.line.split(" ").length).toBeLessThanOrEqual(8);
+    const house = createHouse(21);
+    house.age = 2;
+    const door = generateDoors(house, 15, new SeededRng(21))[0]!;
+    expect(door.foes[0]).toBe("bellwright");
+    const belfry = generateDoors(house, 12, new SeededRng(21));
+    expect(belfry.every((d) => d.foes.length >= 2)).toBe(true);
+  });
+
+  it("starts the next age when the Heart falls, and the boss it holds a pane for still gives it back", () => {
+    const rng = new SeededRng(22);
+    const house = createHouse(22);
+    house.age = 2;
+    house.thefts = [{ pane: pane("keen"), floor: 15, foe: "bellwright", foeName: "The Bellwright", from: "Wren" }];
+    const run = startRun(house, { name: "Odile", classId: "oathknight" }, rng);
+    run.floor = 15;
+    run.doors = generateDoors(house, 15, rng);
+    expect(run.doors[0]!.theft?.pane.id).toBe("keen");
+    const { battle } = createBattle(house, run, run.doors[0]!, rng);
+    battle.won = true;
+    winFight(house, run, battle, rng);
+    expect(run.offers.flatMap((o) => o.panes).map((p) => p.id)).toEqual(["keen", "hollow"]);
   });
 });
 

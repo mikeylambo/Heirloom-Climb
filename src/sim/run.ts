@@ -1,4 +1,4 @@
-import { BOSS_AT, COURT, FOES, MAX_FLOOR, ROLES, ROLE_IDS, isBossFloor } from "./foes";
+import { FOES, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, bossAt, courtAt, isBossFloor } from "./foes";
 import { CLASS_IDS, HEIR_NAMES, heroStats } from "./heroes";
 import { createHeirloom, paneOf, placement, recovered, setPane, slotOf, steal, MAX_TIER, type Loss } from "./heirloom";
 import { CURSED_IDS, FORGED_IDS, PANES } from "./panes";
@@ -56,8 +56,8 @@ function thiefOn(house: House, floor: number): Theft | undefined {
 
 export function generateDoors(house: House, floor: number, rng: SeededRng): Door[] {
   if (isBossFloor(floor)) {
-    const foe = BOSS_AT[floor]!;
-    return [{ role: "boss", reward: "claim", foes: [foe, ...COURT[floor]!], theft: house.thefts.find((t) => t.foe === foe) }];
+    const foe = bossAt(floor, house.age)!;
+    return [{ role: "boss", reward: "claim", foes: [foe, ...courtAt(floor, house.age)], theft: house.thefts.find((t) => t.foe === foe) }];
   }
   const roles = rng.shuffle(ROLE_IDS).slice(0, 3);
   // The first floor and the floor after a boss are reached at full health, where a rest is worth nothing.
@@ -66,7 +66,7 @@ export function generateDoors(house: House, floor: number, rng: SeededRng): Door
   const doors: Door[] = roles.map((role, i) => ({
     role,
     reward: rewards[i]!,
-    foes: ROLES[role].foes[floor >= 11 ? "catacombs" : "crypt"].slice(0, role === "swarm" ? (floor < 3 ? 3 : 4) : undefined)
+    foes: ROLES[role].foes[biomeForFloor(floor, house.age)].slice(0, role === "swarm" ? (floor < 3 ? 3 : 4) : undefined)
   }));
   const theft = thiefOn(house, floor);
   if (theft) doors[2] = { role: "thief", reward: "claim", foes: [theft.foe], theft };
@@ -90,6 +90,7 @@ const BOSS_PANE: Record<string, PaneId> = {
   ossuary_king: "crown",
   drowned_abbess: "tear",
   hollow_father: "hollow",
+  bellwright: "hollow",
   heart_of_crypt: "heart"
 };
 
@@ -172,7 +173,7 @@ function remember(house: House, run: Run, fellTo: string, won: boolean): void {
 
 /** The panes a boss may be staked against: anything but a curse. */
 export const stakeable = (house: House): PaneId[] =>
-  house.heirloom.panes.filter((p) => PANES[p.id].kind !== "cursed" || (house.run && stakesCurse(house.run.floor, p.id))).map((p) => p.id);
+  house.heirloom.panes.filter((p) => PANES[p.id].kind !== "cursed" || (house.run && stakesCurse(house.run.floor, p.id, house.age))).map((p) => p.id);
 
 /** Puts a pane on the line for this floor's boss. Returns false off a boss floor or for a pane that cannot be staked. */
 export function stakePane(house: House, run: Run, id: PaneId): boolean {

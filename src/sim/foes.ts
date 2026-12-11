@@ -4,7 +4,8 @@ import { PANES } from "./panes";
 export const MAX_FLOOR = 20;
 export const BOSS_FLOORS = [5, 10, 15, 20] as const;
 export const isBossFloor = (floor: number): boolean => (BOSS_FLOORS as readonly number[]).includes(floor);
-export const biomeForFloor = (floor: number): BiomeId => (floor >= 11 ? "catacombs" : "crypt");
+/** Where a floor is. From the second age the upper half of the tower is the Belfry. */
+export const biomeForFloor = (floor: number, age = 1): BiomeId => (floor >= 11 ? (age >= 2 ? "belfry" : "catacombs") : "crypt");
 
 export interface FoeDef {
   id: FoeId;
@@ -48,10 +49,18 @@ export const FOES: Record<FoeId, FoeDef> = {
   ossuary_king: boss("ossuary_king", "The Ossuary King", 2.48, 1.06, 9.8, 0.5, { name: "Bone Storm", fears: ["ward"], line: "Every third turn, a crushing blow.", every: 3, mult: 1.7, heal: 0 }),
   drowned_abbess: boss("drowned_abbess", "The Drowned Abbess", 2.56, 1.02, 11, 0.4, { name: "Lament", fears: ["leech"], line: "Heavy blow that heals it. Siren mends.", every: 3, mult: 1.5, heal: 0.07 }),
   hollow_father: boss("hollow_father", "The Hollow Father", 2.72, 1.1, 10.5, 0.8, { name: "Unmaking", fears: ["barbed"], line: "Heavy armour. Every third turn, a huge blow.", every: 3, mult: 1.8, heal: 0 }),
+  // Age 2. Not a stronger Hollow Father: a different rhythm. Lighter blows, twice as often, and a mourner keeps it standing.
+  bellwright: boss("bellwright", "The Bellwright", 2.5, 0.95, 10.5, 0.5, { name: "Toll", fears: ["flurry"], line: "Tolls every other turn. A mourner mends it.", every: 2, mult: 1.45, heal: 0 }),
   heart_of_crypt: boss("heart_of_crypt", "Heart of the Crypt", 2.96, 1.1, 11, 0.6, { name: "Heartbeat", fears: ["cleave", "cursed"], line: "Heavy blow that heals it. Drowned guard it.", every: 3, mult: 1.6, heal: 0.05 })
 };
 
 export const BOSS_AT: Record<number, FoeId> = { 5: "ossuary_king", 10: "drowned_abbess", 15: "hollow_father", 20: "heart_of_crypt" };
+
+/** Bosses that take a floor over from the second age on. */
+const AGE_BOSSES: Record<number, FoeId> = { 15: "bellwright" };
+
+/** Who waits on a boss floor in this age. */
+export const bossAt = (floor: number, age = 1): FoeId | undefined => (age >= 2 ? AGE_BOSSES[floor] : undefined) ?? BOSS_AT[floor];
 
 /** Who stands with each boss. They ask the window a question of their own. */
 export const COURT: Record<number, FoeId[]> = {
@@ -61,38 +70,48 @@ export const COURT: Record<number, FoeId[]> = {
   20: ["drowned_skeleton", "drowned_skeleton"]
 };
 
+const AGE_COURT: Partial<Record<FoeId, FoeId[]>> = { bellwright: ["wraith"] };
+
+/** Who stands with the boss on this floor in this age. */
+export const courtAt = (floor: number, age = 1): FoeId[] => AGE_COURT[bossAt(floor, age)!] ?? COURT[floor] ?? [];
+
 /** Each kind of door asks the window a different question. */
 export const ROLES: Record<Exclude<FoeRole, "boss" | "thief">, { name: string; line: string; foes: Record<BiomeId, FoeId[]> }> = {
   swarm: {
     name: "Swarm",
     line: "Many weak foes.",
-    foes: { crypt: ["skeleton", "skeleton", "skeleton", "skeleton"], catacombs: ["drowned_skeleton", "drowned_skeleton", "drowned_skeleton", "drowned_skeleton"] }
+    // Belfry: the swarm brings its own healer.
+    foes: { crypt: ["skeleton", "skeleton", "skeleton", "skeleton"], catacombs: ["drowned_skeleton", "drowned_skeleton", "drowned_skeleton", "drowned_skeleton"], belfry: ["drowned_skeleton", "drowned_skeleton", "drowned_skeleton", "siren"] }
   },
   quick: {
     name: "Quick",
     line: "Fast, frequent hits.",
-    foes: { crypt: ["bone_archer", "bone_archer"], catacombs: ["drowned_ghoul", "drowned_ghoul"] }
+    foes: { crypt: ["bone_archer", "bone_archer"], catacombs: ["drowned_ghoul", "drowned_ghoul"], belfry: ["bone_archer", "drowned_ghoul", "bone_archer"] }
   },
   armoured: {
     name: "Armoured",
     line: "One slow, heavy hitter.",
-    foes: { crypt: ["bone_knight"], catacombs: ["barnacle_brute"] }
+    // Belfry: two heavies at once.
+    foes: { crypt: ["bone_knight"], catacombs: ["barnacle_brute"], belfry: ["barnacle_brute", "bone_knight"] }
   },
   menders: {
     name: "Menders",
     line: "A healer keeps them standing.",
-    foes: { crypt: ["ghoul", "wraith"], catacombs: ["drowned_ghoul", "siren"] }
+    // Belfry: an armoured foe behind two healers.
+    foes: { crypt: ["ghoul", "wraith"], catacombs: ["drowned_ghoul", "siren"], belfry: ["bone_knight", "siren", "wraith"] }
   }
 };
 
 export const ROLE_IDS = Object.keys(ROLES) as (keyof typeof ROLES)[];
 
 /** How hard a floor hits, before a foe's own multipliers. */
-export const SCALE = { hp: 70, hpRamp: 0.215, hpCurve: 1.18, atk: 15, atkRamp: 0.16, armour: 0.28, perAge: 0.25 };
+export const SCALE = { hp: 70, hpRamp: 0.215, hpCurve: 1.18, atk: 15, atkRamp: 0.16, armour: 0.28 };
 
 export function floorScale(floor: number, age: number): { hp: number; atk: number; armour: number } {
   // The first floors are where a new player learns what a door means, so they hit softer.
-  const grow = (1 + (age - 1) * SCALE.perAge) * Math.min(1, 0.65 + (floor - 1) * 0.1);
+  // Ages do not multiply stats; a new age changes what is on the floors instead (`biomeForFloor`, `bossAt`).
+  void age;
+  const grow = Math.min(1, 0.65 + (floor - 1) * 0.1);
   return {
     hp: SCALE.hp * Math.pow(1 + SCALE.hpRamp * (floor - 1), SCALE.hpCurve) * grow,
     atk: SCALE.atk * (1 + SCALE.atkRamp * (floor - 1)) * grow,
