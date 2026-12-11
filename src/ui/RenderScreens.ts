@@ -547,12 +547,17 @@ export function renderPauseModal(opts: {
 }
 
 export function renderLegendModal(url: string, name: string): string {
+  // Embedded pages often block downloads, so offer the button only where it works.
+  const canSave = window.self === window.top;
+  const save = canSave
+    ? `<a class="btn" href="${url}" download="${esc(name.replace(/[^a-z0-9]+/gi, "-"))}.png"><span>Save image</span></a>`
+    : "";
   return `
     <div class="modal">
       <div class="panel panel--modal panel--legend">
         <img src="${url}" alt="Legend card for ${esc(name)}" />
         <div class="row row--end">
-          <a class="btn" href="${url}" download="${esc(name.replace(/[^a-z0-9]+/gi, "-"))}.png"><span>Save image</span></a>
+          ${save}
           ${btn("Close", "close-legend", "btn--primary")}
         </div>
       </div>
