@@ -174,6 +174,11 @@ export class InkStage implements Stage {
     this.resize(this.width, this.height, window.devicePixelRatio || 1);
   }
 
+  paneImpact(trauma: number, hitstopMs: number): void {
+    if (trauma > 0) this.feel.addTrauma(trauma);
+    if (hitstopMs > 0) this.feel.hitstop(hitstopMs);
+  }
+
   setAccessibility(opts: { reducedMotion: boolean; flashes: number }): void {
     this.reducedMotion = opts.reducedMotion;
     this.flashes = opts.flashes;

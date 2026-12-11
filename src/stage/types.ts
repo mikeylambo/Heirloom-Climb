@@ -17,6 +17,8 @@ export interface Stage {
   setBossTelegraph(unitId: string | null): void;
   playAttackVisual(attackerId: string, targetId: string, heavy: boolean, crit: boolean): void;
   playHeal(unitId: string): void;
+  /** A pane fired: kick the screen and hold the frame by its own amount. */
+  paneImpact(trauma: number, hitstopMs: number): void;
   playTitleBurst(): void;
   playDeathVisual(unitId: string, isBoss: boolean): void;
   playVictoryCelebration(): void;

@@ -17,7 +17,7 @@ export class FloatingTextLayer {
     x: number,
     y: number,
     text: string,
-    options: { color?: string; crit?: boolean; label?: boolean; life?: number } = {}
+    options: { color?: string; crit?: boolean; label?: boolean; life?: number; mark?: { svg: string; motion: string } } = {}
   ): void {
     const el = document.createElement("div");
     el.className = "float-num";
@@ -25,6 +25,13 @@ export class FloatingTextLayer {
     if (options.label) el.classList.add("float-num--label");
     const inner = document.createElement("span");
     inner.textContent = text;
+    if (options.mark) {
+      // A pane's mark: its icon, moving its own way, above its name.
+      el.classList.add("float-num--mark", options.mark.motion);
+      const icon = document.createElement("i");
+      icon.innerHTML = options.mark.svg;
+      el.appendChild(icon);
+    }
     el.appendChild(inner);
     el.style.color = options.color ?? "#ffffff";
     const jitterX = (Math.random() - 0.5) * 26;

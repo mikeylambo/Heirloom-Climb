@@ -73,7 +73,16 @@ Rule from `AGENTS.md`: no single simple loot rule may do as well as thoughtful p
 
 Done when no pane appears in more than 50% of winning windows and none in fewer than 8%, with the win rate unchanged.
 
-## M3. Feel and presentation (can run alongside M1 and M2)
+## M3. Feel and presentation (code built; music and art direction are Mike's)
+
+Built: each pane fires with its own mark (its icon and name popping over the heir or the foe), its own motion (16 keyframes,
+`src/ui/paneFx.ts`), its own screen kick and hit-stop through the stage's FeelDirector, and its own voice through the semantic
+event `pane.fire.<id>` (a curse biting plays `pane.bite.<id>`). Headsman is an axe on a slanted haft. Marks from one blow stack.
+Check (`npx vite-node tuning/feel.ts`): 0 of 120 pane pairs share a silhouette or a motion. Seen in a headless screenshot of a
+floor-1 fight. Not done: a person watching with the sound off, hit-stop felt at 2× and 3× speed, music, glass vs ink.
+`npm run build:single` writes one self-contained `dist-single/index.html`.
+
+Brief:
 
 - Each pane flashes, sounds and shakes in its own way when it fires, through semantic audio events (`pane.fire.<id>`), not asset names.
 - Redraw the Headsman icon (reads as the letter "P").
