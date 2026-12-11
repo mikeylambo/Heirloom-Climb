@@ -3,8 +3,8 @@ import { createLook, type LookKit } from "@slu/web-shell/look/three";
 import { FeelDirector } from "@slu/web-shell/feel";
 import { boundsOf, glassGrad, paintPart } from "../art/figures/paint";
 import type { Part, PartId } from "../art/figures/rig";
-import { BIOME_GLASS, paintHeirloomWindow, paintItemGlyph, windowCanvas } from "../art/glassArt";
-import type { BiomeId, CombatantState, HeirloomItem } from "../sim/types";
+import { BIOME_GLASS, windowCanvas } from "../art/glassArt";
+import type { BiomeId, Combatant } from "../sim/types";
 import { Actor, FIGURE_UNIT, HERO_MARK, enemyMark, PORTRAIT_SPREAD } from "./actors";
 import { BokehDofPass } from "./BokehDofPass";
 import type { Quality, Stage } from "./types";
@@ -88,7 +88,6 @@ export class GlassStage implements Stage {
   private readonly views = new Map<string, ActorView>();
   private shards: Shard[] = [];
   private readonly room = new THREE.Group();
-  private readonly forgeGroup = new THREE.Group();
   private readonly windows: THREE.Mesh[] = [];
   private readonly shafts: THREE.Mesh[] = [];
   private readonly spots: THREE.SpotLight[] = [];
@@ -98,14 +97,11 @@ export class GlassStage implements Stage {
   private readonly rim: THREE.DirectionalLight;
   private readonly flare: THREE.PointLight;
   private readonly telegraphRing: THREE.Mesh;
-  private forgeWindow: THREE.Mesh | null = null;
-  private forgeKey = "";
-  private mode: "showcase" | "battle" | "forge" = "showcase";
+  private mode: "showcase" | "battle" = "showcase";
   private telegraph: string | null = null;
   private biome: BiomeId = "crypt";
   private elapsed = 0;
   private punch = 0;
-  private forgeHit = 0;
   private width = 1280;
   private height = 720;
   private quality: Quality = "high";
@@ -146,8 +142,7 @@ export class GlassStage implements Stage {
     this.scene.add(this.hemi, this.rim, key, this.flare);
 
     this.buildRoom();
-    this.scene.add(this.room, this.forgeGroup, this.water.mesh);
-    this.buildForgeProps();
+    this.scene.add(this.room, this.water.mesh);
 
     const ring = new THREE.RingGeometry(1.0, 1.35, 8);
     ring.rotateX(-Math.PI / 2);
@@ -318,20 +313,6 @@ export class GlassStage implements Stage {
     this.water.setVisible(flooded);
   }
 
-  private buildForgeProps(): void {
-    const iron = new THREE.MeshStandardMaterial({ color: "#2c2f3a", metalness: 0.7, roughness: 0.35 });
-    for (const [w, h, d, y] of [[1.0, 0.35, 0.7, 0.18], [0.5, 0.35, 0.45, 0.5], [1.55, 0.28, 0.6, 0.8]] as const) {
-      const block = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), iron);
-      block.position.set(0, y, 0.9);
-      block.castShadow = block.receiveShadow = true;
-      this.forgeGroup.add(block);
-    }
-    const ember = new THREE.PointLight("#ff7a2a", 14, 5);
-    ember.position.set(0, 1.4, 1.5);
-    this.forgeGroup.add(ember);
-    this.forgeGroup.visible = false;
-  }
-
   /* ── actors ─────────────────────────────────────────────────────────── */
 
   private mount(actor: Actor): ActorView {
@@ -402,14 +383,11 @@ export class GlassStage implements Stage {
     this.views.clear();
   }
 
-  private reset(mode: "showcase" | "battle" | "forge"): void {
+  private reset(mode: "showcase" | "battle"): void {
     this.mode = mode;
     this.clearActors();
     this.telegraph = null;
     this.telegraphRing.visible = false;
-    this.forgeGroup.visible = mode === "forge";
-    if (this.forgeWindow) this.forgeWindow.visible = mode === "forge";
-    this.forgeHit = 0;
     this.frame();
   }
 
@@ -425,33 +403,9 @@ export class GlassStage implements Stage {
     this.frame();
   }
 
-  setForge(item: HeirloomItem): void {
-    if (this.mode !== "forge") this.reset("forge");
-    const key = JSON.stringify([item.id, item.bearers.length, item.forgings?.length, item.titles, item.curses, item.awakening]);
-    if (key === this.forgeKey && this.forgeWindow) return;
-    this.forgeKey = key;
-    const map = drawTexture(400, 620, (g) => {
-      paintHeirloomWindow(g, 20, 14, 360, 590, item);
-      paintItemGlyph(g, item, 200, 318, 440);
-    });
-    if (!this.forgeWindow) {
-      this.forgeWindow = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.1, 4.8),
-        new THREE.MeshBasicMaterial({ transparent: true, color: new THREE.Color(0.95, 0.95, 1), fog: false })
-      );
-      this.scene.add(this.forgeWindow);
-    }
-    const mat = this.forgeWindow.material as THREE.MeshBasicMaterial;
-    mat.map?.dispose();
-    mat.map = map;
-    mat.needsUpdate = true;
-    this.forgeWindow.visible = true;
-    this.frame();
-  }
-
   playForge(): void {
-    this.forgeHit = 1;
-    const at = this.forgeGroup.position.clone().add(new THREE.Vector3(0, 1.05, 1.2));
+    const hero = this.views.get("hero");
+    const at = new THREE.Vector3((hero?.actor.mark.x ?? 0) * this.spread, 1.6, 1.4);
     this.burst(at, ["#ffd23f", "#ff8a2a", "#fff1bd"], 46, 4.2, 0.09);
     this.flare.position.copy(at);
     this.flare.intensity = 40;
@@ -459,7 +413,7 @@ export class GlassStage implements Stage {
     this.feel.impact("hit.heavy", { position: at });
   }
 
-  syncBattleActors(hero: CombatantState, enemies: CombatantState[]): void {
+  syncBattleActors(hero: Combatant, enemies: Combatant[]): void {
     this.reset("battle");
     this.views.set(hero.id, this.mount(Actor.forUnit(hero, HERO_MARK)));
     enemies.forEach((e, i) => this.views.set(e.id, this.mount(Actor.forUnit(e, enemyMark(i, enemies.length)))));
@@ -587,21 +541,14 @@ export class GlassStage implements Stage {
     const halfH = distance * tan;
     const halfW = halfH * aspect;
     const wide = aspect > 1;
-    const x = wide ? -halfW * 0.6 : 0;
-    const y = wide ? 2.55 : 2.2;
-    const size = wide ? 1 : Math.min(1, (halfH * 0.5) / 4.8);
+    // Menus stand the heir between the window and the choices.
+    const x = wide ? -halfW * 0.14 : 0;
     if (this.mode === "showcase") {
       const hero = this.views.get("hero");
       if (hero) {
         hero.actor.mark.x = x;
         hero.blob.position.x = x;
       }
-    }
-    this.forgeGroup.position.set(x, 0, 0);
-    this.forgeGroup.visible = this.mode === "forge" && wide;
-    if (this.forgeWindow) {
-      this.forgeWindow.position.set(x, y, 0);
-      this.forgeWindow.scale.setScalar(size);
     }
   }
 
@@ -636,7 +583,6 @@ export class GlassStage implements Stage {
     this.elapsed += dt;
     const still = this.reducedMotion;
     this.punch = Math.max(0, this.punch - dt * 4);
-    this.forgeHit = Math.max(0, this.forgeHit - dt * 1.8);
     this.flare.intensity *= Math.exp(-14 * dt);
 
     for (const view of this.views.values()) {
@@ -692,9 +638,6 @@ export class GlassStage implements Stage {
       this.telegraphRing.rotation.y = this.elapsed * 2.2;
       this.telegraphRing.scale.setScalar(1 + Math.sin(this.elapsed * 11) * 0.1);
     }
-    if (this.mode === "forge" && this.forgeWindow) {
-      (this.forgeWindow.material as THREE.MeshBasicMaterial).color.setScalar(0.74 + this.forgeHit * 1.4);
-    }
     if (!still) {
       const pos = this.motes.geometry.getAttribute("position") as THREE.BufferAttribute;
       for (let i = 0; i < pos.count; i++) {
@@ -716,7 +659,7 @@ export class GlassStage implements Stage {
     );
     this.camera.lookAt(this.cameraTarget.x + sx * 0.4, this.cameraTarget.y + sy * 0.4, this.cameraTarget.z);
 
-    this.dof.setParams({ enabled: this.quality === "high", blurRadius: 2.6, focusY: this.mode === "forge" ? 0.55 : 0.42, focusBand: 0.24 });
+    this.dof.setParams({ enabled: this.quality === "high", blurRadius: 2.6, focusY: 0.42, focusBand: 0.24 });
     this.look.update(dt);
     this.look.render();
     return { simDt: step.simDt, presentationDt: dt };

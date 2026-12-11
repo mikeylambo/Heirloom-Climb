@@ -1,6 +1,6 @@
 import { figureFor, type FigureEntry } from "../art/figures/roster";
 import { CLIP_SECONDS, poseFigure, type Clip, type Pose } from "../art/figures/rig";
-import type { CombatantState } from "../sim/types";
+import type { Combatant } from "../sim/types";
 
 /** Where a unit stands, in stage units. One adult hero is ADULT_HEIGHT tall. */
 export interface Mark {
@@ -51,7 +51,7 @@ export class Actor {
     this.entry = figureFor(spriteKey);
   }
 
-  static forUnit(unit: CombatantState, mark: Mark): Actor {
+  static forUnit(unit: Combatant, mark: Mark): Actor {
     return new Actor(unit.id, unit.spriteKey, mark, unit.isHero ? 1 : -1, unit.isBoss);
   }
 

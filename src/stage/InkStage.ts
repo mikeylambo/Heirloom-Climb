@@ -1,7 +1,6 @@
 import { FeelDirector } from "@slu/web-shell/feel";
 import { INK, paintFigure } from "../art/figures/paint";
-import { paintItemGlyph } from "../art/glassArt";
-import type { BiomeId, CombatantState, HeirloomItem } from "../sim/types";
+import type { BiomeId, Combatant } from "../sim/types";
 import { Actor, FIGURE_UNIT, HERO_MARK, enemyMark, PORTRAIT_SPREAD } from "./actors";
 import type { Quality, Stage } from "./types";
 
@@ -39,9 +38,7 @@ export class InkStage implements Stage {
   private readonly actors = new Map<string, Actor>();
   private shards: Shard[] = [];
   private slashes: Slash[] = [];
-  private forge: HeirloomItem | null = null;
-  private forgeHit = 0;
-  private mode: "showcase" | "battle" | "forge" = "showcase";
+  private mode: "showcase" | "battle" = "showcase";
   private telegraph: string | null = null;
   private biome: BiomeId = "crypt";
   private width = 1280;
@@ -67,13 +64,12 @@ export class InkStage implements Stage {
     this.biome = biome;
   }
 
-  private reset(mode: "showcase" | "battle" | "forge"): void {
+  private reset(mode: "showcase" | "battle"): void {
     this.mode = mode;
     this.actors.clear();
     this.shards = [];
     this.slashes = [];
     this.telegraph = null;
-    this.forgeHit = 0;
   }
 
   setShowcaseActor(spriteKey: string): void {
@@ -81,19 +77,15 @@ export class InkStage implements Stage {
     this.actors.set("hero", new Actor("hero", spriteKey, { x: 0, z: 0.3 }, 1));
   }
 
-  setForge(item: HeirloomItem): void {
-    if (this.mode !== "forge") this.reset("forge");
-    this.forge = item;
-  }
-
   playForge(): void {
-    this.forgeHit = 1;
     this.punch = this.reducedMotion ? 0 : 1;
-    const { x, y } = this.forgeCentre();
-    this.spray(x, y, 46, [INK.gold, INK.bone, INK.coral], this.unit() * 3);
+    const hero = this.actors.get("hero");
+    const p = this.place(hero?.x ?? 0, hero?.mark.z ?? 0);
+    const u = this.unit() * p.scale;
+    this.spray(p.x, p.y - (hero?.height ?? 3) * u * 0.55, 46, [INK.gold, INK.bone, INK.coral], this.unit() * 3);
   }
 
-  syncBattleActors(hero: CombatantState, enemies: CombatantState[]): void {
+  syncBattleActors(hero: Combatant, enemies: Combatant[]): void {
     this.reset("battle");
     this.actors.set(hero.id, Actor.forUnit(hero, HERO_MARK));
     enemies.forEach((e, i) => this.actors.set(e.id, Actor.forUnit(e, enemyMark(i, enemies.length))));
@@ -207,16 +199,10 @@ export class InkStage implements Stage {
   private place(x: number, z: number): { x: number; y: number; scale: number } {
     const u = this.unit();
     // Menus stand the heir to the left of the panels.
-    const centre = this.mode === "showcase" && this.width > this.height ? this.width * 0.2 : this.width / 2;
+    const centre = this.mode === "showcase" && this.width > this.height ? this.width * 0.43 : this.width / 2;
     const tall = this.height > this.width;
     const size = this.mode === "showcase" ? 1.25 : 1;
     return { x: centre + x * u * (tall ? PORTRAIT_SPREAD : 1), y: this.floorY() + z * u * 0.32, scale: (1 + z * 0.05) * size };
-  }
-
-  private forgeCentre(): { x: number; y: number } {
-    return this.width > this.height
-      ? { x: this.width * 0.2, y: this.height * 0.4 }
-      : { x: this.width * 0.5, y: this.height * 0.17 };
   }
 
   private spray(x: number, y: number, count: number, colors: string[], speed: number): void {
@@ -247,7 +233,6 @@ export class InkStage implements Stage {
     this.punch = Math.max(0, this.punch - dt * 5);
     this.speedLines = Math.max(0, this.speedLines - dt * 3.2);
     this.burst = Math.max(0, this.burst - dt * 1.4);
-    this.forgeHit = Math.max(0, this.forgeHit - dt * 2.2);
     for (const a of this.actors.values()) a.step(dt);
 
     const g = this.ctx;
@@ -261,8 +246,7 @@ export class InkStage implements Stage {
     g.translate(-w / 2, -h / 2);
 
     this.paintBackdrop();
-    if (this.mode === "forge") this.paintForge();
-    else this.paintActors();
+    this.paintActors();
     this.paintFx(dt);
     return { simDt: step.simDt, presentationDt: dt };
   }
@@ -321,11 +305,9 @@ export class InkStage implements Stage {
       }
     }
 
-    if (this.mode !== "forge") {
-      const fy = this.floorY() + this.unit() * 0.2;
-      this.poly([-40, fy + h * 0.045, w + 40, fy - h * 0.075, w + 40, h + 40, -40, h + 40], INK.black);
-      this.poly([-40, fy + h * 0.06, w + 40, fy - h * 0.06, w + 40, fy - h * 0.045, -40, fy + h * 0.075], sky.deep);
-    }
+    const fy = this.floorY() + this.unit() * 0.2;
+    this.poly([-40, fy + h * 0.045, w + 40, fy - h * 0.075, w + 40, h + 40, -40, h + 40], INK.black);
+    this.poly([-40, fy + h * 0.06, w + 40, fy - h * 0.06, w + 40, fy - h * 0.045, -40, fy + h * 0.075], sky.deep);
   }
 
   private paintActors(): void {
@@ -386,29 +368,6 @@ export class InkStage implements Stage {
         }
       }
     }
-  }
-
-  private paintForge(): void {
-    const g = this.ctx;
-    const { width: w, height: h } = this;
-    const wide = w > h;
-    if (wide) {
-      this.poly([-40, -40, w * 0.4, -40, w * 0.27, h + 40, -40, h + 40], INK.black);
-      this.poly([w * 0.4, -40, w * 0.445, -40, w * 0.315, h + 40, w * 0.27, h + 40], SKY[this.biome].stripe);
-    } else {
-      this.poly([-40, -40, w + 40, -40, w + 40, h * 0.27, -40, h * 0.33], INK.black);
-      this.poly([-40, h * 0.33, w + 40, h * 0.27, w + 40, h * 0.285, -40, h * 0.345], SKY[this.biome].stripe);
-    }
-    if (!this.forge) return;
-    const c = this.forgeCentre();
-    const size = wide ? h * 0.66 : h * 0.27;
-    const bob = this.reducedMotion ? 0 : Math.sin(this.elapsed * 1.6) * 4;
-    g.save();
-    g.translate(c.x, c.y + bob);
-    g.rotate(0.42 - this.forgeHit * 0.18);
-    g.scale(1 + this.forgeHit * 0.14, 1 + this.forgeHit * 0.14);
-    paintItemGlyph(g, this.forge, 0, 0, size);
-    g.restore();
   }
 
   private paintFx(dt: number): void {

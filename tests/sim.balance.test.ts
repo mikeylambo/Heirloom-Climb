@@ -1,28 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { runBalanceReport } from "../src/sim/headlessSim";
+import { LAZY, report } from "../src/sim/bot";
 
-describe("Headless multi-generation balance simulation", () => {
-  const smart = runBalanceReport(400, 2026, true);
+describe("balance", () => {
+  const thoughtful = report(40, 9000, { policy: "smart" });
 
-  it("breaks the curse in roughly 5-8 generations", () => {
-    console.info("BALANCE REPORT (smart bot):", JSON.stringify(smart));
+  it("lets thoughtful play break the curse in a reasonable number of heirs", () => {
+    expect(thoughtful.winRate).toBeGreaterThan(0.9);
+    expect(thoughtful.medianGenerations).toBeGreaterThanOrEqual(3);
+    expect(thoughtful.medianGenerations).toBeLessThanOrEqual(10);
+    expect(thoughtful.secondsPerFight).toBeLessThan(14);
+  }, 120_000);
 
-    expect(smart.avgGen1Floor).toBeGreaterThanOrEqual(4.5);
-    expect(smart.avgGen1Floor).toBeLessThanOrEqual(9);
-    expect(smart.clearRate).toBeGreaterThanOrEqual(0.9);
-    expect(smart.medianGenerationsToClear).toBeGreaterThanOrEqual(5);
-    expect(smart.medianGenerationsToClear).toBeLessThanOrEqual(8);
-    expect(smart.awakeningRate).toBeGreaterThanOrEqual(0.2);
-  });
-
-  it.each(["first", "always_reforge", "never_reforge"] as const)(
-    "rewards thought over the one-line loot rule %s",
-    (policy) => {
-      const rule = runBalanceReport(400, 2026, true, policy);
-      console.info(`BALANCE REPORT (${policy}):`, JSON.stringify(rule));
-
-      // Costs at least one extra heir on average
-      expect(rule.avgGenerationsToClear).toBeGreaterThanOrEqual(smart.avgGenerationsToClear + 1);
-    }
-  );
+  it.each(LAZY)("does not reward the %s habit", (policy) => {
+    const lazy = report(120, 9000, { policy });
+    expect(lazy.winRate).toBeLessThan(0.55);
+    expect(lazy.medianGenerations).toBeGreaterThan(thoughtful.medianGenerations * 1.5);
+  }, 60_000);
 });

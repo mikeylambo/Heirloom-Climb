@@ -1,0 +1,393 @@
+import { portraitUrl } from "../art/figures/paint";
+import type { StyleId } from "../stage/types";
+import type { Battle } from "../sim/combat";
+import { FOES, MAX_FLOOR, ROLES, doorName, isBossFloor } from "../sim/foes";
+import { MAX_TIER, paneOf, placement } from "../sim/heirloom";
+import { CLASSES, critChance, critMult, curseOdds, heroStats, temper } from "../sim/heroes";
+import { PANES, paneDetail } from "../sim/panes";
+import { STAT_KEYS } from "../sim/run";
+import type { Bearer, ClassId, Door, Heir, House, Offer, Pane, PaneId, Run, StatKey, Stats, Theft } from "../sim/types";
+import { iconSvg } from "./icons";
+import { windowHtml, type WindowView } from "./window";
+
+const STAT_NAMES: Record<StatKey, string> = { atk: "Attack", hp: "Health", spd: "Speed", lck: "Luck" };
+const NUMERALS = ["", "I", "II", "III"];
+/** How often each curse rolls for its price. */
+const ROLLS: Partial<Record<PaneId, string>> = { thirst: "per strike", frenzy: "per blow", pyre: "per heal", deathless: "per fight" };
+
+const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const pct = (v: number): string => `${Math.round(v * 100)}%`;
+/** A foe's name in the middle of a sentence. */
+const mid = (name: string): string => esc(name.replace(/^The /, "the "));
+
+function btn(label: string, action: string, cls = "", attrs = ""): string {
+  return `<button type="button" class="btn ${cls}" data-action="${action}" ${attrs}><span>${label}</span></button>`;
+}
+
+const keyHint = (i: number): string => `<span class="key" aria-hidden="true">${i + 1}</span>`;
+
+function bar(value: number, cls: string): string {
+  return `<div class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, value)).toFixed(1)}%"></i></div>`;
+}
+
+function stats(values: Stats): string {
+  return `<span class="stats">${STAT_KEYS.map(
+    (k) => `<span class="stat">${iconSvg(k)}<b>${values[k]}</b><small>${STAT_NAMES[k]}</small></span>`
+  ).join("")}</span>`;
+}
+
+export function styleSwitch(style: StyleId): string {
+  const option = (id: StyleId, label: string) =>
+    btn(label, "set-style", style === id ? "is-on" : "", `data-style-id="${id}" aria-pressed="${style === id}"`);
+  return `<div class="switch" role="group" aria-label="Visual style">${option("ink", "Cut ink")}${option("glass", "Glass HD-2D")}</div>`;
+}
+
+/* ── the heirloom ───────────────────────────────────────────────────────── */
+
+/** Everything about one pane. Only ever shown when it is asked for. */
+function inspectCard(pane: Pane, classId: ClassId | undefined): string {
+  const def = PANES[pane.id];
+  return `<div class="inspect inspect--${def.kind}">
+    <div class="name">${def.name}${pane.tier > 1 ? ` <small>${NUMERALS[pane.tier]}</small>` : ""}</div>
+    <p>${def.line}</p>
+    ${def.price ? `<p class="price">${def.price}</p>` : ""}
+    <p class="muted">${paneDetail(pane, classId)}</p>
+    ${pane.bonus ? `<p class="muted">+${pane.bonus.amount} ${STAT_NAMES[pane.bonus.stat]}</p>` : ""}
+    <p class="muted">${esc(pane.by)}, floor ${pane.floor}</p>
+  </div>`;
+}
+
+function rail(house: House, view: WindowView, classId?: ClassId, card = true): string {
+  const pane = card && view.selected !== undefined ? house.heirloom.panes[view.selected] : undefined;
+  const tempered = temper(house.heirloom);
+  return `<aside class="rail">
+    <div class="rail-name"><span class="name">${esc(house.heirloom.name)}</span>${tempered ? `<span class="muted">Tempered ${tempered}</span>` : ""}</div>
+    ${windowHtml(house.heirloom, view)}
+    ${pane ? inspectCard(pane, classId) : ""}
+  </aside>`;
+}
+
+/* ── title ──────────────────────────────────────────────────────────────── */
+
+export function titleScreen(hasProgress: boolean, style: StyleId): string {
+  return `<div class="title">
+    <h1 class="logo">Heirloom<br>Climb</h1>
+    <div class="row">
+      ${btn(hasProgress ? "Continue" : "Begin", "begin", "btn--big btn--primary", "data-default")}
+      ${hasProgress ? btn("New house", "ask-reset") : ""}
+      ${btn("Settings", "open-pause")}
+    </div>
+    ${styleSwitch(style)}
+  </div>`;
+}
+
+/* ── heir ───────────────────────────────────────────────────────────────── */
+
+const theftLine = (t: Theft): string =>
+  `<li>${iconSvg(t.pane.id)}<span>${esc(t.foeName)} holds ${PANES[t.pane.id].name}, floor ${t.floor}</span></li>`;
+
+export function heirScreen(house: House, heirs: Heir[], style: StyleId, selected?: number): string {
+  const cards = heirs
+    .map((heir, i) => {
+      const def = CLASSES[heir.classId];
+      return `<button type="button" class="card card--heir" data-action="heir" data-index="${i}" ${i === 0 ? "data-default" : ""}>
+        ${keyHint(i)}
+        <img class="portrait" src="${portraitUrl(def.spriteKey, style)}" alt="">
+        <span class="grow">
+          <span class="name">${esc(heir.name)}</span>
+          <span class="class-name">${def.name}</span>
+          <span class="line">${def.line}</span>
+          ${stats(heroStats(heir.classId, house.heirloom))}
+        </span>
+      </button>`;
+    })
+    .join("");
+  return `${rail(house, { selected })}
+  <main class="column">
+    <header class="head">
+      <h2 class="heading">Choose an heir</h2>
+      <div class="row">
+        ${house.heirloom.panes.length || house.fallen.length ? btn(iconSvg("card"), "legend", "", 'aria-label="Legend card"') : ""}
+        ${btn(iconSvg("pause"), "open-pause", "", 'aria-label="Menu"')}
+      </div>
+    </header>
+    ${house.thefts.length ? `<ul class="thefts">${house.thefts.map(theftLine).join("")}</ul>` : ""}
+    <div class="list">${cards}</div>
+  </main>`;
+}
+
+/* ── door ───────────────────────────────────────────────────────────────── */
+
+const REWARD_NAMES = { forge: "Forge", altar: "Altar", rest: "Rest", claim: "Claim" } as const;
+
+function doorCard(door: Door, i: number, style: StyleId): string {
+  const boss = door.role === "boss";
+  const thief = door.role === "thief";
+  const title = boss ? doorName(door) : thief ? "Thief" : REWARD_NAMES[door.reward];
+  const held = door.theft ? PANES[door.theft.pane.id].name : "";
+  let line: string;
+  if (thief) line = `${esc(door.theft!.foeName)} holds ${held}`;
+  else if (boss) line = held ? `Boss. Holds your ${held}.` : "Boss";
+  else line = `${ROLES[door.role as keyof typeof ROLES].name}. ${ROLES[door.role as keyof typeof ROLES].line}`;
+  const foes = door.foes.map((id) => `<img src="${portraitUrl(FOES[id].spriteKey, style)}" alt="">`).join("");
+  return `<button type="button" class="card card--door ${boss ? "card--boss" : ""} ${thief ? "card--thief" : ""}" data-action="door" data-index="${i}" ${i === 0 ? "data-default" : ""}>
+    ${keyHint(i)}
+    <span class="gem gem--${door.reward}">${iconSvg(door.theft ? door.theft.pane.id : door.reward)}</span>
+    <span class="grow"><span class="name">${esc(title)}</span><span class="line">${line}</span></span>
+    <span class="foes">${foes}</span>
+  </button>`;
+}
+
+export function doorScreen(house: House, run: Run, style: StyleId, selected?: number, note = ""): string {
+  const values = heroStats(run.heir.classId, house.heirloom);
+  const cursed = house.heirloom.panes.some((p) => PANES[p.id].kind === "cursed");
+  const share = run.hp / values.hp;
+  return `${rail(house, { selected }, run.heir.classId)}
+  <main class="column">
+    <header class="head">
+      <h2 class="heading">Floor ${run.floor}<small> of ${MAX_FLOOR}</small></h2>
+      ${btn(iconSvg("pause"), "open-pause", "", 'aria-label="Menu"')}
+    </header>
+    <section class="panel bearer">
+      <div class="bearer-head">
+        <span><span class="name">${esc(run.heir.name)}</span> <span class="class-name">${CLASSES[run.heir.classId].name}</span></span>
+        <span class="hp-text">${note ? `<em>${note}</em> ` : ""}<b>${Math.round(run.hp)}</b> / ${values.hp}</span>
+      </div>
+      ${bar(share * 100, share > 0.3 ? "bar--hp" : "bar--hp bar--low")}
+      ${stats(values)}
+      <div class="odds">
+        <span>Crit ${pct(critChance(values.lck))}, ×${critMult(values.lck).toFixed(1)}</span>
+        ${cursed ? `<span class="price">Curses bite ${pct(curseOdds(values.lck, run.heir.classId))}</span>` : ""}
+      </div>
+    </section>
+    <div class="list">${run.doors.map((d, i) => doorCard(d, i, style)).join("")}</div>
+  </main>`;
+}
+
+/* ── fight ──────────────────────────────────────────────────────────────── */
+
+export interface FightView {
+  battle: Battle;
+  speed: number;
+  style: StyleId;
+  banner: string;
+  /** Panes acting right now; true means a curse collecting. */
+  firing: Map<PaneId, boolean>;
+}
+
+export function fightHud(house: House, run: Run, view: FightView): string {
+  const { battle, firing } = view;
+  const hero = battle.hero;
+  const boss = battle.enemies.find((e) => e.isBoss);
+  const share = hero.hp / hero.maxHp;
+  const labels = [...firing]
+    .slice(-3)
+    .map(([id, bite]) => `<span class="${bite ? "is-biting" : ""}">${PANES[id].name}${bite ? " bites" : ""}</span>`)
+    .join("");
+  return `<div class="hud">
+    <div class="hud-floor">Floor ${battle.floor}</div>
+    ${
+      boss && boss.alive
+        ? `<div class="hud-boss"><div class="name">${esc(boss.name)}</div>${bar((boss.hp / boss.maxHp) * 100, "bar--boss")}</div>`
+        : "<div></div>"
+    }
+    <div class="hud-controls">
+      ${btn(view.style === "ink" ? "Glass" : "Ink", "toggle-style", "", 'aria-label="Switch visual style"')}
+      ${btn(`${view.speed}×`, "cycle-speed", "", 'aria-label="Fight speed"')}
+      ${btn(iconSvg("pause"), "open-pause", "", 'aria-label="Pause"')}
+    </div>
+    <div class="banner">${view.banner ? `<span>${esc(view.banner)}</span>` : ""}</div>
+    <div class="hud-deck">
+      <div class="hud-hero">
+        <div class="hp"><b>${hero.hp}</b><span>/ ${hero.maxHp}${hero.shield > 0 ? ` <em>+${hero.shield}</em>` : ""}</span></div>
+        ${bar(share * 100, share > 0.3 ? "bar--hp" : "bar--hp bar--low")}
+        ${bar(hero.atb * 100, "bar--atb")}
+        <div class="who">${esc(run.heir.name)}, ${CLASSES[run.heir.classId].name}</div>
+      </div>
+      <div class="hud-heirloom">
+        <div class="fired">${labels}</div>
+        ${windowHtml(house.heirloom, { inert: true, firing })}
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ── forge ──────────────────────────────────────────────────────────────── */
+
+export type ForgeMode = { kind: "break"; take: number; slot?: number } | { kind: "cleanse"; slot?: number };
+
+export interface ForgeView {
+  mode?: ForgeMode;
+  selected?: number;
+  /** A pane was just set: hold on the window while it takes. */
+  fresh?: number;
+}
+
+function offerHeading(offer: Offer): string {
+  if (offer.kind === "forge") return "Forge";
+  if (offer.kind === "altar") return "Altar";
+  return offer.from === "boss" ? "Boss slain" : "Taken back";
+}
+
+function offerBody(house: House, run: Run, pane: Pane): string {
+  const def = PANES[pane.id];
+  const held = paneOf(house.heirloom, pane.id);
+  const tier = held ? Math.min(MAX_TIER, held.tier + pane.tier) : pane.tier;
+  const lck = heroStats(run.heir.classId, house.heirloom).lck;
+  return `<span class="gem gem--${def.kind}">${iconSvg(pane.id)}</span>
+    <span class="grow">
+      <span class="name">${def.name}${tier > 1 ? ` <small>${NUMERALS[tier]}</small>` : ""}</span>
+      <span class="line">${def.line}</span>
+      ${def.price ? `<span class="price">${def.price} ${pct(curseOdds(lck, run.heir.classId))} ${ROLLS[pane.id]}.</span>` : ""}
+      ${pane.bonus ? `<span class="bonus">${iconSvg(pane.bonus.stat)}+${pane.bonus.amount} ${STAT_NAMES[pane.bonus.stat]}</span>` : ""}
+    </span>`;
+}
+
+export function forgeScreen(house: House, run: Run, view: ForgeView): string {
+  const offer = run.offers[0];
+  const panes = house.heirloom.panes;
+  const mode = view.mode;
+  const cursed = panes.flatMap((p, i) => (PANES[p.id].kind === "cursed" ? [i] : []));
+
+  const railView: WindowView = { selected: view.selected, fresh: view.fresh };
+  if (mode?.kind === "break") railView.targets = panes.map((_, i) => i);
+  if (mode?.kind === "cleanse") railView.targets = cursed;
+  if (mode) railView.selected = mode.slot;
+
+  let body = "";
+  let heading = offer ? offerHeading(offer) : "Set";
+
+  if (offer && mode?.kind === "break") {
+    heading = "Break one";
+    const incoming = offer.panes[mode.take]!;
+    const doomed = mode.slot !== undefined ? panes[mode.slot] : undefined;
+    body = `<div class="card card--offer card--static">${offerBody(house, run, incoming)}</div>
+      ${doomed ? inspectCard(doomed, run.heir.classId) : `<p class="ask">Pick a pane in the window.</p>`}
+      <div class="row">
+        ${doomed ? btn(`Break ${PANES[doomed.id].name}`, "confirm-mode", "btn--big btn--danger", "data-default") : ""}
+        ${btn("Back", "cancel-mode")}
+      </div>`;
+  } else if (offer && mode?.kind === "cleanse") {
+    heading = "Lift a curse";
+    const doomed = mode.slot !== undefined ? panes[mode.slot] : undefined;
+    body = `${doomed ? inspectCard(doomed, run.heir.classId) : `<p class="ask">Pick a cursed pane.</p>`}
+      <div class="row">
+        ${doomed ? btn(`Lift ${PANES[doomed.id].name}`, "confirm-mode", "btn--big btn--primary", "data-default") : ""}
+        ${btn("Back", "cancel-mode")}
+      </div>`;
+  } else if (offer) {
+    let first = true;
+    const cards = offer.panes
+      .map((pane, i) => {
+        const where = placement(house.heirloom, pane);
+        if (where === "full") return "";
+        const verb = where === "deepen" ? "Deepen" : where === "fill" ? "Set" : "Break one";
+        const fallback = first ? "data-default" : "";
+        first = false;
+        return `<button type="button" class="card card--offer ${PANES[pane.id].kind === "cursed" ? "card--cursed" : ""}" data-action="take" data-index="${i}" ${fallback}>
+          ${keyHint(i)}${offerBody(house, run, pane)}<span class="verb">${verb}</span>
+        </button>`;
+      })
+      .join("");
+    body = `<div class="list">${cards}</div>
+      <div class="row">
+        ${offer.kind === "altar" && cursed.length ? btn("Lift a curse", "start-cleanse") : ""}
+        ${btn("Leave it", "skip")}
+      </div>`;
+  }
+
+  return `${rail(house, railView, run.heir.classId, !mode)}
+  <main class="column ${view.fresh !== undefined ? "is-forging" : ""}">
+    <header class="head">
+      <h2 class="heading">${heading}</h2>
+      ${btn(iconSvg("pause"), "open-pause", "", 'aria-label="Menu"')}
+    </header>
+    ${body}
+  </main>`;
+}
+
+/* ── grave ──────────────────────────────────────────────────────────────── */
+
+export interface GraveView {
+  bearer: Bearer;
+  theft?: Theft;
+  selected?: number;
+}
+
+export function graveScreen(house: House, view: GraveView): string {
+  const { bearer, theft } = view;
+  const lost = theft
+    ? `<div class="card card--offer card--static card--thief">
+        <span class="gem">${iconSvg(theft.pane.id)}</span>
+        <span class="grow">
+          <span class="name">${esc(theft.foeName)} took ${PANES[theft.pane.id].name}</span>
+          <span class="line">Win it back ${isBossFloor(theft.floor) ? "on" : "from"} floor ${theft.floor}.</span>
+        </span>
+      </div>`
+    : "";
+  return `${rail(house, { selected: view.selected }, bearer.classId)}
+  <main class="column">
+    <header class="head"><h2 class="heading">${bearer.won ? "The curse is broken" : `${esc(bearer.name)} has fallen`}</h2></header>
+    <p class="meta">${bearer.won ? `${esc(bearer.name)} carried it to the top.` : `Floor ${bearer.floor}, to ${mid(bearer.fellTo)}.`}</p>
+    ${bearer.won ? `<p class="meta">The crypt hits harder in age ${house.age}.</p>` : lost}
+    <div class="row">
+      ${btn(bearer.won ? "Next age" : "Next heir", "next-heir", "btn--big btn--primary", "data-default")}
+      ${btn("Legend card", "legend")}
+    </div>
+  </main>`;
+}
+
+/* ── dialogs ────────────────────────────────────────────────────────────── */
+
+export function pauseModal(opts: {
+  inRun: boolean;
+  onTitle: boolean;
+  musicVol: number;
+  sfxVol: number;
+  quality: "low" | "med" | "high";
+  reducedMotion: boolean;
+  style: StyleId;
+}): string {
+  const volume = (label: string, id: string, v: number) => `
+    <div class="setting"><span>${label}</span><div class="row">
+      ${btn("−", `vol-${id}-down`, "", `aria-label="${label} quieter"`)}
+      <b>${Math.round(v * 100)}</b>
+      ${btn("+", `vol-${id}-up`, "", `aria-label="${label} louder"`)}
+    </div></div>`;
+  return `<div class="modal"><div class="panel panel--modal" role="dialog" aria-modal="true" aria-label="${opts.onTitle ? "Settings" : "Paused"}">
+    <h2 class="heading">${opts.onTitle ? "Settings" : "Paused"}</h2>
+    ${volume("Music", "music", opts.musicVol)}
+    ${volume("Sound", "sfx", opts.sfxVol)}
+    <div class="setting"><span>Quality</span>${btn(opts.quality, "cycle-quality", "btn--cap")}</div>
+    <div class="setting"><span>Reduced motion and flashes</span>${btn(opts.reducedMotion ? "On" : "Off", "toggle-reduced-motion")}</div>
+    <div class="setting"><span>Style</span>${styleSwitch(opts.style)}</div>
+    <div class="row row--end">
+      ${btn(opts.onTitle ? "Close" : "Resume", "resume", "btn--primary", "data-default")}
+      ${opts.inRun ? btn("Abandon heir", "ask-abandon", "btn--danger") : ""}
+      ${opts.onTitle ? "" : btn("Title", "to-title")}
+    </div>
+  </div></div>`;
+}
+
+export function confirmModal(title: string, line: string, yes: string, action: string): string {
+  return `<div class="modal"><div class="panel panel--modal" role="alertdialog" aria-modal="true" aria-label="${esc(title)}">
+    <h2 class="heading">${esc(title)}</h2>
+    <p>${esc(line)}</p>
+    <div class="row row--end">
+      ${btn("Keep", "cancel-confirm", "btn--primary", "data-default")}
+      ${btn(yes, action, "btn--danger")}
+    </div>
+  </div></div>`;
+}
+
+export function legendModal(url: string, name: string): string {
+  // Embedded pages often block downloads, so offer the button only where it works.
+  const save =
+    window.self === window.top
+      ? `<a class="btn" href="${url}" download="${esc(name.replace(/[^a-z0-9]+/gi, "-"))}.png"><span>Save image</span></a>`
+      : "";
+  return `<div class="modal"><div class="panel panel--modal panel--legend" role="dialog" aria-modal="true" aria-label="Legend card">
+    <img src="${url}" alt="Legend card for ${esc(name)}">
+    <div class="row row--end">${save}${btn("Close", "close-legend", "btn--primary", "data-default")}</div>
+  </div></div>`;
+}

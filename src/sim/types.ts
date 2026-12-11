@@ -1,315 +1,138 @@
-export type StatKey = "vit" | "pow" | "spd" | "def" | "crit" | "res";
+export type StatKey = "atk" | "hp" | "spd" | "lck";
+export type Stats = Record<StatKey, number>;
 
-export type StatBlock = Record<StatKey, number>;
-
-export type ClassId = "oathknight" | "reaver" | "hexblade" | "duelist" | "templar";
-
-export type StanceId = "steady" | "aggressive" | "guarded" | "reckless";
-
+export type ClassId = "oathknight" | "reaver" | "hexblade";
 export type BiomeId = "crypt" | "catacombs";
+export type PaneKind = "forged" | "earned" | "cursed";
 
-export type EnemyFamily = "skeleton" | "ghoul" | "wraith" | "knight" | "drowned" | "boss";
+export type PaneId =
+  | "keen" | "barbed" | "leech" | "ward" | "cleave" | "firstblood" | "headsman" | "flurry"
+  | "crown" | "tear" | "hollow" | "heart"
+  | "thirst" | "frenzy" | "pyre" | "deathless";
 
-export type CurseId = "bloodthirst" | "brittle" | "hunted" | "hexed" | "soulbound";
+export type Tier = 1 | 2 | 3;
 
-export interface CurseInstance {
-  id: CurseId;
-  tier: 1 | 2 | 3;
-  embraced?: boolean;
-}
-
-export type TitleId =
-  | "bloodied"
-  | "storied"
-  | "mythic"
-  | "bonebane"
-  | "ghoulsbane"
-  | "wraithcutter"
-  | "knightbreaker"
-  | "heirloom_of_vane"
-  | "ancestral"
-  | "dynastic"
-  | "bossbane"
-  | "avenger"
-  | "sanctified";
-
-export type AwakeningId =
-  | "soul_cleave"
-  | "grave_echo"
-  | "crimson_tithe"
-  | "aegis_of_ash"
-  | "oathbreaker";
-
-export type ItemSlot = "weapon" | "relic";
-
-export type ItemRarity = "common" | "cursed" | "rare" | "legendary" | "awakened";
-
-export type ItemEffectId =
-  | "lifesteal"
-  | "thorns"
-  | "first_strike"
-  | "execute"
-  | "ward_burst"
-  | "hex_touch";
-
-export interface ItemEffect {
-  id: ItemEffectId;
-  /** Semantic magnitude, e.g. 0.18 for 18% lifesteal or 0.30 for 30% thorns. */
-  value: number;
-}
-
-export interface BearerRecord {
-  heirId: string;
-  name: string;
+/** One pane of the heirloom's window, and who put it there. */
+export interface Pane {
+  id: PaneId;
+  tier: Tier;
+  /** Where it sits in the window. A stolen or lifted pane leaves a visible hole. */
+  slot?: number;
+  bonus?: { stat: StatKey; amount: number };
+  by: string;
+  floor: number;
   generation: number;
-  classId: ClassId;
-  deepestFloor: number;
-  fellTo?: string;
 }
 
-/** One line of an heirloom's story: a drop that was melted into it. */
-export interface ForgeRecord {
-  material: string;
-  heirName: string;
+export interface Bearer {
+  name: string;
+  classId: ClassId;
   generation: number;
   floor: number;
-}
-
-export interface HeirloomItem {
-  id: string;
-  baseName: string;
-  slot: ItemSlot;
-  rarity: ItemRarity;
-  icon: string;
-  baseStats: Partial<StatBlock>;
-  effect?: ItemEffect;
-  curses: CurseInstance[];
-  sanctifiedCount: number;
-  titles: TitleId[];
-  awakening?: AwakeningId;
-  awakenedName?: string;
-  kills: number;
-  killsByFamily: Record<EnemyFamily, number>;
-  bossKills: number;
-  bearers: BearerRecord[];
-  /** Traits taken from reforged drops, oldest first. Capped by traitSockets(). Optional for older saves. */
-  traits?: ItemEffect[];
-  forgings?: ForgeRecord[];
-}
-
-export interface RunCharm {
-  id: string;
-  name: string;
-  icon: string;
-  summary: string;
-  stats?: Partial<StatBlock>;
-  effect?: ItemEffect;
-  cursePowBonus?: number;
-  healPerFloor?: number;
-  atbStartBonus?: number;
-  lowHpPowBonus?: number;
-}
-
-export type BloodlineId =
-  | "ironblood"
-  | "ancestral_fury"
-  | "keen_eyed"
-  | "cursed_blood"
-  | "graveborn"
-  | "sanctified_vein";
-
-export type MarriageHouseId = "ashgrove" | "corvane" | "whitlow" | "mireborn";
-
-export type RenownUnlockId =
-  | "templar_class"
-  | "vault_2"
-  | "vault_3"
-  | "fourth_heir"
-  | "fates_reroll"
-  | "vane_signet";
-
-export interface HeirCandidate {
-  id: string;
-  name: string;
-  generation: number;
-  classId: ClassId;
-  bloodline: BloodlineId;
-  inheritedFrom?: string;
-  parentId?: string;
-  spouseHouse?: MarriageHouseId;
-  baseStats: StatBlock;
-}
-
-export interface FallenHeirRecord {
-  id: string;
-  name: string;
-  generation: number;
-  classId: ClassId;
-  bloodline: BloodlineId;
-  inheritedFrom?: string;
-  parentId?: string;
-  spouseHouse?: MarriageHouseId;
-  deepestFloor: number;
-  kills: number;
   fellTo: string;
-  brokeCurse: boolean;
-  heirloomPassedId?: string;
-  heirloomPassedName?: string;
-  renownEarned: number;
+  won: boolean;
 }
 
-export interface NemesisRecord {
-  id: string;
+export interface Heirloom {
   name: string;
-  enemyId: string;
-  isRival: boolean;
+  /** Slot order is window order; never more than WINDOW_SIZE. */
+  panes: Pane[];
   kills: number;
-  victims: string[];
-  victimIds: string[];
-  taunt: string;
+  bossKills: number;
 }
 
-export type RouteNodeType =
-  | "crypt"
-  | "ossuary"
-  | "shrine"
-  | "reliquary"
-  | "cursed_altar"
-  | "boss";
-
-export interface RouteNode {
-  id: string;
+/** A pane taken from the window by whatever killed its bearer. */
+export interface Theft {
+  pane: Pane;
   floor: number;
-  biome: BiomeId;
-  type: RouteNodeType;
-  label: string;
-  enemyPreview: string[];
-  bossId?: string;
-  rewardHint: string;
+  foe: FoeId;
+  foeName: string;
+  from: string;
 }
 
-export interface RouteChoiceRow {
+export type FoeId =
+  | "skeleton" | "bone_archer" | "bone_knight" | "ghoul" | "wraith"
+  | "drowned_skeleton" | "drowned_ghoul" | "barnacle_brute" | "siren"
+  | "ossuary_king" | "drowned_abbess" | "hollow_father" | "heart_of_crypt";
+
+export type FoeRole = "swarm" | "quick" | "armoured" | "menders" | "boss" | "thief";
+export type RewardKind = "forge" | "altar" | "rest" | "claim";
+
+export interface Door {
+  role: FoeRole;
+  reward: RewardKind;
+  foes: FoeId[];
+  /** Set on a thief's door and on a boss holding a stolen pane. */
+  theft?: Theft;
+}
+
+export type Offer =
+  | { kind: "forge"; panes: Pane[] }
+  | { kind: "altar"; panes: Pane[] }
+  | { kind: "claim"; panes: Pane[]; from: "boss" | "thief" };
+
+export interface Heir {
+  name: string;
+  classId: ClassId;
+}
+
+export interface Run {
+  heir: Heir;
   floor: number;
-  biome: BiomeId;
-  nodes: RouteNode[];
+  hp: number;
+  kills: number;
+  doors: Door[];
+  /** Door being fought, if a fight is under way. */
+  entered?: number;
+  /** Rewards still to be chosen before the next floor. */
+  offers: Offer[];
 }
 
-export interface DynastySave {
-  schemaVersion: 1;
-  dynastyAge: number;
-  cursesBroken: number;
+export interface House {
+  schema: 2;
+  age: number;
   generation: number;
   deepestFloor: number;
-  renown: number;
-  unlocks: RenownUnlockId[];
-  vault: HeirloomItem[];
-  vaultCapacity: number;
-  roster: FallenHeirRecord[];
-  nemeses: NemesisRecord[];
-  lastMarriageHouse?: MarriageHouseId;
-  seenTips: string[];
+  heirloom: Heirloom;
+  thefts: Theft[];
+  fallen: Bearer[];
   seed: number;
+  run?: Run;
 }
 
-export interface ActiveRunState {
-  heir: HeirCandidate;
-  weapon: HeirloomItem;
-  relic: HeirloomItem;
-  charms: RunCharm[];
-  floor: number;
-  biome: BiomeId;
-  stance: StanceId;
-  hp: number;
-  maxHp: number;
-  kills: number;
-  bossesSlain: number;
-  routeMap: RouteChoiceRow[];
-  currentNode?: RouteNode;
-  rivalSpawned: boolean;
-  /** Reforges this heir can still perform. */
-  forgesLeft: number;
-  rerollUsed?: boolean;
-  /** Original vault item ID brought into this run (replaced on succession). */
-  sourceVaultId?: string;
-}
-
-export interface EnemyArchetype {
+export interface Combatant {
   id: string;
-  name: string;
-  spriteKey: string;
-  family: EnemyFamily;
-  biome: BiomeId | "both";
-  minFloor: number;
-  maxFloor: number;
-  isBoss?: boolean;
-  isRival?: boolean;
-  hpMult: number;
-  powMult: number;
-  spd: number;
-  def: number;
-  damageReduction?: number;
-  poisonOnHit?: number;
-  healsAlliesEvery?: number;
-  specialEvery?: number;
-  specialName?: string;
-  specialKind?: "bone_storm" | "lament" | "unmaking" | "heartbeat" | "rival_cleave";
-  taunt?: string;
-}
-
-export interface CombatantState {
-  id: string;
-  archetypeId: string;
   name: string;
   spriteKey: string;
   isHero: boolean;
   isBoss: boolean;
-  isRival: boolean;
-  isNemesis: boolean;
-  family: EnemyFamily;
-  slotIndex: number;
+  isThief: boolean;
   hp: number;
   maxHp: number;
   atb: number;
-  stats: StatBlock;
+  atk: number;
+  spd: number;
+  armour: number;
   alive: boolean;
-  turnsTaken: number;
-  hitsTaken: number;
-  poisonStacks: number;
-  hexStacks: number;
-  guardShield: number;
-  damageReduction: number;
-  phaseTriggered: boolean;
-  windupTimer: number;
-  pendingSpecial?: string;
-  nemesisName?: string;
-  archetype?: EnemyArchetype;
+  turns: number;
+  burn: number;
+  shield: number;
+  /** Seconds until a telegraphed blow lands. */
+  windup: number;
+  mends: boolean;
+  special?: { name: string; every: number; mult: number; heal: number };
 }
 
 export type CombatEvent =
-  | { type: "battle.start"; floor: number; biome: BiomeId; isBoss: boolean; nemesisBanner?: string; rivalBanner?: string }
-  | { type: "attack"; attackerId: string; targetId: string; damage: number; crit: boolean; label?: string; heavy?: boolean }
-  | { type: "counter"; attackerId: string; targetId: string; damage: number; label: string }
-  | { type: "thorns"; sourceId: string; targetId: string; damage: number }
-  | { type: "heal"; targetId: string; amount: number; label?: string }
-  | { type: "dot"; targetId: string; damage: number; kind: "bloodthirst" | "poison" | "hex" }
-  | { type: "status"; targetId: string; label: string; color: string }
-  | { type: "boss.windup"; attackerId: string; specialName: string }
-  | { type: "boss.special"; attackerId: string; targetId: string; specialName: string; damage: number; heal?: number }
-  | { type: "title.earned"; itemId: string; titleId: TitleId; titleLabel: string }
-  | { type: "awakening"; itemId: string; awakenedName: string; awakeningLabel: string }
-  | { type: "unit.died"; unitId: string; killerId: string; isBoss: boolean; isRival: boolean }
-  | { type: "battle.won"; floor: number; isBoss: boolean; bossName?: string; curseBroken: boolean }
-  | { type: "battle.lost"; floor: number; killerName: string; killerArchetypeId: string; killerIsBoss: boolean; killerIsRival: boolean };
-
-export interface LootOption {
-  id: string;
-  kind: "item" | "charm" | "dark_pact" | "keep" | "purify" | "embrace" | "heal";
-  title: string;
-  subtitle: string;
-  item?: HeirloomItem;
-  charm?: RunCharm;
-  targetSlot?: ItemSlot;
-  curseToAdd?: CurseId;
-  badge: string;
-  cursed?: boolean;
-}
+  | { type: "battle.start"; banner?: string }
+  | { type: "attack"; attackerId: string; targetId: string; damage: number; crit: boolean }
+  | { type: "block"; attackerId: string; targetId: string }
+  | { type: "heal"; targetId: string; amount: number }
+  | { type: "dot"; targetId: string; damage: number; kind: "burn" | "bite" }
+  /** A pane did something. `bite` marks a curse collecting its price. */
+  | { type: "pane"; pane: PaneId; bite?: boolean }
+  | { type: "boss.windup"; attackerId: string; name: string }
+  | { type: "boss.special"; attackerId: string; targetId: string; name: string; damage: number }
+  | { type: "unit.died"; unitId: string; isBoss: boolean }
+  | { type: "battle.won" }
+  | { type: "battle.lost"; killer: string };

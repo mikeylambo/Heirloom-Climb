@@ -1,4 +1,4 @@
-import type { BiomeId, CombatantState, HeirloomItem } from "../sim/types";
+import type { BiomeId, Combatant } from "../sim/types";
 
 export type StyleId = "ink" | "glass";
 export type Quality = "low" | "med" | "high";
@@ -11,11 +11,9 @@ export interface Stage {
   setBiome(biome: BiomeId): void;
   /** Menus: one heir standing alone. */
   setShowcaseActor(spriteKey: string, auraColor?: string): void;
-  /** Reward screens: the heirloom being worked. */
-  setForge(item: HeirloomItem): void;
-  /** The forge strike when a drop is melted in. */
+  /** The forge strike when a pane is set into the window. */
   playForge(): void;
-  syncBattleActors(hero: CombatantState, enemies: CombatantState[], heroAuraColor?: string): void;
+  syncBattleActors(hero: Combatant, enemies: Combatant[], heroAuraColor?: string): void;
   setBossTelegraph(unitId: string | null): void;
   playAttackVisual(attackerId: string, targetId: string, heavy: boolean, crit: boolean): void;
   playHeal(unitId: string): void;

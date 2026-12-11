@@ -1,5 +1,7 @@
-import { itemEffects } from "../sim/heirloom";
-import type { BiomeId, HeirloomItem } from "../sim/types";
+import { PANES } from "../sim/panes";
+import type { BiomeId, Heirloom } from "../sim/types";
+import { iconPath } from "../ui/icons";
+import { KIND_COLORS, OUTLINE, PANE_SHAPES } from "../ui/windowShape";
 
 /**
  * Cathedral windows. Designed tracery in a narrow palette (field, border, accent) so the glass
@@ -160,139 +162,32 @@ export function windowCanvas(w: number, h: number, palette: GlassPalette, seed: 
   return canvas;
 }
 
-/* ── the heirloom's own window ──────────────────────────────────────────── */
+/* ── the heirloom's own window, for the legend card ─────────────────────── */
 
-export type MarkKind = "bearer" | "forged" | "title" | "curse" | "awakening";
-
-const MARK_COLORS: Record<MarkKind, string> = {
-  bearer: "#c42b45",
-  forged: "#e0a53a",
-  title: "#3f6fe0",
-  curse: "#8a4ad0",
-  awakening: "#fff1bd"
-};
-
-/** What has happened to this item, in the order the panes light. */
-export function heirloomMarks(item: HeirloomItem): MarkKind[] {
-  return [
-    ...item.bearers.map((): MarkKind => "bearer"),
-    ...(item.forgings ?? []).map((): MarkKind => "forged"),
-    ...item.titles.map((): MarkKind => "title"),
-    ...item.curses.map((): MarkKind => "curse"),
-    ...(item.awakening ? (["awakening", "awakening", "awakening"] as MarkKind[]) : [])
-  ];
-}
-
-const COLS = 4;
-const ROWS = 7;
-export const HEIRLOOM_PANES = COLS * ROWS;
-
-/** Lit panes climb from the sill: an empty window is a young heirloom. */
-export function paintHeirloomWindow(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  item: HeirloomItem
-): void {
-  const marks = heirloomMarks(item);
-  const rnd = seeded(item.baseName.length * 31 + 5);
-  const lead = Math.max(1.5, w / 80);
-  const cw = w / COLS;
-  const ch = h / ROWS;
-  const jitter: [number, number][][] = [];
-  for (let r = 0; r <= ROWS; r++) {
-    jitter[r] = [];
-    for (let c = 0; c <= COLS; c++) {
-      const edge = c === 0 || c === COLS || r === 0 || r === ROWS;
-      jitter[r]![c] = [x + c * cw + (edge ? 0 : (rnd() - 0.5) * cw * 0.5), y + r * ch + (edge ? 0 : (rnd() - 0.5) * ch * 0.4)];
-    }
-  }
-  ctx.save();
-  lancetPath(ctx, x, y, w, h);
-  ctx.clip();
-  let index = 0;
-  for (let r = ROWS - 1; r >= 0; r--) {
-    for (let c = 0; c < COLS; c++) {
-      const a = jitter[r]![c]!;
-      const b = jitter[r]![c + 1]!;
-      const d = jitter[r + 1]![c + 1]!;
-      const e = jitter[r + 1]![c]!;
-      const mark = marks[index++];
-      const color = mark ? MARK_COLORS[mark] : index % 2 ? "#161425" : "#1c1930";
-      pane(ctx, [...a, ...b, ...d, ...e], color, rnd, lead);
-    }
-  }
-  ctx.restore();
-  lancetPath(ctx, x, y, w, h);
+export function paintHeirloomWindow(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, heirloom: Heirloom): void {
+  const sx = w / 100;
+  const sy = h / 150;
+  const rnd = seeded(41);
+  const flat = (points: [number, number][]) => points.flatMap(([px, py]) => [x + px * sx, y + py * sy]);
+  PANE_SHAPES.forEach((shape, slot) => {
+    const held = heirloom.panes.find((p, i) => (p.slot ?? i) === slot);
+    pane(ctx, flat(shape.points), held ? KIND_COLORS[PANES[held.id].kind] : "#1a172c", rnd, Math.max(2, sx * 1.6));
+    if (!held) return;
+    const size = 20 * sx;
+    ctx.save();
+    ctx.translate(x + shape.centre[0] * sx - size / 2, y + shape.centre[1] * sy - size / 2);
+    ctx.scale(size / 24, size / 24);
+    ctx.fillStyle = PANES[held.id].kind === "cursed" ? "#f6f3ea" : LEAD;
+    ctx.fill(new Path2D(iconPath(held.id)), "evenodd");
+    ctx.restore();
+  });
+  ctx.beginPath();
+  OUTLINE.forEach(([px, py], i) => (i ? ctx.lineTo(x + px * sx, y + py * sy) : ctx.moveTo(x + px * sx, y + py * sy)));
+  ctx.closePath();
   ctx.strokeStyle = LEAD;
-  ctx.lineWidth = lead * 4;
+  ctx.lineWidth = sx * 5;
   ctx.stroke();
-  ctx.strokeStyle = item.awakening ? "#ffd56a" : "#6d6353";
-  ctx.lineWidth = lead * 1.2;
+  ctx.strokeStyle = "#6d6353";
+  ctx.lineWidth = sx * 1.4;
   ctx.stroke();
-}
-
-/** The item itself, set in the window. Centred on (cx, cy), `s` pixels tall. */
-export function paintItemGlyph(ctx: CanvasRenderingContext2D, item: HeirloomItem, cx: number, cy: number, s: number): void {
-  const k = s / 460;
-  ctx.save();
-  ctx.translate(cx - 180 * k, cy - 243 * k);
-  ctx.scale(k, k);
-  const shapes: [string, number[]][] =
-    item.slot === "weapon"
-      ? [
-          ["#eef7fb", [180, 20, 208, 66, 204, 322, 180, 322]],
-          ["#9fc4d8", [180, 20, 180, 322, 156, 322, 152, 66]],
-          ["#e2b356", [96, 322, 180, 306, 264, 322, 252, 348, 180, 336, 108, 348]],
-          ["#3a2a1c", [166, 346, 194, 346, 192, 420, 168, 420]],
-          ["#e2b356", [180, 416, 204, 440, 180, 466, 156, 440]],
-          ["#c42b45", [180, 312, 194, 326, 180, 342, 166, 326]]
-        ]
-      : [
-          ["#e2b356", [180, 60, 266, 150, 250, 300, 180, 380, 110, 300, 94, 150]],
-          ["#14122a", [180, 116, 222, 168, 216, 270, 180, 312, 144, 270, 138, 168]],
-          ["#c42b45", [180, 152, 208, 214, 180, 276, 152, 214]],
-          ["#eef7fb", [180, 380, 204, 416, 180, 462, 156, 416]]
-        ];
-  for (const pass of [0, 1]) {
-    for (const [color, p] of shapes) {
-      ctx.beginPath();
-      ctx.moveTo(p[0]!, p[1]!);
-      for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i]!, p[i + 1]!);
-      ctx.closePath();
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = LEAD;
-      if (pass === 0) {
-        ctx.lineWidth = 20;
-        ctx.stroke();
-      } else {
-        ctx.fillStyle = color;
-        ctx.fill();
-        ctx.lineWidth = 3;
-        ctx.stroke();
-      }
-    }
-  }
-  ctx.restore();
-}
-
-const windowUrls = new Map<string, string>();
-
-/** Small image of an heirloom's window for the HUD and lists. */
-export function heirloomWindowUrl(item: HeirloomItem): string {
-  const key = `${item.id}:${item.slot}:${heirloomMarks(item).join("")}:${itemEffects(item).length}`;
-  let url = windowUrls.get(key);
-  if (!url) {
-    const canvas = document.createElement("canvas");
-    canvas.width = 160;
-    canvas.height = 240;
-    const ctx = canvas.getContext("2d")!;
-    paintHeirloomWindow(ctx, 10, 8, 140, 224, item);
-    paintItemGlyph(ctx, item, 80, 128, 178);
-    url = canvas.toDataURL("image/png");
-    windowUrls.set(key, url);
-  }
-  return url;
 }

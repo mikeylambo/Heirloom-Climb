@@ -16,51 +16,30 @@ import { renderLegendCardCanvas } from "../art/LegendCardExport";
 import { SemanticAudio } from "../audio/SemanticAudio";
 import { StageHost } from "../stage/StageHost";
 import type { StyleId } from "../stage/types";
-import { createBattleSession, stepBattle, type BattleSession } from "../sim/combat";
-import { CLASSES } from "../sim/data/classes";
-import {
-  applyLootChoice,
-  buyRenownUnlock,
-  commitSuccession,
-  generateHeirCandidates,
-  healBetweenFloors,
-  startRun,
-  type SuccessionResult
-} from "../sim/dynasty";
-import { getHeirloomDisplayName, heirloomPowerScore } from "../sim/heirloom";
-import { MAX_FLOOR, generateNodeChoices, generateRouteRows } from "../sim/routes";
+import { STEP, createBattle, stepBattle, type Battle } from "../sim/combat";
+import { biomeForFloor } from "../sim/foes";
+import { paneOf, placement, slotOf, stealable } from "../sim/heirloom";
+import { CLASSES } from "../sim/heroes";
+import { PANES } from "../sim/panes";
 import { SeededRng } from "../sim/rng";
-import { SAVE_STORAGE_KEY, createFreshDynasty, deserializeDynasty, serializeDynasty } from "../sim/save";
-import type {
-  ActiveRunState,
-  CombatEvent,
-  DynastySave,
-  HeirCandidate,
-  HeirloomItem,
-  ItemSlot,
-  LootOption,
-  MarriageHouseId,
-  RenownUnlockId,
-  StanceId
-} from "../sim/types";
+import { advance, breakCurse, choose, createHouse, die, heirCandidates, killerOf, startRun, winFight } from "../sim/run";
+import { SAVE_KEY, deserializeHouse, serializeHouse } from "../sim/save";
+import type { CombatEvent, Heir, House, PaneId } from "../sim/types";
 import { FloatingTextLayer } from "../ui/FloatingText";
-import {
-  renderBattleHud,
-  renderEndingScreen,
-  renderFamilyTreeScreen,
-  renderGravestoneScreen,
-  renderHeirSelectScreen,
-  renderLegendModal,
-  renderMarriageScreen,
-  renderNodeChoiceScreen,
-  renderPauseModal,
-  renderRenownShopScreen,
-  renderRouteMapScreen,
-  renderTipBanner,
-  renderTitleScreen,
-  renderVaneHallScreen
-} from "../ui/RenderScreens";
 import { morph } from "../ui/morph";
+import {
+  confirmModal,
+  doorScreen,
+  fightHud,
+  forgeScreen,
+  graveScreen,
+  heirScreen,
+  legendModal,
+  pauseModal,
+  titleScreen,
+  type ForgeMode,
+  type GraveView
+} from "../ui/screens";
 
 /** localStorage throws in some private and embedded contexts; fall back to memory. */
 let storageCache: Storage | null = null;
@@ -87,91 +66,64 @@ function safeStorage(): Storage {
   return storageCache;
 }
 
-type ScreenState =
-  | "title"
-  | "vane_hall"
-  | "renown_shop"
-  | "family_tree"
-  | "marriage"
-  | "heir_select"
-  | "route_map"
-  | "battle"
-  | "node_choice"
-  | "gravestone"
-  | "ending";
+type Screen = "title" | "heir" | "door" | "fight" | "forge" | "grave";
 
-const FIRST_RUN_TIPS: Record<string, string> = {
-  vane_hall: "Select an heirloom from the Vault before each delve. Every kill and bearer permanently empowers it.",
-  heir_select: "Classes transform how heirlooms fight — Reaver weaponizes Bloodthirst; Hexblade thrives on Curses.",
-  route_map: "Pick a Stance and route ahead. Shrines can Purify curses; Cursed Altars can Awaken Tier III curses.",
-  node_choice: "Run Charms (3 slots) combo with your permanent Heirloom for this delve only.",
-  gravestone: "Choose which item carries House Vane's legacy forward. The other is lost to the crypt."
-};
+/** Seconds the window holds after a pane is set, so the player sees it land. */
+const FORGE_HOLD = 0.9;
+const FOCUSABLE = ".btn:not(:disabled), .card[data-action], button.pane";
 
 export class GameController {
-  readonly stage: StageHost;
-  readonly audio: SemanticAudio;
-  readonly shell: SLUWebShell<any>;
-  readonly floats: FloatingTextLayer;
-
-  private save: DynastySave;
+  private house: House;
   private rng: SeededRng;
-  private screen: ScreenState = "title";
+  private screen: Screen = "title";
   private paused = false;
-  private confirmReset = false;
+  private confirm: "reset" | "abandon" | null = null;
+  private legend: string | null = null;
 
-  private selectedVaultId: string;
-  private marriageHouse?: MarriageHouseId;
-  private heirCandidates: HeirCandidate[] = [];
-  private rerollUsed = false;
+  private battle: Battle | null = null;
+  /** The house as it stood when the fight began, so leaving mid-fight replays it. */
+  private snapshot: string | null = null;
+  private heirs: Heir[] = [];
+  private grave: GraveView | null = null;
 
-  private run: ActiveRunState | null = null;
-  private battle: BattleSession | null = null;
-  private nodeChoiceTitle = "";
-  private nodeOptions: LootOption[] = [];
-  private battleEndDelay = 0;
-  private battleBanner = "";
+  private selected?: number;
+  private mode?: ForgeMode;
+  private fresh?: number;
+  private forgeHold = 0;
+  private note = "";
+
+  private readonly firing = new Map<PaneId, { bite: boolean; left: number }>();
+  private banner = "";
   private bannerTimer = 0;
+  private endDelay = 0;
+  private accumulator = 0;
 
-  private gravestoneKiller = { name: "Crypt Foe", archetypeId: "skeleton", isBoss: false, isRival: false };
-  private gravestoneChoice: ItemSlot | null = null;
-  private lastSuccession: SuccessionResult | null = null;
-  private endingVictorName = "";
-
-  private speedMult: 1 | 2 | 3 = 1;
+  private speed: 1 | 2 | 3 = 1;
   private quality: "low" | "med" | "high" = "high";
   private reducedMotion = false;
-  private activeTipKey: string | null = null;
 
   private rafId = 0;
-  private lastFrameTime = performance.now();
-  private hudThrottle = 0;
-  private gamepadCooldown = 0;
-  private forgeDelay = 0;
-  private legend: { url: string; name: string } | null = null;
+  private lastFrame = performance.now();
+  private hudTimer = 0;
   private renderedKey = "";
+
+  private usingPad = false;
+  private padHeld = new Set<number>();
+  private padRepeat = 0;
 
   private constructor(
     private readonly uiRoot: HTMLElement,
     private readonly overheadRoot: HTMLElement,
-    stage: StageHost,
-    audio: SemanticAudio,
-    shell: SLUWebShell<any>,
-    floats: FloatingTextLayer,
-    save: DynastySave
+    readonly stage: StageHost,
+    readonly audio: SemanticAudio,
+    readonly shell: SLUWebShell<any>,
+    readonly floats: FloatingTextLayer,
+    house: House
   ) {
-    this.stage = stage;
-    this.audio = audio;
-    this.shell = shell;
-    this.floats = floats;
-    this.save = save;
-    this.rng = new SeededRng(save.seed);
-    this.selectedVaultId = save.vault[0]?.id ?? "";
-
+    this.house = house;
+    this.rng = new SeededRng(house.seed);
     this.bindEvents();
-    this.stage.setBiome("crypt");
-    this.stage.setShowcaseActor("hero.oathknight", "#f5d061");
-    this.render();
+    this.showTitle();
     this.startLoop();
   }
 
@@ -187,13 +139,11 @@ export class GameController {
     await settings.load();
 
     const audio = new SemanticAudio();
-    const mixer = new AudioMixer(audio);
-    bindAudioSettings(settings, mixer);
+    bindAudioSettings(settings, new AudioMixer(audio));
     const audioLifecycle = new AudioLifecycleCoordinator(audio);
     audioLifecycle.installVisibility();
 
     const stage = new StageHost(canvases, (eventId) => audio.playSfx(eventId));
-
     const adapter = new ThreeAdapter({
       onResize: (w, h, dpr) => stage.resize(w, h, dpr ?? 1),
       onSuspend: () => audioLifecycle.setGamePaused(true),
@@ -210,396 +160,449 @@ export class GameController {
     createStrategyAssembly({ shell }).install();
     await shell.boot();
 
-    const platform = new BrowserPlatform();
-    platform.onResize((w, h, dpr) => stage.resize(w, h, dpr ?? 1));
+    new BrowserPlatform().onResize((w, h, dpr) => stage.resize(w, h, dpr ?? 1));
+    new BrowserInputFamilyDetector({ onChange: (family) => shell.production.glyphs.setFamily(family) }).attach();
 
-    const inputFamily = new BrowserInputFamilyDetector({
-      onChange: (family) => shell.production.glyphs.setFamily(family)
-    });
-    inputFamily.attach();
-
-    // Load persisted dynasty save
-    const rawSave = safeStorage().getItem(SAVE_STORAGE_KEY);
-    const { save } = deserializeDynasty(rawSave);
-    const floats = new FloatingTextLayer(floatingRoot);
-
-    return new GameController(uiRoot, overheadRoot, stage, audio, shell, floats, save);
+    const { house } = deserializeHouse(safeStorage().getItem(SAVE_KEY));
+    return new GameController(uiRoot, overheadRoot, stage, audio, shell, new FloatingTextLayer(floatingRoot), house);
   }
 
-  private persistSave(): void {
-    this.save.seed = this.rng.currentSeed;
+  private persist(): void {
+    this.house.seed = this.rng.currentSeed;
     try {
-      safeStorage().setItem(SAVE_STORAGE_KEY, serializeDynasty(this.save));
+      safeStorage().setItem(SAVE_KEY, serializeHouse(this.house));
     } catch {
-      /* Ignore storage quota errors in restricted private contexts */
+      /* quota errors in restricted contexts */
     }
   }
 
-  private maybeShowTip(key: string): void {
-    if (!FIRST_RUN_TIPS[key]) return;
-    if (this.save.seenTips.includes(key)) return;
-    this.activeTipKey = key;
+  /* ── screens ─────────────────────────────────────────────────────────── */
+
+  private hasProgress(): boolean {
+    const h = this.house;
+    return Boolean(h.run) || h.generation > 1 || h.age > 1 || h.heirloom.panes.length > 0;
   }
 
-  private dismissTip(): void {
-    if (this.activeTipKey && !this.save.seenTips.includes(this.activeTipKey)) {
-      this.save.seenTips.push(this.activeTipKey);
-      this.persistSave();
-    }
-    this.activeTipKey = null;
+  private aura(): string | undefined {
+    const kinds = this.house.heirloom.panes.map((p) => PANES[p.id].kind);
+    return kinds.includes("cursed") ? "#c678ff" : kinds.includes("earned") ? "#f5d061" : undefined;
   }
+
+  private go(screen: Screen): void {
+    this.screen = screen;
+    this.paused = false;
+    this.confirm = null;
+    this.legend = null;
+    this.selected = undefined;
+    this.mode = undefined;
+    this.fresh = undefined;
+    this.forgeHold = 0;
+    if (screen !== "fight") {
+      this.battle = null;
+      this.snapshot = null;
+      this.firing.clear();
+      this.banner = "";
+      this.bannerTimer = 0;
+      this.floats.clear();
+    }
+    if (screen !== "door") this.note = "";
+    this.audio.playMusic(this.musicSlot());
+  }
+
+  private musicSlot(): string {
+    if (this.screen === "grave" && this.grave?.bearer.won) return "ending";
+    const run = this.house.run;
+    if (this.screen === "fight" && this.battle?.door.role === "boss") return "boss_battle";
+    if (run && this.screen !== "title") return biomeForFloor(run.floor) === "catacombs" ? "catacomb_battle" : "crypt_battle";
+    return "title_hall";
+  }
+
+  private showHero(classId = this.house.run?.heir.classId ?? this.house.fallen.at(-1)?.classId ?? "oathknight"): void {
+    this.stage.setShowcaseActor(CLASSES[classId].spriteKey, this.aura());
+  }
+
+  private showTitle(): void {
+    this.go("title");
+    this.stage.setBiome("crypt");
+    this.showHero();
+    this.render();
+  }
+
+  private showHeirs(): void {
+    // Seeded by the generation, so leaving and returning cannot reroll who is offered.
+    this.heirs = heirCandidates(this.house, new SeededRng(this.house.seed + this.house.generation));
+    this.go("heir");
+    this.stage.setBiome("crypt");
+    this.showHero(this.heirs[0]!.classId);
+    this.render();
+  }
+
+  private showDoors(note = ""): void {
+    this.note = note;
+    this.go("door");
+    this.stage.setBiome(biomeForFloor(this.house.run!.floor));
+    this.showHero();
+    this.render();
+  }
+
+  private showForge(): void {
+    this.go("forge");
+    this.stage.setBiome(biomeForFloor(this.house.run!.floor));
+    this.showHero();
+    this.render();
+  }
+
+  /** Picks up exactly where the save left off. */
+  private resume(): void {
+    const run = this.house.run;
+    if (!run) this.showHeirs();
+    else if (run.offers.length) this.showForge();
+    else if (run.entered !== undefined && run.doors[run.entered]) this.enterDoor(run.entered);
+    else this.showDoors();
+  }
+
+  private pickHeir(index: number): void {
+    const heir = this.heirs[index];
+    if (!heir || this.screen !== "heir") return;
+    startRun(this.house, heir, this.rng);
+    this.persist();
+    this.audio.playSfx("ui.confirm");
+    this.showDoors();
+  }
+
+  private enterDoor(index: number): void {
+    const run = this.house.run;
+    const door = run?.doors[index];
+    if (!run || !door) return;
+    run.entered = index;
+    // Saved before the first blow: reloading replays this fight rather than rerolling it.
+    this.persist();
+    this.snapshot = serializeHouse(this.house);
+    const { battle, events } = createBattle(this.house, run, door, this.rng);
+    this.go("fight");
+    this.battle = battle;
+    this.accumulator = 0;
+    this.endDelay = 0;
+    this.audio.playSfx("ui.confirm");
+    this.audio.playMusic(this.musicSlot());
+    this.stage.setBiome(biomeForFloor(run.floor));
+    this.stage.syncBattleActors(battle.hero, battle.enemies, this.aura());
+    this.handleEvents(events);
+    this.render();
+  }
+
+  private finishFight(): void {
+    const battle = this.battle;
+    const run = this.house.run;
+    if (!battle || !run) return;
+    if (!battle.won) {
+      this.fall(killerOf(battle.door, battle));
+      return;
+    }
+    winFight(this.house, run, battle, this.rng);
+    if (run.offers.length) {
+      this.persist();
+      this.showForge();
+    } else {
+      this.climb(battle.door.reward === "rest" ? "Rested" : "");
+    }
+  }
+
+  /** Nothing left to choose on this floor: go up, or finish. */
+  private climb(note = ""): void {
+    const run = this.house.run!;
+    if (advance(this.house, run, this.rng)) {
+      breakCurse(this.house, run);
+      this.persist();
+      this.showGrave({ bearer: this.house.fallen.at(-1)! });
+      this.audio.playSfx("curse.broken");
+      return;
+    }
+    this.persist();
+    this.showDoors(note);
+  }
+
+  private fall(killer: ReturnType<typeof killerOf>): void {
+    const run = this.house.run!;
+    const theft = die(this.house, run, killer);
+    this.persist();
+    this.audio.playSfx("combat.hero_death");
+    this.showGrave({ bearer: this.house.fallen.at(-1)!, theft });
+  }
+
+  private showGrave(grave: GraveView): void {
+    this.grave = grave;
+    this.go("grave");
+    this.stage.setBiome("crypt");
+    this.showHero(grave.bearer.classId);
+    this.render();
+  }
+
+  /** The door whose foes would claim a pane if the heir were given up now. */
+  private abandonDoor() {
+    const run = this.house.run;
+    return run ? run.doors[run.entered ?? 0] : undefined;
+  }
+
+  private abandon(): void {
+    const door = this.abandonDoor();
+    if (door) this.fall(killerOf(door, this.battle ?? undefined));
+  }
+
+  private toTitle(): void {
+    // A fight left half done is replayed, not half remembered.
+    if (this.screen === "fight" && this.snapshot) {
+      this.house = deserializeHouse(this.snapshot).house;
+      this.rng = new SeededRng(this.house.seed);
+    }
+    this.audio.playSfx("ui.back");
+    this.showTitle();
+  }
+
+  private resetHouse(): void {
+    this.house = createHouse(Date.now() >>> 0);
+    this.rng = new SeededRng(this.house.seed);
+    this.persist();
+    this.audio.playSfx("ui.confirm");
+    this.showHeirs();
+  }
+
+  /* ── the window ──────────────────────────────────────────────────────── */
+
+  private pressPane(slot: number): void {
+    if (this.forgeHold > 0) return;
+    if (this.mode) {
+      const pane = this.house.heirloom.panes[slot];
+      const allowed = pane && (this.mode.kind === "break" || PANES[pane.id].kind === "cursed");
+      if (!allowed) return;
+      this.mode = { ...this.mode, slot };
+    } else {
+      this.selected = this.selected === slot ? undefined : slot;
+    }
+    this.audio.playSfx("ui.cursor");
+    this.render();
+  }
+
+  private take(index: number): void {
+    const run = this.house.run;
+    const pane = run?.offers[0]?.panes[index];
+    if (!run || !pane || this.screen !== "forge" || this.forgeHold > 0) return;
+    const where = placement(this.house.heirloom, pane);
+    if (where === "full") return;
+    if (where === "break") {
+      this.mode = { kind: "break", take: index };
+      this.selected = undefined;
+      this.audio.playSfx("ui.confirm");
+      this.render();
+      return;
+    }
+    if (choose(this.house, run, { take: index })) this.strike(slotOf(this.house.heirloom, pane.id));
+  }
+
+  private confirmMode(): void {
+    const run = this.house.run;
+    const mode = this.mode;
+    if (!run || mode?.slot === undefined) return;
+    if (mode.kind === "break") {
+      if (choose(this.house, run, { take: mode.take, breakSlot: mode.slot })) this.strike(mode.slot);
+    } else if (choose(this.house, run, { cleanse: mode.slot })) {
+      this.audio.playSfx("heirloom.choose");
+      this.afterChoice();
+    }
+  }
+
+  /** The forge strike. The save is written once the hold ends, so the choice and the climb land together. */
+  private strike(slot: number): void {
+    this.mode = undefined;
+    this.selected = undefined;
+    this.fresh = slot;
+    this.forgeHold = FORGE_HOLD;
+    this.stage.current.playForge();
+    this.audio.playSfx("heirloom.title");
+    this.render();
+  }
+
+  private afterChoice(): void {
+    this.fresh = undefined;
+    this.forgeHold = 0;
+    this.mode = undefined;
+    this.selected = undefined;
+    if (this.house.run!.offers.length) {
+      this.persist();
+      this.renderedKey = "";
+      this.render();
+    } else {
+      this.climb();
+    }
+  }
+
+  /* ── input ───────────────────────────────────────────────────────────── */
 
   private bindEvents(): void {
     const unlockOnce = () => {
       this.audio.unlock();
-      this.audio.playMusic(this.desiredMusicSlot());
+      this.audio.playMusic(this.musicSlot());
     };
     window.addEventListener("pointerdown", unlockOnce, { once: true });
     window.addEventListener("keydown", unlockOnce, { once: true });
+    window.addEventListener("pointerdown", () => (this.usingPad = false));
 
     this.uiRoot.addEventListener("click", (ev) => {
       const target = (ev.target as HTMLElement | null)?.closest<HTMLElement>("[data-action]");
-      if (!target || target.getAttribute("aria-disabled") === "true") return;
+      if (!target) return;
       this.audio.unlock();
-      this.handleAction(target.dataset.action!, target);
+      this.act(target.dataset.action!, target);
     });
 
+    const preview = (ev: Event) => {
+      const card = (ev.target as HTMLElement | null)?.closest<HTMLElement>(".card--heir");
+      const heir = card ? this.heirs[Number(card.dataset.index)] : undefined;
+      if (heir && this.screen === "heir") this.showHero(heir.classId);
+    };
+    this.uiRoot.addEventListener("focusin", preview);
     this.uiRoot.addEventListener("mouseover", (ev) => {
-      const target = (ev.target as HTMLElement | null)?.closest<HTMLElement>(".btn, .card");
-      if (target && target !== document.activeElement) {
-        this.audio.playSfx("ui.cursor", { volume: 0.45 });
-      }
+      preview(ev);
+      const target = (ev.target as HTMLElement | null)?.closest<HTMLElement>(FOCUSABLE);
+      const from = (ev.relatedTarget as HTMLElement | null)?.closest?.(FOCUSABLE);
+      if (target && target !== from) this.audio.playSfx("ui.cursor", { volume: 0.45 });
     });
 
-    window.addEventListener("keydown", (ev) => this.handleKeyDown(ev));
+    window.addEventListener("keydown", (ev) => this.handleKey(ev));
   }
 
-  private desiredMusicSlot(): string {
-    if (this.screen === "ending") return "ending";
-    if (this.screen === "battle" && this.battle) {
-      if (this.battle.isBoss) return "boss_battle";
-      return this.battle.biome === "catacombs" ? "catacomb_battle" : "crypt_battle";
-    }
-    if (this.run && (this.screen === "route_map" || this.screen === "node_choice")) {
-      return this.run.floor >= 11 ? "catacomb_battle" : "crypt_battle";
-    }
-    return "title_hall";
+  private back(): void {
+    if (this.confirm) this.confirm = null;
+    else if (this.legend) this.legend = null;
+    else if (this.paused) this.paused = false;
+    else if (this.mode) this.mode = undefined;
+    else if (this.selected !== undefined) this.selected = undefined;
+    else if (this.screen === "heir") return this.toTitle();
+    else if (this.screen === "grave") return this.showHeirs();
+    else if (this.screen !== "title") this.paused = true;
+    else return;
+    this.audio.playSfx("ui.back");
+    this.render();
   }
 
-  private handleKeyDown(ev: KeyboardEvent): void {
-    // Let a focused button handle its own Enter/Space.
+  private handleKey(ev: KeyboardEvent): void {
+    // A focused button handles its own Enter and Space.
     if ((ev.key === " " || ev.key === "Enter") && ev.target instanceof HTMLButtonElement) return;
-    if (this.forgeDelay > 0) return;
     if (ev.key === "Escape") {
       ev.preventDefault();
-      if (this.legend) {
-        this.legend = null;
-        this.render();
-        return;
-      }
-      if (this.paused) {
-        this.paused = false;
-        this.audio.playSfx("ui.back");
-        this.render();
-        return;
-      }
-      if (this.screen === "battle" || this.screen === "route_map" || this.screen === "node_choice") {
-        this.paused = true;
-        this.audio.playSfx("ui.back");
-        this.render();
-        return;
-      }
-      if (this.screen === "renown_shop" || this.screen === "family_tree" || this.screen === "marriage" || this.screen === "heir_select") {
-        this.goToHall();
-        return;
-      }
-      if (this.screen === "vane_hall") {
-        this.screen = "title";
-        this.audio.playSfx("ui.back");
-        this.render();
-        return;
-      }
+      if (this.forgeHold <= 0) this.back();
       return;
     }
+    if (this.paused || this.confirm || this.legend || this.forgeHold > 0) return;
 
-    if (this.paused) return;
-
-    const k = ev.key.toLowerCase();
-    if (this.screen === "title") {
-      if (this.confirmReset) {
-        if (k === "y") this.resetDynasty();
-        if (k === "n") {
-          this.confirmReset = false;
-          this.render();
-        }
-        return;
-      }
-      if (ev.key === " " || ev.key === "Enter") {
-        ev.preventDefault();
-        this.goToHall();
-      } else if (k === "n" && (this.save.roster.length > 0 || this.save.generation > 1)) {
-        this.confirmReset = true;
-        this.render();
-      }
-      return;
-    }
-
-    if (this.screen === "vane_hall") {
-      if (ev.key === " " || ev.key === "Enter") {
-        ev.preventDefault();
-        this.beginNextHeirFlow();
-      } else if (k === "u") {
-        this.screen = "renown_shop";
-        this.audio.playSfx("ui.confirm");
-        this.render();
-      } else if (k === "t") {
-        this.screen = "family_tree";
-        this.audio.playSfx("ui.confirm");
-        this.render();
-      }
-      return;
-    }
-
-    if (this.screen === "marriage" && ["1", "2", "3", "4"].includes(k)) {
-      const houses: MarriageHouseId[] = ["ashgrove", "corvane", "whitlow", "mireborn"];
-      const picked = houses[Number(k) - 1];
-      if (picked) this.selectMarriage(picked);
-      return;
-    }
-
-    if (this.screen === "heir_select") {
-      if (k === "r" && this.canRerollHeirs()) {
-        this.rerollHeirs();
-        return;
-      }
-      const idx = Number(k) - 1;
-      if (idx >= 0 && idx < this.heirCandidates.length) {
-        this.pickHeir(idx);
-      }
-      return;
-    }
-
-    if (this.screen === "route_map") {
-      const idx = Number(k) - 1;
-      const nodes = this.run?.routeMap[0]?.nodes ?? [];
-      if (idx >= 0 && idx < nodes.length) {
-        this.enterRouteNode(idx);
-      }
-      return;
-    }
-
-    if (this.screen === "battle" && k === "v") {
-      this.cycleSpeed();
-      return;
-    }
-
-    if (this.screen === "node_choice") {
-      const idx = Number(k) - 1;
-      if (idx >= 0 && idx < this.nodeOptions.length) {
-        this.pickLootOption(idx);
-      }
-      return;
-    }
-
-    if (this.screen === "gravestone") {
-      if (k === "1") this.chooseGravestoneSlot("weapon");
-      else if (k === "2") this.chooseGravestoneSlot("relic");
-      else if ((ev.key === " " || ev.key === "Enter") && this.gravestoneChoice) {
-        ev.preventDefault();
-        this.finishGravestone();
-      }
-      return;
-    }
-
-    if (this.screen === "ending" && (ev.key === " " || ev.key === "Enter")) {
+    if ((ev.key === " " || ev.key === "Enter") && (this.screen === "title" || this.screen === "grave")) {
       ev.preventDefault();
-      this.goToHall();
+      this.uiRoot.querySelector<HTMLElement>("[data-default]")?.click();
+      return;
+    }
+    if (this.screen === "fight" && ev.key.toLowerCase() === "v") {
+      this.act("cycle-speed");
+      return;
+    }
+    const index = Number(ev.key) - 1;
+    if (!Number.isInteger(index) || index < 0) return;
+    if (this.screen === "heir") this.pickHeir(index);
+    else if (this.screen === "door" && this.house.run?.doors[index]) this.enterDoor(index);
+    else if (this.screen === "forge") {
+      // While choosing a pane, the number is its place in the window.
+      if (this.mode) this.pressPane(this.house.heirloom.panes.findIndex((p) => p.slot === index));
+      else this.take(index);
     }
   }
 
-  private handleAction(action: string, el: HTMLElement): void {
+  private act(action: string, el?: HTMLElement): void {
+    const index = Number(el?.dataset.index ?? 0);
     switch (action) {
-      case "dismiss-tip":
-        this.dismissTip();
-        this.render();
-        break;
-      case "enter-hall":
-        this.goToHall();
-        break;
-      case "request-reset":
-        this.confirmReset = true;
+      case "begin":
         this.audio.playSfx("ui.confirm");
-        this.render();
+        return this.resume();
+      case "heir":
+        return this.pickHeir(index);
+      case "door":
+        if (this.screen === "door") this.enterDoor(index);
+        return;
+      case "take":
+        return this.take(index);
+      case "pane":
+        return this.pressPane(Number(el?.dataset.slot ?? 0));
+      case "confirm-mode":
+        return this.confirmMode();
+      case "next-heir":
+        this.audio.playSfx("ui.confirm");
+        return this.showHeirs();
+      case "skip": {
+        const run = this.house.run;
+        if (run && choose(this.house, run, { skip: true })) this.afterChoice();
+        return;
+      }
+      case "start-cleanse":
+        this.mode = { kind: "cleanse" };
+        this.selected = undefined;
         break;
-      case "confirm-reset-yes":
-        this.resetDynasty();
+      case "cancel-mode":
+        this.mode = undefined;
         break;
-      case "confirm-reset-no":
-        this.confirmReset = false;
-        this.audio.playSfx("ui.back");
-        this.render();
-        break;
-      case "open-settings":
       case "open-pause":
         this.paused = true;
-        this.audio.playSfx("ui.confirm");
-        this.render();
         break;
-      case "resume-game":
+      case "resume":
         this.paused = false;
-        this.audio.playSfx("ui.confirm");
-        this.render();
         break;
-      case "return-title":
-      case "back-title":
-        this.paused = false;
-        if (this.run && this.screen !== "title") {
-          // Safe abandon on title return: auto-saves stronger heirloom
-          const bestSlot: ItemSlot =
-            heirloomPowerScore(this.run.weapon) >= heirloomPowerScore(this.run.relic) ? "weapon" : "relic";
-          commitSuccession(this.save, this.run, bestSlot, { brokeCurse: false, fellTo: "Retreated" }, this.rng);
-          this.persistSave();
-          this.run = null;
-          this.battle = null;
-        }
-        this.screen = "title";
-        this.stage.setBiome("crypt");
-        this.stage.setShowcaseActor("hero.oathknight", "#f5d061");
-        this.audio.playMusic("title_hall");
-        this.render();
+      case "ask-reset":
+        this.confirm = "reset";
         break;
-      case "abandon-run":
-        this.paused = false;
-        if (this.run) {
-          this.openGravestone({ name: "Abandoned Delve", archetypeId: "retreat", isBoss: false, isRival: false });
-        }
+      case "ask-abandon":
+        this.confirm = "abandon";
         break;
-      case "back-hall":
-        this.goToHall();
+      case "cancel-confirm":
+        this.confirm = null;
         break;
-      case "select-vault":
-        if (el.dataset.id) {
-          this.selectedVaultId = el.dataset.id;
-          this.audio.playSfx("ui.cursor");
-          this.render();
-        }
+      case "do-reset":
+        return this.resetHouse();
+      case "do-abandon":
+        return this.abandon();
+      case "to-title":
+        return this.toTitle();
+      case "legend":
+        this.legend = renderLegendCardCanvas(this.house).toDataURL("image/png");
         break;
-      case "export-legend": {
-        const item = this.save.vault.find((v) => v.id === el.dataset.id) ?? this.save.vault[0];
-        if (item) this.openLegend(item);
-        break;
-      }
-      case "export-gravestone-card": {
-        if (this.run && this.gravestoneChoice) {
-          this.openLegend(this.gravestoneChoice === "weapon" ? this.run.weapon : this.run.relic);
-        }
-        break;
-      }
       case "close-legend":
         this.legend = null;
-        this.render();
         break;
       case "set-style":
-        this.setStyle(el.dataset.styleId === "ink" ? "ink" : "glass");
-        break;
+        return this.setStyle(el?.dataset.styleId === "ink" ? "ink" : "glass");
       case "toggle-style":
-        this.setStyle(this.stage.style === "ink" ? "glass" : "ink");
-        break;
-      case "open-renown":
-        this.screen = "renown_shop";
-        this.audio.playSfx("ui.confirm");
-        this.render();
-        break;
-      case "buy-unlock":
-        if (el.dataset.id && buyRenownUnlock(this.save, el.dataset.id as RenownUnlockId)) {
-          this.audio.playSfx("heirloom.title");
-          this.persistSave();
-          this.render();
-        }
-        break;
-      case "open-tree":
-        this.screen = "family_tree";
-        this.audio.playSfx("ui.confirm");
-        this.render();
-        break;
-      case "start-delve":
-        this.beginNextHeirFlow();
-        break;
-      case "pick-marriage":
-        if (el.dataset.id) this.selectMarriage(el.dataset.id as MarriageHouseId);
-        break;
-      case "reroll-heirs":
-        this.rerollHeirs();
-        break;
-      case "pick-heir":
-        this.pickHeir(Number(el.dataset.index ?? 0));
-        break;
-      case "pick-stance":
-        if (this.run && el.dataset.id) {
-          this.run.stance = el.dataset.id as StanceId;
-          this.audio.playSfx("ui.cursor");
-          this.render();
-        }
-        break;
-      case "pick-route":
-        this.enterRouteNode(Number(el.dataset.index ?? 0));
-        break;
+        return this.setStyle(this.stage.style === "ink" ? "glass" : "ink");
       case "cycle-speed":
-        this.cycleSpeed();
-        break;
-      case "pick-loot":
-        this.pickLootOption(Number(el.dataset.index ?? 0));
-        break;
-      case "choose-heirloom":
-        if (el.dataset.slot === "weapon" || el.dataset.slot === "relic") {
-          this.chooseGravestoneSlot(el.dataset.slot);
-        }
-        break;
-      case "finish-gravestone":
-        this.finishGravestone();
-        break;
-      case "begin-next-age":
-        this.goToHall();
+        this.speed = this.speed === 1 ? 2 : this.speed === 2 ? 3 : 1;
         break;
       case "vol-music-down":
-        this.audio.setBusVolume("music", Math.max(0, this.audio.getBusVolume("music") - 0.1));
-        this.render();
-        break;
       case "vol-music-up":
-        this.audio.setBusVolume("music", Math.min(1, this.audio.getBusVolume("music") + 0.1));
-        this.render();
-        break;
       case "vol-sfx-down":
-        this.audio.setBusVolume("sfx", Math.max(0, this.audio.getBusVolume("sfx") - 0.1));
-        this.render();
+      case "vol-sfx-up": {
+        const bus = action.includes("music") ? "music" : "sfx";
+        const step = action.endsWith("up") ? 0.1 : -0.1;
+        this.audio.setBusVolume(bus, Math.max(0, Math.min(1, this.audio.getBusVolume(bus) + step)));
         break;
-      case "vol-sfx-up":
-        this.audio.setBusVolume("sfx", Math.min(1, this.audio.getBusVolume("sfx") + 0.1));
-        this.render();
-        break;
+      }
       case "cycle-quality": {
-        const order: ("low" | "med" | "high")[] = ["high", "med", "low"];
+        const order = ["high", "med", "low"] as const;
         this.quality = order[(order.indexOf(this.quality) + 1) % order.length]!;
         this.stage.setQuality(this.quality);
-        this.audio.playSfx("ui.cursor");
-        this.render();
         break;
       }
       case "toggle-reduced-motion":
         this.reducedMotion = !this.reducedMotion;
         this.stage.setAccessibility({ reducedMotion: this.reducedMotion, flashes: this.reducedMotion ? 0.25 : 1 });
-        this.audio.playSfx("ui.cursor");
-        this.render();
         break;
+      default:
+        return;
     }
-  }
-
-  private openLegend(item: HeirloomItem): void {
-    this.legend = {
-      url: renderLegendCardCanvas(item, this.save.dynastyAge).toDataURL("image/png"),
-      name: getHeirloomDisplayName(item)
-    };
-    this.audio.playSfx("ui.confirm");
+    this.audio.playSfx("ui.cursor");
     this.render();
   }
 
@@ -611,555 +614,268 @@ export class GameController {
     this.render();
   }
 
-  private resetDynasty(): void {
-    this.save = createFreshDynasty(Date.now() >>> 0);
-    this.rng = new SeededRng(this.save.seed);
-    this.selectedVaultId = this.save.vault[0]!.id;
-    this.confirmReset = false;
-    this.run = null;
-    this.battle = null;
-    this.persistSave();
-    this.audio.playSfx("ui.confirm");
-    this.goToHall();
+  private focusables(): HTMLElement[] {
+    // An open dialog owns the focus; nothing behind it can be picked.
+    const scope = this.uiRoot.querySelector(".modal") ?? this.uiRoot;
+    return Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE));
   }
 
-  private goToHall(): void {
-    this.screen = "vane_hall";
-    this.confirmReset = false;
-    this.paused = false;
-    if (!this.save.vault.some((v) => v.id === this.selectedVaultId)) {
-      this.selectedVaultId = this.save.vault[0]?.id ?? "";
-    }
-    const lastClass = this.save.roster[this.save.roster.length - 1]?.classId ?? "oathknight";
-    this.stage.setBiome("crypt");
-    this.stage.setShowcaseActor(CLASSES[lastClass].spriteKey, "#f5d061");
-    this.audio.playSfx("ui.confirm");
-    this.audio.playMusic("title_hall");
-    this.maybeShowTip("vane_hall");
-    this.render();
+  private focus(el: HTMLElement | undefined | null): void {
+    el?.focus({ focusVisible: true } as FocusOptions);
   }
 
-  private beginNextHeirFlow(): void {
-    this.audio.playSfx("ui.confirm");
-    this.rerollUsed = false;
-    if (this.save.generation > 1) {
-      this.screen = "marriage";
-      this.render();
-      return;
-    }
-    this.marriageHouse = undefined;
-    this.heirCandidates = generateHeirCandidates(this.save, this.rng);
-    this.screen = "heir_select";
-    this.maybeShowTip("heir_select");
-    this.render();
-  }
-
-  private selectMarriage(house: MarriageHouseId): void {
-    this.marriageHouse = house;
-    this.save.lastMarriageHouse = house;
-    this.heirCandidates = generateHeirCandidates(this.save, this.rng, house);
-    this.screen = "heir_select";
-    this.audio.playSfx("ui.confirm");
-    this.maybeShowTip("heir_select");
-    this.render();
-  }
-
-  private canRerollHeirs(): boolean {
-    return this.save.unlocks.includes("fates_reroll") && !this.rerollUsed;
-  }
-
-  private rerollHeirs(): void {
-    if (!this.canRerollHeirs()) return;
-    this.rerollUsed = true;
-    this.heirCandidates = generateHeirCandidates(this.save, this.rng, this.marriageHouse);
-    this.audio.playSfx("heirloom.choose");
-    this.render();
-  }
-
-  private pickHeir(index: number): void {
-    const heir = this.heirCandidates[index];
-    if (!heir) return;
-    this.run = startRun(this.save, heir, this.selectedVaultId, this.rng);
-    this.screen = "route_map";
-    const aura = this.run.weapon.awakening ? "#f5d061" : this.run.weapon.curses.length > 0 ? "#c678ff" : undefined;
-    this.stage.setBiome("crypt");
-    this.stage.setShowcaseActor(CLASSES[heir.classId].spriteKey, aura);
-    this.audio.playSfx("ui.confirm");
-    this.audio.playMusic("crypt_battle");
-    this.maybeShowTip("route_map");
-    this.render();
-  }
-
-  private enterRouteNode(index: number): void {
-    if (!this.run) return;
-    const row = this.run.routeMap[0];
-    const node = row?.nodes[index];
-    if (!node) return;
-    this.run.currentNode = node;
-    this.run.biome = node.biome;
-    this.stage.setBiome(node.biome);
-    this.audio.playSfx("ui.confirm");
-
-    if (node.type === "shrine" || node.type === "reliquary" || node.type === "cursed_altar") {
-      this.nodeChoiceTitle = node.label;
-      this.nodeOptions = generateNodeChoices(this.rng, this.run, node);
-      this.screen = "node_choice";
-      this.showForge();
-      this.maybeShowTip("node_choice");
-      this.render();
-      return;
-    }
-
-    // Start Battle!
-    const { session, events } = createBattleSession(this.save, this.run, node, this.rng);
-    this.battle = session;
-    this.battleEndDelay = 0;
-    this.screen = "battle";
-    const heroAura = this.run.weapon.awakening || this.run.relic.awakening
-      ? "#f5d061"
-      : this.run.weapon.curses.length > 0 || this.run.relic.curses.length > 0
-      ? "#c678ff"
-      : undefined;
-    this.stage.syncBattleActors(session.hero, session.enemies, heroAura);
-    this.audio.playMusic(this.desiredMusicSlot());
-    this.processCombatEvents(events);
-    this.render();
-  }
-
-  private showHeir(): void {
-    if (!this.run) return;
-    this.stage.setShowcaseActor(CLASSES[this.run.heir.classId].spriteKey);
-  }
-
-  private cycleSpeed(): void {
-    this.speedMult = this.speedMult === 1 ? 2 : this.speedMult === 2 ? 3 : 1;
-    this.audio.playSfx("ui.cursor");
-    this.render();
-  }
-
-  private showForge(): void {
-    if (!this.run) return;
-    const onlyRelic = this.nodeOptions.some((o) => o.item) && this.nodeOptions.every((o) => !o.item || o.item.slot === "relic");
-    this.stage.setForge(onlyRelic ? this.run.relic : this.run.weapon);
-  }
-
-  private pickLootOption(index: number): void {
-    if (!this.run || this.forgeDelay > 0) return;
-    const opt = this.nodeOptions[index];
-    if (!opt) return;
-    const res = applyLootChoice(this.run, opt, this.rng);
-    this.audio.playSfx(res.awakened ? "heirloom.awaken" : "ui.confirm");
-    if (res.awakened) {
-      this.showBanner(`Awakened: ${res.awakened}`, 2.4);
-      this.stage.current.playTitleBurst();
-    }
-
-    if (opt.kind === "item" && opt.item) {
-      // Hold on the heirloom while the strike lands and its window takes the new pane.
-      this.stage.setForge(opt.item.slot === "weapon" ? this.run.weapon : this.run.relic);
-      this.stage.current.playForge();
-      this.audio.playSfx("heirloom.title");
-      this.forgeDelay = 1.1;
-      this.render();
-      return;
-    }
-    this.advanceFloor();
-  }
-
-  private advanceFloor(): void {
-    if (!this.run) return;
-    this.run.floor += 1;
-    const nextIsBoss = this.run.floor === 5 || this.run.floor === 10 || this.run.floor === 15 || this.run.floor === 20;
-    healBetweenFloors(this.run, nextIsBoss);
-    this.run.routeMap = generateRouteRows(this.rng, this.run.floor, 3);
-    this.screen = "route_map";
-    this.showHeir();
-
-    if (this.run.floor === 11) {
-      this.stage.setBiome("catacombs");
-      this.audio.playMusic("catacomb_battle");
-      this.showBanner("The flooded catacombs", 2.2);
-    }
-    this.render();
-  }
-
-  private openGravestone(killer: { name: string; archetypeId: string; isBoss: boolean; isRival: boolean }): void {
-    this.gravestoneKiller = killer;
-    this.gravestoneChoice = null;
-    this.lastSuccession = null;
-    this.battle = null;
-    this.screen = "gravestone";
-    if (this.run) this.stage.setForge(this.run.weapon);
-    this.audio.playSfx("combat.hero_death");
-    this.audio.playMusic("title_hall");
-    this.maybeShowTip("gravestone");
-    this.render();
-  }
-
-  private chooseGravestoneSlot(slot: ItemSlot): void {
-    if (!this.run) return;
-    this.gravestoneChoice = slot;
-    this.stage.setForge(slot === "weapon" ? this.run.weapon : this.run.relic);
-    this.audio.playSfx("heirloom.choose");
-    this.render();
-  }
-
-  private finishGravestone(): void {
-    if (!this.run || !this.gravestoneChoice) return;
-    const succ = commitSuccession(
-      this.save,
-      this.run,
-      this.gravestoneChoice,
-      {
-        brokeCurse: false,
-        fellTo: this.gravestoneKiller.name,
-        killerArchetypeId: this.gravestoneKiller.archetypeId,
-        killerIsBoss: this.gravestoneKiller.isBoss,
-        killerIsRival: this.gravestoneKiller.isRival
-      },
-      this.rng
-    );
-    this.lastSuccession = succ;
-    this.selectedVaultId = succ.passedItem.id;
-    this.run = null;
-    this.persistSave();
-    this.goToHall();
-  }
-
-  private showBanner(text: string, seconds = 1.9): void {
-    this.battleBanner = text;
-    this.bannerTimer = seconds;
-  }
-
-  private processCombatEvents(events: CombatEvent[]): void {
-    for (const ev of events) {
-      switch (ev.type) {
-        case "battle.start":
-          if (ev.nemesisBanner) this.showBanner(ev.nemesisBanner, 2.4);
-          else if (ev.rivalBanner) this.showBanner(ev.rivalBanner, 2.3);
-          else if (ev.isBoss) this.showBanner(`Boss, floor ${ev.floor}`, 2.1);
-          break;
-        case "attack": {
-          this.stage.current.playAttackVisual(ev.attackerId, ev.targetId, Boolean(ev.heavy), ev.crit);
-          this.audio.playSfx(ev.crit ? "combat.crit" : "combat.hit", { pitch: ev.attackerId === "hero" ? 1.05 : 0.85 });
-          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
-          if (p) {
-            this.floats.spawn(p.x, p.y, ev.crit ? `${ev.damage}!` : `${ev.damage}`, {
-              color: ev.crit ? "#ffe36e" : ev.targetId === "hero" ? "#ff5c72" : "#ffffff",
-              crit: ev.crit
-            });
-            if (ev.label) this.floats.spawn(p.x, p.y - 22, ev.label, { color: "#5ff2ff", label: true });
-          }
-          break;
-        }
-        case "counter": {
-          this.stage.current.playAttackVisual(ev.attackerId, ev.targetId, true, false);
-          this.audio.playSfx("combat.counter");
-          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
-          if (p) {
-            this.floats.spawn(p.x, p.y, `${ev.damage}`, { color: "#6cb6ff", crit: true });
-            this.floats.spawn(p.x, p.y - 22, ev.label, { color: "#6cb6ff", label: true });
-          }
-          break;
-        }
-        case "thorns": {
-          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
-          if (p) this.floats.spawn(p.x, p.y, `${ev.damage}`, { color: "#ff9f5a" });
-          break;
-        }
-        case "heal": {
-          this.stage.current.playHeal(ev.targetId);
-          this.audio.playSfx("combat.heal", { volume: 0.65 });
-          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
-          if (p) {
-            this.floats.spawn(p.x, p.y, `+${ev.amount}`, { color: "#63f2a5" });
-            if (ev.label) this.floats.spawn(p.x, p.y - 20, ev.label, { color: "#63f2a5", label: true });
-          }
-          break;
-        }
-        case "dot": {
-          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
-          const col = ev.kind === "bloodthirst" ? "#ff4d6d" : ev.kind === "poison" ? "#76e07d" : "#c678ff";
-          if (p) this.floats.spawn(p.x, p.y, `-${ev.damage}`, { color: col });
-          break;
-        }
-        case "status": {
-          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
-          if (p) this.floats.spawn(p.x, p.y - 18, ev.label, { color: ev.color, label: true });
-          break;
-        }
-        case "boss.windup":
-          this.stage.current.setBossTelegraph(ev.attackerId);
-          this.audio.playSfx("combat.boss_windup");
-          this.showBanner(`${ev.specialName}!`, 1.1);
-          break;
-        case "boss.special": {
-          this.stage.current.playAttackVisual(ev.attackerId, ev.targetId, true, true);
-          this.audio.playSfx("combat.boss_special");
-          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
-          if (p) {
-            this.floats.spawn(p.x, p.y, `${ev.damage}!`, { color: "#ff425e", crit: true });
-            this.floats.spawn(p.x, p.y - 24, ev.specialName, { color: "#ff9f45", label: true });
-          }
-          break;
-        }
-        case "title.earned": {
-          this.stage.current.playTitleBurst();
-          this.audio.playSfx("heirloom.title");
-          const p = this.stage.current.projectUnitHeadToScreen("hero");
-          if (p) this.floats.spawn(p.x, p.y - 26, `Title: ${ev.titleLabel}`, { color: "#f5d061", label: true, life: 1.5 });
-          break;
-        }
-        case "awakening":
-          this.stage.current.playTitleBurst();
-          this.audio.playSfx("heirloom.awaken");
-          this.showBanner(`Awakened: ${ev.awakenedName}`, 2.5);
-          break;
-        case "unit.died":
-          this.stage.current.playDeathVisual(ev.unitId, ev.isBoss);
-          if (ev.unitId !== "hero") this.audio.playSfx("combat.death");
-          break;
-        case "battle.won":
-          this.stage.current.playVictoryCelebration();
-          if (ev.curseBroken) {
-            this.audio.playSfx("curse.broken");
-            this.showBanner("The curse is broken!", 2.5);
-            this.battleEndDelay = 1.65;
-          } else {
-            this.audio.playSfx("heirloom.title");
-            this.showBanner(ev.isBoss ? `${ev.bossName ?? "The boss"} is slain` : "Floor cleared", 1.4);
-            this.battleEndDelay = 1.15;
-          }
-          break;
-        case "battle.lost":
-          this.showBanner(`${this.run?.heir.name ?? "The heir"} has fallen`, 1.4);
-          this.battleEndDelay = 1.25;
-          break;
-      }
-    }
+  private defaultFocus(): HTMLElement | undefined {
+    const all = this.focusables();
+    return all.find((el) => el.hasAttribute("data-default")) ?? all[0];
   }
 
   private pollGamepad(dt: number): void {
-    this.gamepadCooldown = Math.max(0, this.gamepadCooldown - dt);
-    if (this.gamepadCooldown > 0) return;
-    const pads = navigator.getGamepads?.();
-    const gp = pads ? Array.from(pads).find((p) => p && p.connected) : undefined;
-    if (!gp) return;
+    this.padRepeat = Math.max(0, this.padRepeat - dt);
+    const pad = Array.from(navigator.getGamepads?.() ?? []).find((p) => p?.connected);
+    if (!pad) return;
+    const down = (i: number) => Boolean(pad.buttons[i]?.pressed);
+    /** True only on the frame a button goes down, so one press never acts twice. */
+    const pressed = (i: number) => {
+      if (!down(i)) {
+        this.padHeld.delete(i);
+        return false;
+      }
+      if (this.padHeld.has(i)) return false;
+      this.padHeld.add(i);
+      return true;
+    };
+    const x = pad.axes[0] ?? 0;
+    const y = pad.axes[1] ?? 0;
+    const step = down(15) || down(13) || x > 0.55 || y > 0.55 ? 1 : down(14) || down(12) || x < -0.55 || y < -0.55 ? -1 : 0;
+    const a = pressed(0);
+    const b = pressed(1);
+    const start = pressed(9);
+    if (!a && !b && !start && !step) {
+      this.padRepeat = 0;
+      return;
+    }
+    this.usingPad = true;
+    this.audio.unlock();
 
-    // An open dialog owns the focus; nothing behind it can be picked.
-    const scope = this.uiRoot.querySelector(".modal") ?? this.uiRoot;
-    const focusables = Array.from(
-      scope.querySelectorAll<HTMLElement>(".btn:not(:disabled), .card:not([aria-disabled='true'])")
-    );
-    if (focusables.length === 0) return;
-
-    const activeIdx = focusables.indexOf(document.activeElement as HTMLElement);
-    const axisX = gp.axes[0] ?? 0;
-    const axisY = gp.axes[1] ?? 0;
-    const next = gp.buttons[15]?.pressed || gp.buttons[13]?.pressed || axisX > 0.55 || axisY > 0.55;
-    const prev = gp.buttons[14]?.pressed || gp.buttons[12]?.pressed || axisX < -0.55 || axisY < -0.55;
-
-    if (next) {
-      const target = focusables[(activeIdx + 1) % focusables.length]!;
-      target.focus({ focusVisible: true } as FocusOptions);
+    const all = this.focusables();
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    if (step && this.padRepeat <= 0 && all.length) {
+      this.focus(at < 0 ? this.defaultFocus() : all[(at + step + all.length) % all.length]);
       this.audio.playSfx("ui.cursor", { volume: 0.45 });
-      this.gamepadCooldown = 0.2;
-    } else if (prev) {
-      const target = focusables[(activeIdx <= 0 ? focusables.length - 1 : activeIdx - 1)]!;
-      target.focus({ focusVisible: true } as FocusOptions);
-      this.audio.playSfx("ui.cursor", { volume: 0.45 });
-      this.gamepadCooldown = 0.2;
-    } else if (gp.buttons[0]?.pressed) {
-      (focusables[activeIdx >= 0 ? activeIdx : 0])?.click();
-      this.gamepadCooldown = 0.25;
-    } else if (gp.buttons[1]?.pressed || gp.buttons[9]?.pressed) {
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-      this.gamepadCooldown = 0.28;
+      this.padRepeat = 0.22;
+    } else if (a) {
+      // With nothing highlighted, the first press only shows where you are.
+      if (at < 0) this.focus(this.defaultFocus());
+      else all[at]!.click();
+    } else if (b && this.forgeHold <= 0) {
+      this.back();
+    } else if (start && this.forgeHold <= 0 && this.screen !== "title") {
+      this.paused = !this.paused;
+      this.render();
+    }
+  }
+
+  /* ── the fight ───────────────────────────────────────────────────────── */
+
+  private showBanner(text: string, seconds = 1.6): void {
+    this.banner = text;
+    this.bannerTimer = seconds;
+  }
+
+  private float(unitId: string, text: string, options: Parameters<FloatingTextLayer["spawn"]>[3], lift = 0): void {
+    const at = this.stage.current.projectUnitHeadToScreen(unitId);
+    if (at) this.floats.spawn(at.x, at.y - lift, text, options);
+  }
+
+  private handleEvents(events: CombatEvent[]): void {
+    const stage = this.stage.current;
+    let hitPlayed = false;
+    for (const ev of events) {
+      switch (ev.type) {
+        case "battle.start":
+          if (ev.banner) this.showBanner(ev.banner, 2);
+          break;
+        case "attack":
+          stage.playAttackVisual(ev.attackerId, ev.targetId, ev.crit, ev.crit);
+          // One sound for a blow, however many panes echo it.
+          if (!hitPlayed) this.audio.playSfx(ev.crit ? "combat.crit" : "combat.hit", { pitch: ev.attackerId === "hero" ? 1.05 : 0.85 });
+          hitPlayed = true;
+          this.float(ev.targetId, ev.crit ? `${ev.damage}!` : `${ev.damage}`, {
+            color: ev.crit ? "#ffe36e" : ev.targetId === "hero" ? "#ff5c72" : "#ffffff",
+            crit: ev.crit
+          });
+          break;
+        case "block":
+          stage.playAttackVisual(ev.attackerId, ev.targetId, false, false);
+          this.audio.playSfx("combat.counter");
+          this.float(ev.targetId, "Blocked", { color: "#6cb6ff", label: true });
+          break;
+        case "heal":
+          stage.playHeal(ev.targetId);
+          if (ev.targetId !== "hero") this.audio.playSfx("combat.heal", { volume: 0.65 });
+          this.float(ev.targetId, `+${ev.amount}`, { color: "#63f2a5" });
+          break;
+        case "dot":
+          this.float(ev.targetId, `${ev.damage}`, { color: ev.kind === "burn" ? "#ff9f5a" : "#c678ff" });
+          break;
+        case "pane":
+          this.firing.delete(ev.pane);
+          this.firing.set(ev.pane, { bite: Boolean(ev.bite), left: 0.7 });
+          break;
+        case "boss.windup":
+          stage.setBossTelegraph(ev.attackerId);
+          this.audio.playSfx("combat.boss_windup");
+          this.showBanner(ev.name, 1);
+          break;
+        case "boss.special":
+          stage.playAttackVisual(ev.attackerId, ev.targetId, true, true);
+          this.audio.playSfx("combat.boss_special");
+          if (ev.damage > 0) this.float(ev.targetId, `${ev.damage}!`, { color: "#ff425e", crit: true });
+          break;
+        case "unit.died":
+          stage.playDeathVisual(ev.unitId, ev.isBoss);
+          if (ev.unitId !== "hero") this.audio.playSfx("combat.death");
+          break;
+        case "battle.won":
+          stage.playVictoryCelebration();
+          this.audio.playSfx("heirloom.title");
+          this.showBanner(this.battle?.door.role === "boss" ? "Boss slain" : "Floor cleared", 1.2);
+          this.endDelay = 1.1;
+          break;
+        case "battle.lost":
+          this.showBanner(`${this.house.run?.heir.name ?? "The heir"} has fallen`, 1.4);
+          this.endDelay = 1.25;
+          break;
+      }
     }
   }
 
   private startLoop(): void {
     const frame = (now: number) => {
       this.rafId = requestAnimationFrame(frame);
-      const wallDt = Math.max(0, (now - this.lastFrameTime) / 1000);
+      // Wall time for holds, so a slow device does not stretch them; clamped time for animation.
+      const wallDt = Math.max(0, (now - this.lastFrame) / 1000);
+      this.lastFrame = now;
       const realDt = Math.min(0.05, wallDt);
-      this.lastFrameTime = now;
 
       this.pollGamepad(realDt);
       const { simDt, presentationDt } = this.stage.current.stepAndRender(realDt);
-      // Wall time, so a slow device does not stretch the pause.
-      if (this.forgeDelay > 0 && !this.paused) {
-        this.forgeDelay -= wallDt;
-        if (this.forgeDelay <= 0) {
-          this.forgeDelay = 0;
-          if (this.screen === "node_choice") this.advanceFloor();
-        }
+      if (this.forgeHold > 0 && !this.paused) {
+        this.forgeHold -= wallDt;
+        if (this.forgeHold <= 0) this.afterChoice();
       }
-      this.floats.update(presentationDt);
+      if (!this.paused) {
+        this.floats.update(presentationDt);
+        if (this.screen === "fight") this.stepFight(simDt, presentationDt);
+      }
       this.syncOverheadBars();
-
-      if (this.bannerTimer > 0) {
-        this.bannerTimer = Math.max(0, this.bannerTimer - presentationDt);
-        if (this.bannerTimer === 0) {
-          this.battleBanner = "";
-          if (this.screen === "battle") this.render();
-        }
-      }
-
-      if (this.screen === "battle" && this.battle && this.run && !this.paused) {
-        if (!this.battle.finished) {
-          const events = stepBattle(this.battle, this.save, this.run, simDt * this.speedMult, this.rng);
-          if (events.length > 0) this.processCombatEvents(events);
-        } else {
-          this.battleEndDelay -= presentationDt;
-          if (this.battleEndDelay <= 0) {
-            this.finishBattleTransition();
-            return;
-          }
-        }
-
-        this.hudThrottle += presentationDt;
-        if (this.hudThrottle >= 0.06) {
-          this.hudThrottle = 0;
-          this.render();
-        }
-      }
     };
     this.rafId = requestAnimationFrame(frame);
   }
 
+  private stepFight(simDt: number, dt: number): void {
+    const battle = this.battle;
+    const run = this.house.run;
+    if (!battle || !run) return;
+
+    for (const [id, f] of this.firing) {
+      f.left -= dt;
+      if (f.left <= 0) this.firing.delete(id);
+    }
+    if (this.bannerTimer > 0) {
+      this.bannerTimer -= dt;
+      if (this.bannerTimer <= 0) this.banner = "";
+    }
+
+    if (!battle.finished) {
+      this.accumulator += simDt * this.speed;
+      while (this.accumulator >= STEP && !battle.finished) {
+        this.accumulator -= STEP;
+        const events = stepBattle(battle, this.house, run, this.rng);
+        if (events.length) this.handleEvents(events);
+      }
+    } else {
+      this.endDelay -= dt;
+      if (this.endDelay <= 0) {
+        this.finishFight();
+        return;
+      }
+    }
+
+    this.hudTimer += dt;
+    if (this.hudTimer >= 0.06) {
+      this.hudTimer = 0;
+      this.render();
+    }
+  }
+
   private syncOverheadBars(): void {
-    if (this.screen !== "battle" || !this.battle || this.paused) {
+    const battle = this.battle;
+    if (this.screen !== "fight" || !battle || this.paused) {
       if (this.overheadRoot.childElementCount > 0) this.overheadRoot.innerHTML = "";
       return;
     }
     let html = "";
-    const solo = this.battle.enemies.length === 1;
-    for (const e of this.battle.enemies) {
+    const solo = battle.enemies.length === 1;
+    for (const e of battle.enemies) {
       // The boss has its own bar at the top of the screen.
       if (!e.alive || e.isBoss) continue;
       const pos = this.stage.current.projectUnitHeadToScreen(e.id);
       if (!pos) continue;
-      const pct = Math.max(0, Math.min(100, (e.hp / Math.max(1, e.maxHp)) * 100));
-      html += `<div class="overhead-bar ${e.pendingSpecial ? "is-winding" : ""}" style="left:${pos.x.toFixed(1)}px;top:${(pos.y - 4).toFixed(1)}px">
-        <div>${solo || e.isNemesis || e.isRival ? e.name : ""}${e.hexStacks > 0 ? ` hex ${e.hexStacks}` : ""}</div>
-        <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+      const share = Math.max(0, Math.min(100, (e.hp / Math.max(1, e.maxHp)) * 100));
+      html += `<div class="overhead-bar" style="left:${pos.x.toFixed(1)}px;top:${(pos.y - 4).toFixed(1)}px">
+        <div>${solo || e.isThief ? e.name : ""}</div>
+        <div class="bar"><i style="width:${share.toFixed(1)}%"></i></div>
       </div>`;
     }
     morph(this.overheadRoot, html);
   }
 
-  private finishBattleTransition(): void {
-    if (!this.battle || !this.run) return;
-    const finished = this.battle;
-    this.battle = null;
+  /* ── drawing the interface ───────────────────────────────────────────── */
 
-    if (!finished.won) {
-      this.openGravestone(
-        finished.killer ?? { name: "Crypt Foe", archetypeId: "skeleton", isBoss: false, isRival: false }
-      );
-      return;
+  private screenHtml(): string {
+    const house = this.house;
+    const run = house.run;
+    switch (this.screen) {
+      case "title":
+        return titleScreen(this.hasProgress(), this.stage.style);
+      case "heir":
+        return heirScreen(house, this.heirs, this.stage.style, this.selected);
+      case "door":
+        return run ? doorScreen(house, run, this.stage.style, this.selected, this.note) : "";
+      case "fight":
+        return run && this.battle
+          ? fightHud(house, run, {
+              battle: this.battle,
+              speed: this.speed,
+              style: this.stage.style,
+              banner: this.banner,
+              firing: new Map([...this.firing].filter(([id]) => paneOf(house.heirloom, id)).map(([id, f]) => [id, f.bite]))
+            })
+          : "";
+      case "forge":
+        return run ? forgeScreen(house, run, { mode: this.mode, selected: this.selected, fresh: this.fresh }) : "";
+      case "grave":
+        return this.grave ? graveScreen(house, { ...this.grave, selected: this.selected }) : "";
     }
+  }
 
-    if (finished.floor === MAX_FLOOR && finished.isBoss) {
-      // Curse Broken Victory!
-      const bestSlot: ItemSlot =
-        heirloomPowerScore(this.run.weapon) >= heirloomPowerScore(this.run.relic) ? "weapon" : "relic";
-      this.endingVictorName = this.run.heir.name;
-      const succ = commitSuccession(
-        this.save,
-        this.run,
-        bestSlot,
-        { brokeCurse: true, fellTo: "Broke the Curse" },
-        this.rng
-      );
-      this.lastSuccession = succ;
-      this.selectedVaultId = succ.passedItem.id;
-      this.run = null;
-      this.persistSave();
-      this.screen = "ending";
-      this.stage.setForge(succ.passedItem);
-      this.audio.playMusic("ending");
-      this.render();
-      return;
-    }
-
-    const node = this.run.currentNode ?? this.run.routeMap[0]!.nodes[0]!;
-    this.nodeChoiceTitle = finished.isBoss ? "Boss slain" : "Spoils";
-    this.nodeOptions = generateNodeChoices(this.rng, this.run, node);
-    this.screen = "node_choice";
-    this.showForge();
-    this.maybeShowTip("node_choice");
-    this.render();
+  private confirmHtml(): string {
+    if (this.confirm === "reset") return confirmModal("Start over?", "The window and its dead are lost.", "New house", "do-reset");
+    const door = this.abandonDoor();
+    if (this.confirm !== "abandon" || !door || !this.house.run) return "";
+    const taker = killerOf(door, this.battle ?? undefined).name;
+    const slot = stealable(this.house.heirloom);
+    const cost = slot >= 0 ? `${taker} takes ${PANES[this.house.heirloom.panes[slot]!.id].name}.` : "Their line moves on.";
+    return confirmModal(`Abandon ${this.house.run.heir.name}?`, cost, "Abandon", "do-abandon");
   }
 
   private render(): void {
-    let html = "";
-    switch (this.screen) {
-      case "title":
-        html = renderTitleScreen(this.save, this.confirmReset, this.stage.style);
-        break;
-      case "vane_hall":
-        html = renderVaneHallScreen(this.save, this.selectedVaultId, this.stage.style);
-        break;
-      case "renown_shop":
-        html = renderRenownShopScreen(this.save);
-        break;
-      case "family_tree":
-        html = renderFamilyTreeScreen(this.save, this.stage.style);
-        break;
-      case "marriage":
-        html = renderMarriageScreen(this.save);
-        break;
-      case "heir_select": {
-        const carried = this.save.vault.find((v) => v.id === this.selectedVaultId) ?? this.save.vault[0]!;
-        html = renderHeirSelectScreen(
-          this.save,
-          this.heirCandidates,
-          carried,
-          this.canRerollHeirs(),
-          this.stage.style,
-          this.marriageHouse
-        );
-        break;
-      }
-      case "route_map":
-        if (this.run) html = renderRouteMapScreen(this.run, this.run.routeMap);
-        break;
-      case "battle":
-        if (this.run && this.battle) {
-          html = renderBattleHud(this.run, this.battle, this.speedMult, this.stage.style, this.battleBanner || undefined);
-        }
-        break;
-      case "node_choice":
-        if (this.run) html = renderNodeChoiceScreen(this.run, this.nodeChoiceTitle, this.nodeOptions, this.forgeDelay > 0);
-        break;
-      case "gravestone":
-        if (this.run) {
-          html = renderGravestoneScreen(
-            this.run,
-            this.gravestoneKiller.name,
-            this.gravestoneChoice,
-            this.lastSuccession?.deepenedCurse
-              ? `Curse deepened: ${this.lastSuccession.deepenedCurse.curseId} ${this.lastSuccession.deepenedCurse.tier}`
-              : undefined
-          );
-        }
-        break;
-      case "ending": {
-        const heirloom = this.lastSuccession?.passedItem ?? this.save.vault[0]!;
-        html = renderEndingScreen(this.save, this.endingVictorName, heirloom);
-        break;
-      }
-    }
-
-    if (this.activeTipKey && FIRST_RUN_TIPS[this.activeTipKey] && !this.paused && this.screen !== "battle") {
-      html = renderTipBanner(FIRST_RUN_TIPS[this.activeTipKey]!) + html;
-    }
-
-    if (this.paused) {
-      html += renderPauseModal({
-        inRun: this.run !== null,
+    let html = `<div class="screen screen--${this.screen}">${this.screenHtml()}</div>`;
+    if (this.paused && !this.confirm) {
+      html += pauseModal({
+        inRun: this.screen === "door" || this.screen === "fight",
+        onTitle: this.screen === "title",
         musicVol: this.audio.getBusVolume("music"),
         sfxVol: this.audio.getBusVolume("sfx"),
         quality: this.quality,
@@ -1167,13 +883,19 @@ export class GameController {
         style: this.stage.style
       });
     }
-    if (this.legend) html += renderLegendModal(this.legend.url, this.legend.name);
+    html += this.confirmHtml();
+    if (this.legend) html += legendModal(this.legend, this.house.heirloom.name);
 
-    // Same screen: patch in place so focus, scroll and half-finished clicks survive.
-    const key = `${this.screen}:${this.paused}:${Boolean(this.legend)}`;
-    if (key === this.renderedKey) morph(this.uiRoot, html);
-    else this.uiRoot.innerHTML = html;
-    this.renderedKey = key;
+    // Same moment: patch in place so focus, scroll and half-finished clicks survive.
+    const run = this.house.run;
+    const key = [this.screen, this.paused, this.confirm, Boolean(this.legend), this.mode?.kind, run?.floor, run?.offers.length].join(":");
+    if (key === this.renderedKey) {
+      morph(this.uiRoot, html);
+    } else {
+      this.uiRoot.innerHTML = html;
+      this.renderedKey = key;
+      if (this.usingPad) this.focus(this.defaultFocus());
+    }
   }
 
   dispose(): void {

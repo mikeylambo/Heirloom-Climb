@@ -1,4 +1,4 @@
-import type { BiomeId, CombatantState, HeirloomItem } from "../sim/types";
+import type { BiomeId, Combatant } from "../sim/types";
 import { GlassStage } from "./GlassStage";
 import { InkStage } from "./InkStage";
 import type { Quality, Stage, StyleId } from "./types";
@@ -91,11 +91,7 @@ export class StageHost {
     this.stageScene((s) => s.setShowcaseActor(spriteKey, auraColor));
   }
 
-  setForge(item: HeirloomItem): void {
-    this.stageScene((s) => s.setForge(item));
-  }
-
-  syncBattleActors(hero: CombatantState, enemies: CombatantState[], aura?: string): void {
+  syncBattleActors(hero: Combatant, enemies: Combatant[], aura?: string): void {
     this.stageScene((s) => {
       s.syncBattleActors(hero, enemies, aura);
       for (const e of enemies) if (!e.alive) s.playDeathVisual(e.id, false);

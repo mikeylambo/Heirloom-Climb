@@ -1,0 +1,215 @@
+/**
+ * Plays whole dynasties without a screen. "smart" stands in for a thoughtful player; the rest are
+ * the lazy habits the design must not reward.
+ */
+import { createBattle, stepBattle } from "./combat";
+import { BOSS_AT, BOSS_FLOORS, COURT, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor } from "./foes";
+import { heroStats } from "./heroes";
+import { placement, setPane } from "./heirloom";
+import { PANES, WINDOW_SIZE } from "./panes";
+import { SeededRng } from "./rng";
+import { advance, breakCurse, choose, createHouse, die, heirCandidates, killerOf, startRun, winFight, type Choice } from "./run";
+import type { ClassId, Door, Heir, Heirloom, House, Pane, Run } from "./types";
+
+export type Policy = "smart" | "first" | "random" | "forge_only" | "rest_only" | "altar_only" | "never_set" | "luck_only";
+
+export const LAZY: Policy[] = ["first", "random", "forge_only", "rest_only", "altar_only", "never_set", "luck_only"];
+
+/**
+ * How a window would do against what is coming: every door type a couple of floors up, and the
+ * next boss. This stands in for a player who has learned what each pane is for.
+ */
+function appraise(house: House, classId: ClassId, panes: Pane[]): number {
+  const floor = house.run?.floor ?? 1;
+  const ahead = Math.min(MAX_FLOOR - 1, floor + 2);
+  const boss = BOSS_FLOORS.find((f) => f > floor) ?? MAX_FLOOR;
+  const biome = biomeForFloor(ahead);
+  let total = 2.5 * trial(house, classId, panes, boss, { role: "boss", reward: "claim", foes: [BOSS_AT[boss]!, ...COURT[boss]!] }, 1);
+  for (const role of ROLE_IDS) total += trial(house, classId, panes, ahead, { role, reward: "rest", foes: ROLES[role].foes[biome] }, 1);
+  return total;
+}
+
+/** Plays one fight on a copy of the house: 1 plus health left for a win, partial credit for a loss. */
+function trial(house: House, classId: ClassId, panes: Pane[], floor: number, door: Door, health: number): number {
+  const copy: House = { ...house, heirloom: { ...house.heirloom, panes } };
+  const rng = new SeededRng(floor * 7919 + door.foes.length * 31 + door.foes[0]!.length);
+  const max = heroStats(classId, copy.heirloom).hp;
+  const run: Run = { heir: { name: "", classId }, floor, hp: Math.round(max * health), kills: 0, doors: [door], offers: [] };
+  const { battle } = createBattle(copy, run, door, rng);
+  while (!battle.finished) stepBattle(battle, copy, run, rng);
+  if (battle.won) return 1 + battle.hero.hp / battle.hero.maxHp;
+  const left = battle.enemies.reduce((s, e) => s + e.hp, 0) / battle.enemies.reduce((s, e) => s + e.maxHp, 0);
+  return 0.5 * (1 - left);
+}
+
+function after(house: House, pane: Pane, breakSlot?: number): Pane[] | undefined {
+  const heirloom: Heirloom = { ...house.heirloom, panes: [...house.heirloom.panes] };
+  return setPane(heirloom, pane, breakSlot) ? heirloom.panes : undefined;
+}
+
+function smartChoice(house: House, run: Run): Choice {
+  const offer = run.offers[0]!;
+  const classId = run.heir.classId;
+  let best: Choice = { skip: true };
+  let top = appraise(house, classId, house.heirloom.panes);
+  const consider = (choice: Choice, panes: Pane[] | undefined) => {
+    if (!panes) return;
+    const value = appraise(house, classId, panes);
+    if (value > top) {
+      top = value;
+      best = choice;
+    }
+  };
+  offer.panes.forEach((pane, take) => {
+    if (placement(house.heirloom, pane) === "break") {
+      house.heirloom.panes.forEach((_, breakSlot) => consider({ take, breakSlot }, after(house, pane, breakSlot)));
+    } else {
+      consider({ take }, after(house, pane));
+    }
+  });
+  if (offer.kind === "altar") {
+    house.heirloom.panes.forEach((p, i) => {
+      if (PANES[p.id].kind === "cursed") consider({ cleanse: i }, house.heirloom.panes.filter((_, j) => j !== i));
+    });
+  }
+  return best;
+}
+
+/** The foes are shown on the door, so a thoughtful player knows which fight they can afford. */
+function smartDoor(house: House, run: Run): number {
+  const classId = run.heir.classId;
+  const health = run.hp / heroStats(classId, house.heirloom).hp;
+  const scores = run.doors.map((door) => {
+    const outcome = trial(house, classId, house.heirloom.panes, run.floor, door, health);
+    const left = outcome >= 1 ? outcome - 1 : 0;
+    const reward =
+      door.reward === "rest" ? 1 - left
+      : door.reward === "forge" ? (house.heirloom.panes.length < WINDOW_SIZE ? 0.8 : 0.35)
+      : door.reward === "claim" ? 0.9
+      : classId === "hexblade" ? 0.6 : 0.3;
+    return (outcome >= 1 ? 3 + left : outcome) + reward;
+  });
+  return scores.indexOf(Math.max(...scores));
+}
+
+function pickDoor(policy: Policy, house: House, run: Run, rng: SeededRng): number {
+  const want = (reward: string) => Math.max(0, run.doors.findIndex((d) => d.reward === reward));
+  switch (policy) {
+    case "smart": return smartDoor(house, run);
+    case "random": return rng.int(0, run.doors.length - 1);
+    case "forge_only": return want("forge");
+    case "rest_only": return want("rest");
+    case "altar_only": return want("altar");
+    default: return 0;
+  }
+}
+
+function pickChoice(policy: Policy, house: House, run: Run, rng: SeededRng): Choice {
+  const offer = run.offers[0]!;
+  const open = offer.panes.map((_, i) => i).filter((i) => placement(house.heirloom, offer.panes[i]!) !== "full");
+  const takeWith = (take: number, breakSlot: number): Choice => ({ take, breakSlot });
+  switch (policy) {
+    case "smart": return smartChoice(house, run);
+    case "never_set": return { skip: true };
+    case "random": return !open.length || rng.chance(0.15) ? { skip: true } : takeWith(rng.pick(open), rng.int(0, 4));
+    case "luck_only": {
+      const lucky = open.find((i) => offer.panes[i]!.bonus?.stat === "lck") ?? open[0]!;
+      return takeWith(lucky, 0);
+    }
+    case "forge_only":
+    case "rest_only":
+    case "altar_only": return takeWith(open[0]!, rng.int(0, 4));
+    default: return takeWith(open[0]!, 0);
+  }
+}
+
+function pickHeir(policy: Policy, house: House, heirs: Heir[], rng: SeededRng): Heir {
+  if (policy === "random") return rng.pick(heirs);
+  if (policy !== "smart") return heirs[0]!;
+  const scores = heirs.map((h) => appraise(house, h.classId, house.heirloom.panes));
+  return heirs[scores.indexOf(Math.max(...scores))]!;
+}
+
+export interface DynastyResult {
+  won: boolean;
+  generations: number;
+  floors: number[];
+  fights: number;
+  fightSeconds: number;
+  thefts: number;
+  recoveries: number;
+}
+
+export interface BotOptions {
+  maxGenerations?: number;
+  policy?: Policy;
+  /** Holds the dynasty to one class, to compare them. */
+  only?: ClassId;
+  /** Lets a measurement adjust the house before each heir. */
+  prepare?: (house: House) => void;
+}
+
+export function playDynasty(seed: number, options: BotOptions = {}): DynastyResult {
+  const { maxGenerations = 16, policy = "smart", only, prepare } = options;
+  const rng = new SeededRng(seed);
+  const house = createHouse(seed);
+  const result: DynastyResult = { won: false, generations: 0, floors: [], fights: 0, fightSeconds: 0, thefts: 0, recoveries: 0 };
+
+  while (result.generations < maxGenerations && !result.won) {
+    prepare?.(house);
+    result.generations += 1;
+    const candidates = heirCandidates(house, rng);
+    const heir = (only && candidates.find((c) => c.classId === only)) || pickHeir(policy, house, candidates, rng);
+    const run = startRun(house, heir, rng);
+
+    for (;;) {
+      const door = run.doors[pickDoor(policy, house, run, rng)]!;
+      const { battle } = createBattle(house, run, door, rng);
+      while (!battle.finished) stepBattle(battle, house, run, rng);
+      result.fights += 1;
+      result.fightSeconds += battle.elapsed;
+      if (!battle.won) {
+        result.floors.push(run.floor);
+        if (die(house, run, killerOf(door, battle))) result.thefts += 1;
+        break;
+      }
+      if (door.theft) result.recoveries += 1;
+      winFight(house, run, battle, rng);
+      while (run.offers.length) {
+        if (!choose(house, run, pickChoice(policy, house, run, rng))) choose(house, run, { skip: true });
+      }
+      if (advance(house, run, rng)) {
+        result.floors.push(run.floor);
+        breakCurse(house, run);
+        result.won = true;
+        break;
+      }
+    }
+  }
+  return result;
+}
+
+export interface Report {
+  winRate: number;
+  medianGenerations: number;
+  meanGenerations: number;
+  firstHeirFloor: number;
+  secondsPerFight: number;
+  thefts: number;
+  recoveries: number;
+}
+
+export function report(houses: number, baseSeed: number, options: BotOptions = {}): Report {
+  const results = Array.from({ length: houses }, (_, i) => playDynasty(baseSeed + i * 37, options));
+  const gens = results.map((r) => (r.won ? r.generations : (options.maxGenerations ?? 16) + 1)).sort((a, b) => a - b);
+  const sum = (f: (r: DynastyResult) => number) => results.reduce((s, r) => s + f(r), 0);
+  return {
+    winRate: sum((r) => (r.won ? 1 : 0)) / houses,
+    medianGenerations: gens[Math.floor(houses / 2)]!,
+    meanGenerations: gens.reduce((a, b) => a + b, 0) / houses,
+    firstHeirFloor: sum((r) => r.floors[0] ?? 0) / houses,
+    secondsPerFight: sum((r) => r.fightSeconds) / Math.max(1, sum((r) => r.fights)),
+    thefts: sum((r) => r.thefts) / houses,
+    recoveries: sum((r) => r.recoveries) / houses
+  };
+}
