@@ -1,0 +1,31 @@
+import type { BiomeId, CombatantState, HeirloomItem } from "../sim/types";
+
+export type StyleId = "ink" | "glass";
+export type Quality = "low" | "med" | "high";
+
+/**
+ * Presentation only. The controller reports what happened; a stage decides how it looks.
+ * Nothing here may feed back into the simulation.
+ */
+export interface Stage {
+  setBiome(biome: BiomeId): void;
+  /** Menus: one heir standing alone. */
+  setShowcaseActor(spriteKey: string, auraColor?: string): void;
+  /** Reward screens: the heirloom being worked. */
+  setForge(item: HeirloomItem): void;
+  /** The forge strike when a drop is melted in. */
+  playForge(): void;
+  syncBattleActors(hero: CombatantState, enemies: CombatantState[], heroAuraColor?: string): void;
+  setBossTelegraph(unitId: string | null): void;
+  playAttackVisual(attackerId: string, targetId: string, heavy: boolean, crit: boolean): void;
+  playHeal(unitId: string): void;
+  playTitleBurst(): void;
+  playDeathVisual(unitId: string, isBoss: boolean): void;
+  playVictoryCelebration(): void;
+  projectUnitHeadToScreen(unitId: string): { x: number; y: number } | null;
+  resize(width: number, height: number, dpr?: number): void;
+  stepAndRender(realDt: number): { simDt: number; presentationDt: number };
+  setQuality(quality: Quality): void;
+  setAccessibility(opts: { reducedMotion: boolean; flashes: number }): void;
+  dispose(): void;
+}

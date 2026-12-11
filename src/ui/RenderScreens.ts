@@ -1,4 +1,6 @@
-import { spriteManifest } from "../art/SpriteManifest";
+import { portraitUrl } from "../art/figures/paint";
+import { heirloomWindowUrl } from "../art/glassArt";
+import type { StyleId } from "../stage/types";
 import { CLASSES, STANCE_LIST } from "../sim/data/classes";
 import { AWAKENINGS, CURSES, TITLES } from "../sim/data/cursesTitles";
 import { BLOODLINES, MARRIAGE_HOUSE_LIST, RENOWN_UNLOCKS } from "../sim/data/dynasty";
@@ -22,643 +24,443 @@ import type {
   ItemSlot,
   LootOption,
   MarriageHouseId,
-  RouteChoiceRow
+  RouteChoiceRow,
+  StatBlock
 } from "../sim/types";
 import { iconSvg } from "./icons";
 
 function esc(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-function statPillsHtml(stats: Partial<Record<"vit" | "pow" | "spd" | "def" | "crit" | "res", number>>): string {
-  const entries: [string, number | undefined][] = [
-    ["POW", stats.pow],
-    ["VIT", stats.vit],
-    ["SPD", stats.spd],
-    ["DEF", stats.def],
-    ["CRIT", stats.crit],
-    ["RES", stats.res]
-  ];
-  return entries
-    .filter(([, v]) => v !== undefined && v !== 0)
-    .map(([k, v]) => `<span class="stat-pill">${k} ${v! > 0 ? `+${v}` : v}</span>`)
+const STAT_NAMES: [keyof StatBlock, string][] = [
+  ["pow", "Power"],
+  ["vit", "Vitality"],
+  ["spd", "Speed"],
+  ["def", "Defence"],
+  ["crit", "Crit"],
+  ["res", "Resist"]
+];
+
+function stats(block: Partial<StatBlock>, signed = true): string {
+  return STAT_NAMES.filter(([k]) => block[k])
+    .map(([k, label]) => `<span class="stat">${label} <b>${signed && block[k]! > 0 ? "+" : ""}${block[k]}</b></span>`)
     .join("");
 }
 
-function heirloomDetailsHtml(item: HeirloomItem, compact = false): string {
-  const stats = computeHeirloomStats(item);
-  const curses = describeCurseSummary(item);
-  const aw = item.awakening ? AWAKENINGS[item.awakening] : null;
-  const display = getHeirloomDisplayName(item);
-  const color = item.awakening ? "var(--ff-gold)" : item.curses.length > 0 ? "var(--ff-violet)" : "#fff";
+const effectLabel = (effect: ItemEffect): string => EFFECT_LABELS[effect.id](effect.value);
 
+const tag = (text: string, tone = ""): string => `<span class="tag ${tone}">${esc(text)}</span>`;
+
+function itemTags(item: HeirloomItem): string {
+  return [
+    ...itemEffects(item).map((t) => tag(effectLabel(t), "tag--trait")),
+    item.awakening ? tag(AWAKENINGS[item.awakening].name, "tag--gold") : "",
+    ...describeCurseSummary(item).map((c) => tag(c, "tag--curse")),
+    item.sanctifiedCount > 0 ? tag(`Sanctified ${item.sanctifiedCount}`, "tag--gold") : ""
+  ].join("");
+}
+
+const count = (n: number, word: string): string => `${n} ${n === 1 ? word : `${word}s`}`;
+
+function history(item: HeirloomItem): string {
+  const forged = item.forgings?.length ?? 0;
+  return [
+    count(item.bearers.length, "bearer"),
+    count(item.kills, "kill"),
+    `${(item.traits ?? []).length}/${traitSockets(item)} traits`,
+    forged ? `reforged ${forged}×` : "",
+    item.titles.map((t) => TITLES[t]?.label ?? t).join(", ")
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+function relicBlock(item: HeirloomItem): string {
   return `
-    <div class="row row--between" style="gap:6px;align-items:flex-start">
-      <div class="row" style="gap:6px;min-width:0;flex:1">
-        ${iconSvg(item.icon, color)}
-        <strong style="color:${color};font-family:var(--font-serif);font-size:${compact ? "13px" : "15px"};line-height:1.2;word-break:break-word">${esc(display)}</strong>
-      </div>
-      <span class="ff-label" style="flex-shrink:0;white-space:nowrap">${esc(item.rarity)} ${esc(item.slot)}</span>
-    </div>
-    <div class="stat-pills">${statPillsHtml(stats)}</div>
-    <div class="stat-pills">
-      ${itemEffects(item)
-        .map((t) => `<span class="stat-pill stat-pill--cyan">${esc(effectLabel(t))}</span>`)
-        .join("")}
-      ${aw ? `<span class="stat-pill stat-pill--gold">★ ${esc(aw.name)}</span>` : ""}
-      ${curses.map((c) => `<span class="stat-pill stat-pill--curse">${esc(c)}</span>`).join("")}
-      ${item.sanctifiedCount > 0 ? `<span class="stat-pill stat-pill--gold">Sanctified +${item.sanctifiedCount}</span>` : ""}
-    </div>
-    ${
-      !compact
-        ? `<div class="ff-label" style="margin-top:2px">
-            ${item.kills} ${item.kills === 1 ? "kill" : "kills"} · ${item.bearers.length} ${item.bearers.length === 1 ? "bearer" : "bearers"} · ${(item.traits ?? []).length}/${traitSockets(item)} traits${
-              (item.forgings ?? []).length > 0 ? ` · reforged ${item.forgings!.length}×` : ""
-            }${
-              item.titles.length > 0 ? ` · ${item.titles.map((t) => TITLES[t]?.label ?? t).join(", ")}` : ""
-            }
-          </div>`
-        : ""
-    }
-  `;
+    <img class="window" src="${heirloomWindowUrl(item)}" alt="" />
+    <div class="grow">
+      <div class="name">${esc(getHeirloomDisplayName(item))}</div>
+      <div class="stats">${stats(computeHeirloomStats(item))}</div>
+      <div class="tags">${itemTags(item)}</div>
+      <div class="muted">${esc(history(item))}</div>
+    </div>`;
 }
 
-function effectLabel(effect: ItemEffect): string {
-  return EFFECT_LABELS[effect.id](effect.value);
+function btn(label: string, action: string, extra = "", attrs = ""): string {
+  return `<button class="btn ${extra}" data-action="${action}" ${attrs}><span>${label}</span></button>`;
 }
 
-/** What melting `material` into `target` would change. */
-function reforgePreviewHtml(target: HeirloomItem, material: HeirloomItem): string {
-  const preview = previewReforge(target, material);
-  const trait = preview.trait
-    ? `<span class="stat-pill stat-pill--cyan">${preview.deepensTrait ? "▲" : "+"} ${esc(effectLabel(preview.trait))}</span>`
-    : "";
-  const displaced = preview.displaced
-    ? `<span class="stat-pill stat-pill--curse">− ${esc(effectLabel(preview.displaced))}</span>`
-    : "";
-  const curses = preview.curses
-    .map((id) => `<span class="stat-pill stat-pill--curse">+ ${esc(CURSES[id].name)}</span>`)
-    .join("");
-
-  return `
-    <div class="ff-label">Into ${esc(getHeirloomDisplayName(target))}</div>
-    <div class="stat-pills">${statPillsHtml(preview.gains)}</div>
-    <div class="stat-pills">${trait}${displaced}${curses}</div>
-  `;
+export function styleSwitch(style: StyleId): string {
+  const option = (id: StyleId, label: string) =>
+    btn(label, "set-style", style === id ? "is-on" : "", `data-style-id="${id}" aria-pressed="${style === id}"`);
+  return `<div class="switch" role="group" aria-label="Visual style">${option("ink", "Cut ink")}${option("glass", "Glass HD-2D")}</div>`;
 }
 
-const HOUSE_VANE_EMBLEM = `
-<svg class="title-emblem" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <path d="M32 4L54 14V31C54 45 44 55 32 60C20 55 10 45 10 31V14L32 4Z" fill="#111b44" stroke="#f5d061" stroke-width="2.5"/>
-  <path d="M32 10L48 17.5V30.5C48 41.2 40.8 49.2 32 53.5C23.2 49.2 16 41.2 16 30.5V17.5L32 10Z" fill="none" stroke="rgba(245,208,97,0.45)" stroke-width="1.2"/>
-  <path d="M32 15V47M22 25H42M27 42L32 47L37 42" stroke="#f5d061" stroke-width="2.6" stroke-linecap="round"/>
-  <circle cx="32" cy="25" r="3.5" fill="#66f5ff"/>
-</svg>`;
-
-export function renderTitleScreen(save: DynastySave, confirmReset: boolean): string {
+export function renderTitleScreen(save: DynastySave, confirmReset: boolean, style: StyleId): string {
   const hasHistory = save.roster.length > 0 || save.generation > 1;
-  const topNemesis = save.nemeses[0];
-
+  const nemesis = save.nemeses[0];
   return `
-    <div class="title-stage">
-      <div class="title-crest-wrap">
-        ${HOUSE_VANE_EMBLEM}
-        <div class="ff-label" style="color:var(--ff-gold);letter-spacing:0.24em">HOUSE VANE · DYNASTY AGE ${save.dynastyAge}</div>
-        <h1 class="logo-main">HEIRLOOM CLIMB</h1>
-        <p class="logo-sub">Every heir dies. Every heirloom remembers.</p>
-      </div>
-
-      <div class="ff-win ff-win--ornate title-dock">
-        ${
-          hasHistory
-            ? `<div class="stat-pills" style="justify-content:center">
-                <span class="stat-pill stat-pill--gold">Gen ${save.generation}</span>
-                <span class="stat-pill">Deepest Fl.${save.deepestFloor} / 20</span>
-                <span class="stat-pill stat-pill--cyan">${save.renown} Renown</span>
-                ${save.cursesBroken > 0 ? `<span class="stat-pill stat-pill--gold">Curses Broken: ${save.cursesBroken}</span>` : ""}
-                ${topNemesis ? `<span class="stat-pill stat-pill--curse">Nemesis: ${esc(topNemesis.name)}</span>` : ""}
-              </div>`
-            : ""
-        }
-
-        ${
-          confirmReset
-            ? `<div class="ff-win ff-win--cursed" style="padding:12px 16px;width:100%;text-align:center">
-                <div style="margin-bottom:10px;font-weight:700;font-size:15px">Erase House Vane, Vault, and Family Tree?</div>
-                <div class="row" style="justify-content:center">
-                  <button class="ff-btn ff-btn--danger" data-action="confirm-reset-yes">Yes, New House (Y)</button>
-                  <button class="ff-btn" data-action="confirm-reset-no">Cancel (N)</button>
-                </div>
-              </div>`
-            : `<div class="row" style="justify-content:center;flex-wrap:wrap;gap:10px">
-                <button class="ff-btn ff-btn--gold" data-action="enter-hall">${hasHistory ? "Continue House Vane" : "Enter Vane Hall"} (Space)</button>
-                ${hasHistory ? `<button class="ff-btn" data-action="request-reset">New House (N)</button>` : ""}
-                <button class="ff-btn" data-action="open-settings">Settings</button>
-              </div>`
-        }
-        <div class="ff-label">Keyboard · Mouse · Gamepad · Touch</div>
-      </div>
-    </div>
-  `;
+    <div class="title">
+      <h1 class="logo">Heirloom<br />Climb</h1>
+      <p class="tagline">Every heir dies. Every heirloom remembers.</p>
+      ${
+        hasHistory
+          ? `<div class="tags">${tag(`Generation ${save.generation}`, "tag--gold")}${tag(`Deepest floor ${save.deepestFloor}`)}${tag(`${save.renown} renown`)}${
+              nemesis ? tag(`Nemesis: ${nemesis.name}`, "tag--curse") : ""
+            }</div>`
+          : ""
+      }
+      ${
+        confirmReset
+          ? `<div class="panel confirm">
+              <div class="name">Erase this house and everything it owns?</div>
+              <div class="row">${btn("Erase", "confirm-reset-yes", "btn--danger")}${btn("Cancel", "confirm-reset-no")}</div>
+            </div>`
+          : `<div class="row">
+              ${btn(hasHistory ? "Continue" : "Begin", "enter-hall", "btn--primary btn--big")}
+              ${hasHistory ? btn("New house", "request-reset") : ""}
+              ${btn("Settings", "open-settings")}
+            </div>`
+      }
+      ${styleSwitch(style)}
+    </div>`;
 }
 
-export function renderVaneHallScreen(save: DynastySave, selectedVaultId: string): string {
-  const recentFallen = [...save.roster].reverse().slice(0, 6);
-  const selectedItem = save.vault.find((v) => v.id === selectedVaultId) ?? save.vault[0]!;
-
+function head(title: string, meta: string, actions: string): string {
   return `
-    <div class="screen-center">
-      <div class="ff-win ff-win--ornate" style="padding:13px 18px">
-        <div class="row row--between row--wrap">
-          <div>
-            <h2 class="ff-title" style="font-size:23px">VANE HALL · DYNASTY AGE ${save.dynastyAge}</h2>
-            <div class="stat-pills" style="margin-top:5px">
-              <span class="stat-pill stat-pill--gold">Generation ${save.generation}</span>
-              <span class="stat-pill">Deepest Fl.${save.deepestFloor} / 20</span>
-              <span class="stat-pill stat-pill--cyan">${save.renown} Renown</span>
-              <span class="stat-pill">Vault ${save.vault.length}/${save.vaultCapacity}</span>
-            </div>
-          </div>
-          <div class="row row--wrap">
-            <button class="ff-btn ff-btn--gold" data-action="start-delve">Choose Next Heir (Space)</button>
-            <button class="ff-btn" data-action="open-renown">Renown Shop (U)</button>
-            <button class="ff-btn" data-action="open-tree">Family Tree (T)</button>
-            <button class="ff-btn ff-btn--sm" data-action="back-title">Title (Esc)</button>
-          </div>
-        </div>
+    <header class="head">
+      <div>
+        <h2 class="heading">${title}</h2>
+        <div class="meta">${meta}</div>
       </div>
+      <div class="row">${actions}</div>
+    </header>`;
+}
 
-      <div class="hall-grid">
-        <div class="ff-win ff-win--ornate" style="padding:13px 15px;display:flex;flex-direction:column;gap:10px">
-          <div class="row row--between">
-            <span class="ff-label" style="color:var(--ff-gold)">HEIRLOOM VAULT · SELECT FOR NEXT DELVE</span>
-            <button class="ff-btn ff-btn--sm ff-btn--compact" data-action="export-legend" data-id="${esc(selectedItem.id)}">
-              ${iconSvg("card", "var(--ff-gold)")} Legend Card PNG
-            </button>
-          </div>
-          <div class="ff-divider">❖</div>
-          ${save.vault
-            .map((item) => {
-              const sel = item.id === selectedItem.id;
-              const cls = item.awakening ? "ff-win--awakened" : item.curses.length > 0 ? "ff-win--cursed" : "";
-              return `<button class="ff-win ff-card ${cls} ${sel ? "ff-selected" : ""}" data-action="select-vault" data-id="${esc(item.id)}">
-                ${heirloomDetailsHtml(item)}
-              </button>`;
-            })
-            .join("")}
-        </div>
-
-        <div class="ff-win ff-win--ornate" style="padding:13px 15px;display:flex;flex-direction:column;gap:10px">
-          <div class="row row--between">
-            <span class="ff-label" style="color:var(--ff-gold)">GALLERY OF THE FALLEN</span>
-            ${
-              save.nemeses.length > 0
-                ? `<span class="stat-pill stat-pill--curse">${esc(save.nemeses[0]!.isRival ? "Rival" : "Nemesis")}: ${esc(save.nemeses[0]!.name)}</span>`
-                : `<span class="ff-label">No Active Nemesis</span>`
-            }
-          </div>
-          <div class="ff-divider">❖</div>
-          ${
-            recentFallen.length === 0
-              ? `<div style="padding:26px 12px;text-align:center;color:var(--ff-muted);font-size:14px">
-                  The portrait arches await House Vane's first champion.
-                </div>`
-              : `<div class="fallen-strip">
-                  ${recentFallen
-                    .map(
-                      (h) => `
-                    <div class="fallen-tile">
-                      <div class="portrait-box portrait-box--sm ${h.brokeCurse ? "" : "portrait-box--fallen"}" style="border-color:${CLASSES[h.classId].accentHex}">
-                        <img src="${spriteManifest.getPortraitDataUrl(CLASSES[h.classId].spriteKey)}" alt="${esc(h.name)}" />
-                      </div>
-                      <strong style="font-family:var(--font-serif);font-size:12px;color:${h.brokeCurse ? "var(--ff-gold)" : "#fff"}">${esc(h.name)}</strong>
-                      <span class="ff-label">Gen ${h.generation} · ${esc(CLASSES[h.classId].name)}</span>
-                      <span style="color:var(--ff-muted);font-size:11px">Fl.${h.deepestFloor} · ${esc(h.fellTo)}</span>
-                    </div>`
-                    )
-                    .join("")}
-                </div>`
-          }
-        </div>
+export function renderVaneHallScreen(save: DynastySave, selectedVaultId: string, style: StyleId): string {
+  const fallen = [...save.roster].reverse().slice(0, 6);
+  const selected = save.vault.find((v) => v.id === selectedVaultId) ?? save.vault[0]!;
+  const nemesis = save.nemeses[0];
+  return `
+    <div class="column">
+      ${head(
+        "Vane Hall",
+        `Generation ${save.generation}, deepest floor ${save.deepestFloor}, ${save.renown} renown`,
+        `${btn("Choose heir", "start-delve", "btn--primary btn--big")}`
+      )}
+      <div class="row">
+        ${btn("Renown", "open-renown")}${btn("Family", "open-tree")}
+        ${btn(`${iconSvg("card")} Legend card`, "export-legend", "", `data-id="${esc(selected.id)}"`)}
+        ${btn("Title", "back-title")}
       </div>
-    </div>
-  `;
+      <div class="list">
+        ${save.vault
+          .map(
+            (item) => `
+          <button class="card card--item ${item.id === selected.id ? "is-on" : ""}" data-action="select-vault" data-id="${esc(item.id)}">
+            ${relicBlock(item)}
+          </button>`
+          )
+          .join("")}
+      </div>
+      ${
+        fallen.length
+          ? `<div class="subhead"><span>The fallen</span>${nemesis ? tag(`${nemesis.isRival ? "Rival" : "Nemesis"}: ${nemesis.name}`, "tag--curse") : ""}</div>
+             <div class="fallen">
+              ${fallen
+                .map(
+                  (h) => `
+                <figure>
+                  <img class="portrait ${h.brokeCurse ? "" : "portrait--fallen"}" src="${portraitUrl(CLASSES[h.classId].spriteKey, style)}" alt="" />
+                  <figcaption><b>${esc(h.name)}</b><span>Floor ${h.deepestFloor}, ${esc(h.fellTo)}</span></figcaption>
+                </figure>`
+                )
+                .join("")}
+             </div>`
+          : ""
+      }
+    </div>`;
 }
 
 export function renderRenownShopScreen(save: DynastySave): string {
   return `
-    <div class="screen-center">
-      <div class="ff-win ff-win--ornate" style="padding:12px 16px">
-        <div class="row row--between">
-          <div>
-            <h2 class="ff-title" style="font-size:21px">HOUSE VANE RENOWN</h2>
-            <span class="stat-pill stat-pill--cyan">${save.renown} Renown Available</span>
-          </div>
-          <button class="ff-btn" data-action="back-hall">Back to Hall (Esc)</button>
-        </div>
-      </div>
-
-      <div class="card-grid">
+    <div class="sheet">
+      ${head("Renown", `${save.renown} to spend`, btn("Back", "back-hall"))}
+      <div class="grid">
         ${RENOWN_UNLOCKS.map((u) => {
           const owned = save.unlocks.includes(u.id);
-          const buyable = canBuyUnlock(save, u.id);
+          const disabled = owned || !canBuyUnlock(save, u.id);
           return `
-            <button
-              class="ff-win ff-card ${owned ? "ff-win--awakened" : ""}"
-              data-action="buy-unlock"
-              data-id="${u.id}"
-              ${owned || !buyable ? 'aria-disabled="true"' : ""}
-            >
-              <div class="row row--between">
-                <strong style="font-family:var(--font-serif);color:var(--ff-gold);font-size:15px">${esc(u.name)}</strong>
-                <span class="stat-pill ${owned ? "stat-pill--gold" : "stat-pill--cyan"}">
-                  ${owned ? "UNLOCKED" : `${u.cost} Renown`}
-                </span>
-              </div>
-              <div style="font-size:13px;color:#dbe8ff">${esc(u.summary)}</div>
-            </button>
-          `;
+            <button class="card ${owned ? "is-owned" : ""}" data-action="buy-unlock" data-id="${u.id}" ${disabled ? 'aria-disabled="true"' : ""}>
+              <div class="name">${esc(u.name)}</div>
+              <div>${esc(u.summary)}</div>
+              ${tag(owned ? "Owned" : `${u.cost} renown`, owned ? "tag--gold" : "")}
+            </button>`;
         }).join("")}
       </div>
-    </div>
-  `;
+    </div>`;
 }
 
-export function renderFamilyTreeScreen(save: DynastySave): string {
+export function renderFamilyTreeScreen(save: DynastySave, style: StyleId): string {
   const ordered = [...save.roster].reverse();
   return `
-    <div class="screen-center">
-      <div class="ff-win ff-win--ornate" style="padding:12px 16px">
-        <div class="row row--between">
-          <div>
-            <h2 class="ff-title" style="font-size:21px">LINEAGE OF HOUSE VANE</h2>
-            <span class="ff-label">${save.roster.length} Recorded Heirs · ${save.cursesBroken} Curses Broken</span>
-          </div>
-          <button class="ff-btn" data-action="back-hall">Back to Hall (Esc)</button>
-        </div>
-      </div>
-
-      <div class="ff-win" style="padding:12px 14px">
+    <div class="sheet">
+      ${head("Family", `${save.roster.length} heirs, ${save.cursesBroken} curses broken`, btn("Back", "back-hall"))}
+      <div class="list">
         ${
           ordered.length === 0
-            ? `<div style="padding:20px;text-align:center;color:var(--ff-muted)">No fallen heirs yet.</div>`
-            : `<div class="tree-list">
-                ${ordered
-                  .map(
-                    (h) => `
-                  <div class="tree-row">
-                    <div class="portrait-box portrait-box--sm ${h.brokeCurse ? "" : "portrait-box--fallen"}" style="border-color:${CLASSES[h.classId].accentHex}">
-                      <img src="${spriteManifest.getPortraitDataUrl(CLASSES[h.classId].spriteKey)}" alt="${esc(h.name)}" />
-                    </div>
-                    <div>
-                      <div class="row row--wrap" style="gap:6px">
-                        <strong style="font-family:var(--font-serif);color:${h.brokeCurse ? "var(--ff-gold)" : "#fff"}">Gen ${h.generation} · ${esc(h.name)}</strong>
-                        <span class="stat-pill">${esc(CLASSES[h.classId].name)}</span>
-                        <span class="stat-pill stat-pill--cyan">${esc(BLOODLINES[h.bloodline].name)}${h.inheritedFrom ? ` (from ${esc(h.inheritedFrom)})` : ""}</span>
-                      </div>
-                      <div style="font-size:12px;color:var(--ff-muted);margin-top:3px">
-                        Floor ${h.deepestFloor} · ${h.kills} kills · ${esc(h.fellTo)}${
-                          h.heirloomPassedName ? ` · Passed ${esc(h.heirloomPassedName)}` : ""
-                        }
-                      </div>
-                    </div>
-                    <span class="stat-pill stat-pill--gold">+${h.renownEarned} Renown</span>
-                  </div>`
-                  )
-                  .join("")}
-              </div>`
+            ? `<div class="panel muted">No heirs have fallen yet.</div>`
+            : ordered
+                .map(
+                  (h) => `
+          <div class="panel line">
+            <img class="portrait ${h.brokeCurse ? "" : "portrait--fallen"}" src="${portraitUrl(CLASSES[h.classId].spriteKey, style)}" alt="" />
+            <div class="grow">
+              <div class="name">${esc(h.name)}</div>
+              <div class="muted">Generation ${h.generation} ${esc(CLASSES[h.classId].name)}, ${esc(BLOODLINES[h.bloodline].name)}${h.inheritedFrom ? ` from ${esc(h.inheritedFrom)}` : ""}</div>
+              <div class="muted">Floor ${h.deepestFloor}, ${h.kills} kills, ${esc(h.fellTo)}${h.heirloomPassedName ? `. Passed on ${esc(h.heirloomPassedName)}` : ""}</div>
+            </div>
+            ${tag(`+${h.renownEarned} renown`, "tag--gold")}
+          </div>`
+                )
+                .join("")
         }
       </div>
-    </div>
-  `;
+    </div>`;
 }
 
 export function renderMarriageScreen(save: DynastySave): string {
   return `
-    <div class="screen-center">
-      <div class="ff-win ff-win--ornate" style="padding:12px 16px">
-        <div class="row row--between">
-          <div>
-            <h2 class="ff-title" style="font-size:21px">ALLIANCE OF GENERATION ${save.generation}</h2>
-            <div class="ff-label">Choose a spouse house to shape the next heirs' classes and bloodlines</div>
-          </div>
-          <button class="ff-btn ff-btn--sm" data-action="back-hall">Back (Esc)</button>
-        </div>
-      </div>
-
-      <div class="card-grid">
+    <div class="sheet">
+      ${head("Choose a union", `Generation ${save.generation}`, btn("Back", "back-hall"))}
+      <div class="grid">
         ${MARRIAGE_HOUSE_LIST.map(
-          (house, idx) => `
-          <button class="ff-win ff-win--ornate ff-card" data-action="pick-marriage" data-id="${house.id}">
-            <div class="row row--between">
-              <div class="row" style="gap:7px">
-                ${iconSvg(house.crest, "var(--ff-gold)")}
-                <strong style="font-family:var(--font-serif);color:var(--ff-gold);font-size:16px">${esc(house.name)}</strong>
-              </div>
-              <span class="stat-pill">${idx + 1}</span>
-            </div>
-            <div style="font-size:13px;color:#dce8ff">${esc(house.summary)}</div>
+          (house, i) => `
+          <button class="card" data-action="pick-marriage" data-id="${house.id}">
+            <span class="key">${i + 1}</span>
+            ${iconSvg(house.crest)}
+            <div class="name">${esc(house.name)}</div>
+            <div>${esc(house.summary)}</div>
           </button>`
         ).join("")}
       </div>
-    </div>
-  `;
+    </div>`;
 }
 
 export function renderHeirSelectScreen(
   save: DynastySave,
   candidates: HeirCandidate[],
-  carriedItem: HeirloomItem,
+  carried: HeirloomItem,
   canReroll: boolean,
+  style: StyleId,
   marriageHouse?: MarriageHouseId
 ): string {
+  const house = MARRIAGE_HOUSE_LIST.find((h) => h.id === marriageHouse);
   return `
-    <div class="screen-center">
-      <div class="ff-win ff-win--ornate" style="padding:12px 16px">
-        <div class="row row--between row--wrap">
-          <div>
-            <h2 class="ff-title" style="font-size:21px">CHOOSE HEIR · GENERATION ${save.generation}</h2>
-            <div class="ff-label">
-              Inheriting: <span style="color:var(--ff-gold)">${esc(getHeirloomDisplayName(carriedItem))}</span>
-              ${marriageHouse ? ` · Union with ${esc(marriageHouse)}` : ""}
-            </div>
-          </div>
-          <div class="row">
-            ${canReroll ? `<button class="ff-btn ff-btn--gold ff-btn--sm" data-action="reroll-heirs">Fate's Reroll (R)</button>` : ""}
-            <button class="ff-btn ff-btn--sm" data-action="back-hall">Back (Esc)</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="card-grid">
+    <div class="sheet">
+      ${head(
+        "Choose an heir",
+        `Inherits ${esc(getHeirloomDisplayName(carried))}${house ? `. Union with ${esc(house.name)}` : ""}`,
+        `${canReroll ? btn("Reroll", "reroll-heirs") : ""}${btn("Back", "back-hall")}`
+      )}
+      <div class="grid grid--heirs">
         ${candidates
-          .map((c, idx) => {
+          .map((c, i) => {
             const cls = CLASSES[c.classId];
             const blood = BLOODLINES[c.bloodline];
             return `
-            <button class="ff-win ff-win--ornate ff-card" data-action="pick-heir" data-index="${idx}">
-              <div class="row">
-                <div class="portrait-box" style="border-color:${cls.accentHex}">
-                  <img src="${spriteManifest.getPortraitDataUrl(cls.spriteKey)}" alt="${esc(c.name)}" />
-                </div>
-                <div style="min-width:0;flex:1">
-                  <div class="row row--between">
-                    <strong style="font-family:var(--font-serif);font-size:16px">${esc(c.name)}</strong>
-                    <span class="stat-pill">${idx + 1}</span>
-                  </div>
-                  <div class="row" style="gap:5px;margin-top:3px">
-                    ${iconSvg(cls.badge, cls.accentHex)}
-                    <span style="color:${cls.accentHex};font-weight:700;font-size:14px;letter-spacing:0.06em;text-transform:uppercase">${esc(cls.name)}</span>
-                  </div>
-                  <div style="font-size:12px;color:var(--ff-cyan);margin-top:2px;font-weight:600">
-                    ${esc(blood.name)}${c.inheritedFrom ? ` · from ${esc(c.inheritedFrom)}` : ""}
-                  </div>
-                </div>
-              </div>
-              <div class="ff-divider">❖</div>
-              <div class="stat-pills">${statPillsHtml(c.baseStats)}</div>
-              <div style="font-size:13px;color:#e4eeff"><strong>${esc(cls.passiveName)}:</strong> ${esc(cls.passiveSummary)}</div>
-              <div style="font-size:12px;color:var(--ff-muted)">${esc(blood.summary)}</div>
+            <button class="card card--heir" data-action="pick-heir" data-index="${i}">
+              <span class="key">${i + 1}</span>
+              <img class="portrait portrait--big" src="${portraitUrl(cls.spriteKey, style)}" alt="" />
+              <div class="name">${esc(c.name)}</div>
+              <div class="class-name">${esc(cls.name)}</div>
+              <div class="stats">${stats(c.baseStats, false)}</div>
+              <div><b>${esc(cls.passiveName)}.</b> ${esc(cls.passiveSummary)}</div>
+              <div class="muted">${esc(blood.name)}${c.inheritedFrom ? ` from ${esc(c.inheritedFrom)}` : ""}. ${esc(blood.summary)}</div>
             </button>`;
           })
           .join("")}
       </div>
-    </div>
-  `;
+    </div>`;
 }
 
+const NODE_ICONS: Record<string, string> = {
+  crypt: "skull",
+  ossuary: "crown",
+  shrine: "flame",
+  reliquary: "charm",
+  cursed_altar: "sigil",
+  boss: "crown"
+};
+
 export function renderRouteMapScreen(run: ActiveRunState, rows: RouteChoiceRow[]): string {
-  const currentRow = rows[0]!;
-  const nodeIcons: Record<string, string> = {
-    crypt: "skull",
-    ossuary: "crown",
-    shrine: "flame",
-    reliquary: "charm",
-    cursed_altar: "sigil",
-    boss: "crown"
-  };
-
+  const current = rows[0]!;
   return `
-    <div class="screen-center">
-      <div class="ff-win ff-win--ornate" style="padding:11px 16px">
-        <div class="row row--between row--wrap">
-          <div>
-            <h2 class="ff-title" style="font-size:20px">
-              FLOOR ${run.floor} / 20 · ${run.floor >= 11 ? "THE FLOODED CATACOMBS" : "THE CANDLELIT CRYPT"}
-            </h2>
-            <div class="stat-pills" style="margin-top:4px">
-              <span class="stat-pill">${esc(run.heir.name)} · ${esc(CLASSES[run.heir.classId].name)}</span>
-              <span class="stat-pill stat-pill--gold">HP ${run.hp} / ${run.maxHp}</span>
-              <span class="stat-pill stat-pill--cyan">Charms ${run.charms.length}/3</span>
+    <div class="column">
+      ${head(
+        `Floor ${run.floor}`,
+        `${esc(run.heir.name)}, ${esc(CLASSES[run.heir.classId].name)}. ${run.hp} / ${run.maxHp} health, ${count(run.forgesLeft, "forge")}`,
+        btn(iconSvg("pause"), "open-pause", "", 'aria-label="Pause"')
+      )}
+      <div class="list">
+        ${current.nodes
+          .map(
+            (node, i) => `
+          <button class="card card--route card--${node.type}" data-action="pick-route" data-index="${i}">
+            <span class="key">${i + 1}</span>
+            <span class="route-icon">${iconSvg(NODE_ICONS[node.type] ?? "skull")}</span>
+            <div class="grow">
+              <div class="name">${esc(node.label)}</div>
+              <div>${esc(node.rewardHint)}</div>
+              ${node.enemyPreview.length ? `<div class="muted">${esc(node.enemyPreview.join(", "))}</div>` : ""}
             </div>
-          </div>
-          <button class="ff-btn ff-btn--sm" data-action="open-pause">${iconSvg("pause")} Pause (Esc)</button>
-        </div>
-      </div>
-
-      <div class="ff-win" style="padding:10px 14px">
-        <div class="ff-label" style="margin-bottom:6px;color:var(--ff-gold)">3-FLOOR DESCENT CHART</div>
-        <div class="route-path-preview">
-          ${rows
-            .map(
-              (r, rIdx) => `
-            <div class="route-tier ${rIdx === 0 ? "route-tier--now" : ""}">
-              <span class="ff-label" style="color:${rIdx === 0 ? "var(--ff-gold)" : "var(--ff-muted)"}">
-                ${rIdx === 0 ? `▶ FLOOR ${r.floor} (NOW)` : `FLOOR ${r.floor}`}
-              </span>
-              <div style="font-size:13px;font-weight:600;color:${rIdx === 0 ? "#fff" : "#a8bfe3"}">
-                ${r.nodes.map((n) => esc(n.label)).join("  ·  ")}
-              </div>
-            </div>`
-            )
-            .join("")}
-        </div>
-      </div>
-
-      <div class="card-grid">
-        ${currentRow.nodes
-          .map((node, idx) => {
-            const isCursed = node.type === "cursed_altar";
-            const isBoss = node.type === "boss";
-            return `
-            <button class="ff-win ff-win--ornate ff-card ${isCursed ? "ff-win--cursed" : isBoss ? "ff-win--awakened" : ""}" data-action="pick-route" data-index="${idx}">
-              <div class="row row--between">
-                <div class="row" style="gap:7px">
-                  ${iconSvg(nodeIcons[node.type] ?? "skull", isBoss ? "var(--ff-gold)" : isCursed ? "var(--ff-violet)" : "var(--ff-cyan)")}
-                  <strong style="font-family:var(--font-serif);font-size:16px">${esc(node.label)}</strong>
-                </div>
-                <span class="stat-pill">${idx + 1}</span>
-              </div>
-              <div style="font-size:13px;color:#e2edff">${esc(node.rewardHint)}</div>
-              ${
-                node.enemyPreview.length > 0
-                  ? `<div class="ff-label">Foes: ${esc(node.enemyPreview.join(", "))}</div>`
-                  : `<div class="ff-label" style="color:var(--ff-green)">Sanctuary Chamber</div>`
-              }
-            </button>`;
-          })
+          </button>`
+          )
           .join("")}
       </div>
-
-      <div class="ff-win" style="padding:10px 14px">
-        <div class="ff-label" style="margin-bottom:6px">COMBAT STANCE</div>
-        <div class="row row--wrap" style="gap:8px">
-          ${STANCE_LIST.map(
-            (s) => `
-            <button class="ff-btn ff-btn--sm ${run.stance === s.id ? "ff-selected ff-btn--gold" : ""}" data-action="pick-stance" data-id="${s.id}">
-              ${iconSvg(s.badge)} ${esc(s.name)}
-              <span style="font-weight:500;font-size:11px;opacity:0.86;text-transform:none">— ${esc(s.summary)}</span>
-            </button>`
-          ).join("")}
-        </div>
+      <div class="ahead">
+        ${rows
+          .slice(1)
+          .map((r) => `<div><b>Floor ${r.floor}</b><span>${r.nodes.map((n) => `${iconSvg(NODE_ICONS[n.type] ?? "skull")} ${esc(n.label)}`).join(" ")}</span></div>`)
+          .join("")}
       </div>
-    </div>
-  `;
+      <div class="stances" role="group" aria-label="Stance">
+        ${STANCE_LIST.map(
+          (s) => `
+          <button class="btn btn--stance ${run.stance === s.id ? "is-on" : ""}" data-action="pick-stance" data-id="${s.id}" aria-pressed="${run.stance === s.id}">
+            <span>${iconSvg(s.badge)} ${esc(s.name)}</span>
+            <small>${esc(s.summary)}</small>
+          </button>`
+        ).join("")}
+      </div>
+    </div>`;
+}
+
+/** Segmented bar; the break between lit and dark is a crack. */
+function bar(pct: number, cls: string, segments = 0): string {
+  return `<div class="bar ${cls}" ${segments ? `style="--segments:${segments}"` : ""}><i style="width:${Math.max(0, Math.min(100, pct)).toFixed(1)}%"></i></div>`;
 }
 
 export function renderBattleHud(
-  save: DynastySave,
   run: ActiveRunState,
   session: BattleSession,
   speedMult: number,
+  style: StyleId,
   bannerText?: string
 ): string {
-  const hpPct = Math.max(0, Math.min(100, (session.hero.hp / Math.max(1, session.hero.maxHp)) * 100));
-  const hpClass = hpPct > 50 ? "bar-fill--hp" : hpPct > 25 ? "bar-fill--hp-mid" : "bar-fill--hp-low";
-  const atbPct = Math.max(0, Math.min(100, session.hero.atb * 100));
-  const atbReady = atbPct >= 94;
+  const hero = session.hero;
+  const boss = session.enemies.find((e) => e.isBoss);
   const nemesis = session.enemies.find((e) => e.isNemesis);
-  const cls = CLASSES[run.heir.classId];
-
-  const charmSockets = Array.from({ length: 3 }, (_, i) => {
+  const weapon = run.weapon;
+  const relic = run.relic;
+  const charms = Array.from({ length: 3 }, (_, i) => {
     const c = run.charms[i];
     return c
-      ? `<span class="charm-socket">${iconSvg("charm", "var(--ff-cyan)")} ${esc(c.name)}</span>`
-      : `<span class="charm-socket charm-socket--empty">◇ Empty</span>`;
+      ? `<span class="charm" title="${esc(c.name)}: ${esc(c.summary)}">${iconSvg(c.icon)}</span>`
+      : `<span class="charm charm--empty"></span>`;
   }).join("");
 
   return `
-    <div class="battle-hud">
-      <div class="battle-top">
-        <div class="ff-win equip-ribbon ${run.weapon.awakening ? "ff-win--awakened" : run.weapon.curses.length > 0 ? "ff-win--cursed" : ""}">
-          ${heirloomDetailsHtml(run.weapon, true)}
-        </div>
-
-        <div class="ff-win ff-win--ornate floor-crest">
-          <div class="floor-crest__title">FLOOR ${session.floor} / 20</div>
-          <div class="ff-label">${session.biome === "catacombs" ? "FLOODED CATACOMBS" : "CANDLELIT CRYPT"} · BEST ${Math.max(save.deepestFloor, session.floor)}</div>
-          ${nemesis ? `<div style="font-size:11px;color:var(--ff-gold);font-weight:700;margin-top:2px">★ NEMESIS: ${esc(nemesis.name)}</div>` : ""}
-          <div class="battle-controls">
-            <button class="ff-btn ff-btn--sm ff-btn--compact" data-action="cycle-speed">${iconSvg("speed")} ${speedMult}×</button>
-            <button class="ff-btn ff-btn--sm ff-btn--compact" data-action="open-pause">${iconSvg("pause")} Pause</button>
-          </div>
-        </div>
-
-        <div class="ff-win equip-ribbon equip-ribbon--right ${run.relic.awakening ? "ff-win--awakened" : run.relic.curses.length > 0 ? "ff-win--cursed" : ""}">
-          ${heirloomDetailsHtml(run.relic, true)}
-        </div>
-      </div>
-
+    <div class="hud">
+      <div class="hud-floor">Floor ${session.floor}</div>
       ${
-        bannerText
-          ? `<div class="ff-win ff-win--awakened ff-win--ornate banner-overlay"><h2>${esc(bannerText)}</h2></div>`
+        boss
+          ? `<div class="hud-boss">
+              <div class="name">${esc(boss.name)}</div>
+              ${bar((boss.hp / boss.maxHp) * 100, "bar--boss", 22)}
+            </div>`
           : ""
       }
-
-      <div class="battle-deck">
-        <div class="ff-win battle-cmd-box">
-          <div class="ff-label" style="color:var(--ff-gold)">ENEMY LEDGER</div>
-          ${session.enemies
-            .map((e) => {
-              const epct = Math.max(0, Math.min(100, (e.hp / Math.max(1, e.maxHp)) * 100));
-              return `
-              <div class="enemy-row ${e.alive ? "" : "enemy-row--dead"}">
-                <span style="font-weight:700;color:${e.isBoss ? "var(--ff-gold)" : e.isRival ? "var(--ff-crimson)" : "#fff"};overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
-                  ${e.isBoss ? "♛ " : ""}${esc(e.name)}${e.hexStacks > 0 ? ` [HEX×${e.hexStacks}]` : ""}${e.pendingSpecial ? ` ⚠` : ""}
-                </span>
-                <div class="bar-track"><div class="bar-fill bar-fill--enemy" style="width:${epct}%"></div></div>
-                <span class="ff-num" style="text-align:right;font-weight:700">${e.hp}/${e.maxHp}</span>
-              </div>`;
-            })
-            .join("")}
+      ${nemesis && !boss ? `<div class="hud-boss"><div class="name">${esc(nemesis.name)}</div></div>` : ""}
+      <div class="hud-controls">
+        ${btn(style === "ink" ? "Glass" : "Ink", "toggle-style", "", 'aria-label="Switch visual style"')}
+        ${btn(`${speedMult}×`, "cycle-speed", "", 'aria-label="Battle speed"')}
+        ${btn(iconSvg("pause"), "open-pause", "", 'aria-label="Pause"')}
+      </div>
+      ${bannerText ? `<div class="banner"><span>${esc(bannerText)}</span></div>` : ""}
+      <div class="hud-deck">
+        <div class="hud-hero">
+          <div class="hp"><b>${hero.hp}</b><span>/ ${hero.maxHp}${hero.guardShield > 0 ? ` <em>+${hero.guardShield}</em>` : ""}</span></div>
+          ${bar((hero.hp / hero.maxHp) * 100, (hero.hp / hero.maxHp) > 0.3 ? "bar--hp" : "bar--hp bar--low")}
+          ${bar(hero.atb * 100, "bar--atb")}
+          <div class="who">${esc(run.heir.name)}, ${esc(CLASSES[run.heir.classId].name)}</div>
         </div>
-
-        <div class="ff-win ff-win--ornate battle-cmd-box">
-          <div class="hero-deck-grid">
-            <div class="portrait-box portrait-box--hud" style="border-color:${cls.accentHex}">
-              <img src="${spriteManifest.getPortraitDataUrl(cls.spriteKey)}" alt="${esc(run.heir.name)}" />
+        <div class="hud-heirlooms">
+          <div class="hud-item">
+            <img class="window" src="${heirloomWindowUrl(weapon)}" alt="" />
+            <div>
+              <div class="name">${esc(getHeirloomDisplayName(weapon))}</div>
+              <div class="tags">${itemTags(weapon)}</div>
             </div>
-            <div style="display:flex;flex-direction:column;gap:5px;min-width:0">
-              <div class="row row--between">
-                <div class="row" style="gap:6px;min-width:0">
-                  ${iconSvg(cls.badge, cls.accentHex)}
-                  <strong style="font-family:var(--font-serif);font-size:15px;white-space:nowrap">${esc(run.heir.name)}</strong>
-                  <span class="ff-label">Gen ${run.heir.generation} · ${esc(cls.name)} · ${esc(run.stance)}</span>
-                </div>
-                <span class="ff-num" style="font-weight:700;font-size:15px">
-                  HP ${session.hero.hp}/${session.hero.maxHp}${session.hero.guardShield > 0 ? ` <span style="color:#6cb6ff">(+${session.hero.guardShield})</span>` : ""}
-                </span>
-              </div>
-              <div class="bar-track" style="height:12px"><div class="bar-fill ${hpClass}" style="width:${hpPct}%"></div></div>
-              <div class="row" style="gap:8px">
-                <span class="ff-label" style="width:42px;color:${atbReady ? "#fff" : "var(--ff-cyan)"}">${atbReady ? "READY" : "ATB"}</span>
-                <div class="bar-track" style="height:8px"><div class="bar-fill ${atbReady ? "bar-fill--atb-ready" : "bar-fill--atb"}" style="width:${atbPct}%"></div></div>
-              </div>
-              <div class="charm-sockets">${charmSockets}</div>
+          </div>
+          <div class="hud-item hud-item--relic">
+            <img class="window" src="${heirloomWindowUrl(relic)}" alt="" />
+            <div>
+              <div class="name">${esc(getHeirloomDisplayName(relic))}</div>
+              <div class="tags">${itemTags(relic)}</div>
             </div>
           </div>
         </div>
+        <div class="hud-charms">${charms}</div>
       </div>
-    </div>
-  `;
+    </div>`;
 }
+
+/** What melting `material` into `target` would change. */
+function reforgePreview(target: HeirloomItem, material: HeirloomItem): string {
+  const preview = previewReforge(target, material);
+  return `
+    <div class="muted">Into ${esc(getHeirloomDisplayName(target))}</div>
+    <div class="stats">${stats(preview.gains)}</div>
+    <div class="tags">
+      ${preview.trait ? tag(`${preview.deepensTrait ? "Deepens" : "Gains"} ${effectLabel(preview.trait)}`, "tag--trait") : ""}
+      ${preview.displaced ? tag(`Loses ${effectLabel(preview.displaced)}`, "tag--curse") : ""}
+      ${preview.curses.map((id) => tag(`Curse: ${CURSES[id].name}`, "tag--curse")).join("")}
+    </div>`;
+}
+
+const VERBS: Record<LootOption["kind"], string> = {
+  item: "Reforge",
+  charm: "Take",
+  dark_pact: "Accept",
+  keep: "Rest",
+  purify: "Purify",
+  embrace: "Embrace",
+  heal: "Heal"
+};
 
 export function renderNodeChoiceScreen(
   run: ActiveRunState,
   headerTitle: string,
-  options: LootOption[]
+  options: LootOption[],
+  forged: boolean
 ): string {
+  const canForge = options.some((o) => o.item);
   return `
-    <div class="screen-center">
-      <div class="ff-win ff-win--ornate" style="padding:11px 16px">
-        <div class="row row--between">
-          <div>
-            <h2 class="ff-title" style="font-size:21px">${esc(headerTitle)}</h2>
-            <div class="ff-label">Floor ${run.floor} · HP ${run.hp}/${run.maxHp} · Forges ${run.forgesLeft} · Weapon: ${esc(run.weapon.baseName)} · Relic: ${esc(run.relic.baseName)}</div>
-          </div>
-          <button class="ff-btn ff-btn--sm" data-action="open-pause">Pause (Esc)</button>
-        </div>
-      </div>
-
-      <div class="card-grid">
+    <div class="column ${forged ? "is-forging" : ""}">
+      ${head(
+        esc(canForge ? "Reforge" : headerTitle),
+        `${count(run.forgesLeft, "forge")} left, ${run.hp} / ${run.maxHp} health`,
+        btn(iconSvg("pause"), "open-pause", "", 'aria-label="Pause"')
+      )}
+      <div class="list">
         ${options
-          .map((opt, idx) => {
-            const cls = opt.cursed ? "ff-win--cursed" : opt.item?.rarity === "legendary" ? "ff-win--awakened" : "";
-            return `
-            <button class="ff-win ff-win--ornate ff-card ${cls}" data-action="pick-loot" data-index="${idx}">
-              <div class="row row--between">
-                <div class="row" style="gap:6px">
-                  ${iconSvg(opt.badge, opt.cursed ? "var(--ff-violet)" : "var(--ff-gold)")}
-                  <strong style="font-family:var(--font-serif);font-size:16px">${esc(opt.title)}</strong>
-                </div>
-                <span class="stat-pill">${idx + 1}</span>
-              </div>
-              <div style="font-size:13px;color:#e2edff">${esc(opt.subtitle)}</div>
-              ${
-                opt.item
-                  ? `<div class="ff-divider">❖</div>${reforgePreviewHtml(opt.item.slot === "weapon" ? run.weapon : run.relic, opt.item)}`
-                  : ""
-              }
-            </button>`;
-          })
+          .map(
+            (opt, i) => `
+          <button class="card card--loot ${opt.cursed ? "card--cursed" : ""}" data-action="pick-loot" data-index="${i}">
+            <span class="key">${i + 1}</span>
+            <span class="route-icon">${iconSvg(opt.badge)}</span>
+            <div class="grow">
+              <div class="name">${esc(opt.title)}</div>
+              ${opt.item ? reforgePreview(opt.item.slot === "weapon" ? run.weapon : run.relic, opt.item) : `<div>${esc(opt.subtitle)}</div>`}
+            </div>
+            <span class="verb">${VERBS[opt.kind]}</span>
+          </button>`
+          )
           .join("")}
       </div>
-    </div>
-  `;
+    </div>`;
 }
 
 export function renderGravestoneScreen(
@@ -667,94 +469,50 @@ export function renderGravestoneScreen(
   chosenSlot: ItemSlot | null,
   deepenedNote?: string
 ): string {
-  const cls = CLASSES[run.heir.classId];
   return `
-    <div class="screen-center">
-      <div class="ff-win ff-win--cursed ff-win--ornate" style="padding:15px 20px">
-        <div class="row row--wrap">
-          <div class="portrait-box portrait-box--fallen" style="border-color:${cls.accentHex}">
-            <img src="${spriteManifest.getPortraitDataUrl(cls.spriteKey)}" alt="${esc(run.heir.name)}" />
-          </div>
-          <div style="flex:1">
-            <div class="ff-label" style="color:var(--ff-crimson)">HERE LIES GENERATION ${run.heir.generation} OF HOUSE VANE</div>
-            <h2 class="ff-title" style="font-size:25px">${esc(run.heir.name)} · ${esc(cls.name)}</h2>
-            <div style="font-size:14px;color:#e2edff">
-              Fell on Floor ${run.floor} to <strong>${esc(killerName)}</strong> · ${run.kills} kills
-            </div>
-          </div>
-        </div>
+    <div class="column">
+      ${head(
+        `${esc(run.heir.name)} has fallen`,
+        `Floor ${run.floor}, to ${esc(killerName)}, after ${count(run.kills, "kill")}. Choose what the house keeps.`,
+        ""
+      )}
+      <div class="list">
+        ${(["weapon", "relic"] as const)
+          .map((slot, i) => {
+            const item = slot === "weapon" ? run.weapon : run.relic;
+            const state = chosenSlot === null ? "" : chosenSlot === slot ? "is-on" : "is-lost";
+            return `
+            <button class="card card--item ${state}" data-action="choose-heirloom" data-slot="${slot}">
+              <span class="key">${i + 1}</span>
+              ${relicBlock(item)}
+            </button>`;
+          })
+          .join("")}
       </div>
-
-      <div class="ff-win ff-win--ornate" style="padding:12px 16px">
-        <div class="ff-label" style="margin-bottom:8px;color:var(--ff-gold)">CHOOSE WHICH HEIRLOOM PASSES TO HOUSE VANE (1 OR 2)</div>
-        <div class="card-grid card-grid--2">
-          ${(["weapon", "relic"] as const)
-            .map((slot, idx) => {
-              const item = slot === "weapon" ? run.weapon : run.relic;
-              const isChosen = chosenSlot === slot;
-              const isLost = chosenSlot !== null && chosenSlot !== slot;
-              return `
-              <button
-                class="ff-win ff-card ${isChosen ? "ff-win--awakened ff-selected" : item.curses.length > 0 ? "ff-win--cursed" : ""}"
-                style="${isLost ? "opacity:0.42;filter:grayscale(0.6)" : ""}"
-                data-action="choose-heirloom"
-                data-slot="${slot}"
-              >
-                <div class="row row--between">
-                  <span class="stat-pill ${isChosen ? "stat-pill--gold" : ""}">
-                    ${isChosen ? "★ WILL PASS ON" : isLost ? "LOST TO THE CRYPT" : `PRESS ${idx + 1} TO KEEP`}
-                  </span>
-                </div>
-                ${heirloomDetailsHtml(item)}
-              </button>`;
-            })
-            .join("")}
-        </div>
-      </div>
-
       ${
         chosenSlot
-          ? `<div class="ff-win ff-win--awakened" style="padding:12px 16px">
-              <div class="row row--between row--wrap">
-                <div style="font-size:14px;color:var(--ff-gold);font-weight:600">
-                  ${deepenedNote ? esc(deepenedNote) : "The heirloom returns to Vane Hall with its history etched in steel."}
-                </div>
-                <div class="row">
-                  <button class="ff-btn ff-btn--sm" data-action="export-gravestone-card">
-                    ${iconSvg("card", "var(--ff-gold)")} Legend Card PNG
-                  </button>
-                  <button class="ff-btn ff-btn--gold" data-action="finish-gravestone">Return to Vane Hall (Space)</button>
-                </div>
-              </div>
-            </div>`
+          ? `${deepenedNote ? `<div class="panel">${esc(deepenedNote)}</div>` : ""}
+             <div class="row">
+              ${btn("Pass it on", "finish-gravestone", "btn--primary btn--big")}
+              ${btn(`${iconSvg("card")} Legend card`, "export-gravestone-card")}
+             </div>`
           : ""
       }
-    </div>
-  `;
+    </div>`;
 }
 
 export function renderEndingScreen(save: DynastySave, victorName: string, heirloom: HeirloomItem): string {
-  const recent = save.roster.slice(-8);
   return `
-    <div class="screen-center">
-      <div class="ff-win ff-win--awakened ff-win--ornate" style="padding:22px 26px;text-align:center">
-        <div class="ff-label" style="color:var(--ff-gold)">DYNASTY AGE ${save.dynastyAge - 1} COMPLETE</div>
-        <h1 class="logo-main" style="font-size:40px">THE CURSE IS BROKEN</h1>
-        <div class="ff-divider">❖</div>
-        <p style="font-size:16px;color:#fff;margin:8px 0">
-          <strong>${esc(victorName)}</strong> slew the Heart of the Crypt bearing
-          <strong style="color:var(--ff-gold)">${esc(getHeirloomDisplayName(heirloom))}</strong>.
-        </p>
-        <div class="stat-pills" style="justify-content:center;margin:12px 0">
-          ${recent.map((r) => `<span class="stat-pill">Gen ${r.generation}: ${esc(r.name)} (Fl.${r.deepestFloor})</span>`).join("")}
-        </div>
-        <div class="row" style="justify-content:center;margin-top:16px">
-          <button class="ff-btn" data-action="export-legend" data-id="${esc(heirloom.id)}">${iconSvg("card", "var(--ff-gold)")} Export Legend Card</button>
-          <button class="ff-btn ff-btn--gold" data-action="begin-next-age">Begin Dynasty Age ${save.dynastyAge} (Space)</button>
-        </div>
+    <div class="column">
+      <h1 class="logo">The curse<br />is broken</h1>
+      <div class="panel">${esc(victorName)} slew the Heart of the Crypt carrying ${esc(getHeirloomDisplayName(heirloom))}.</div>
+      <div class="card card--item">${relicBlock(heirloom)}</div>
+      <div class="tags">${save.roster.slice(-8).map((r) => tag(`${r.name}, floor ${r.deepestFloor}`)).join("")}</div>
+      <div class="row">
+        ${btn("Next age", "begin-next-age", "btn--primary btn--big")}
+        ${btn(`${iconSvg("card")} Legend card`, "export-legend", "", `data-id="${esc(heirloom.id)}"`)}
       </div>
-    </div>
-  `;
+    </div>`;
 }
 
 export function renderPauseModal(opts: {
@@ -763,57 +521,48 @@ export function renderPauseModal(opts: {
   sfxVol: number;
   quality: "low" | "med" | "high";
   reducedMotion: boolean;
+  style: StyleId;
 }): string {
+  const volume = (label: string, id: string, v: number) => `
+    <div class="setting">
+      <span>${label} ${Math.round(v * 100)}%</span>
+      <div class="row">${btn("−", `vol-${id}-down`, "", `aria-label="${label} down"`)}${btn("+", `vol-${id}-up`, "", `aria-label="${label} up"`)}</div>
+    </div>`;
   return `
-    <div class="modal-backdrop">
-      <div class="ff-win ff-win--ornate" style="padding:18px 22px;width:min(430px, 94%)">
-        <h2 class="ff-title" style="font-size:21px;margin-bottom:8px">${opts.inRun ? "PAUSED" : "SETTINGS"}</h2>
-        <div class="ff-divider" style="margin-bottom:12px">❖</div>
-
-        <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px">
-          <div class="row row--between">
-            <span class="ff-label">Music Volume (${Math.round(opts.musicVol * 100)}%)</span>
-            <div class="row">
-              <button class="ff-btn ff-btn--sm ff-btn--compact" data-action="vol-music-down">−</button>
-              <button class="ff-btn ff-btn--sm ff-btn--compact" data-action="vol-music-up">+</button>
-            </div>
-          </div>
-
-          <div class="row row--between">
-            <span class="ff-label">SFX Volume (${Math.round(opts.sfxVol * 100)}%)</span>
-            <div class="row">
-              <button class="ff-btn ff-btn--sm ff-btn--compact" data-action="vol-sfx-down">−</button>
-              <button class="ff-btn ff-btn--sm ff-btn--compact" data-action="vol-sfx-up">+</button>
-            </div>
-          </div>
-
-          <div class="row row--between">
-            <span class="ff-label">HD-2D Quality</span>
-            <button class="ff-btn ff-btn--sm ff-btn--compact" data-action="cycle-quality">${opts.quality.toUpperCase()}</button>
-          </div>
-
-          <div class="row row--between">
-            <span class="ff-label">Reduced Motion / Flash</span>
-            <button class="ff-btn ff-btn--sm ff-btn--compact" data-action="toggle-reduced-motion">${opts.reducedMotion ? "ON" : "OFF"}</button>
-          </div>
-        </div>
-
-        <div class="row row--wrap" style="justify-content:center">
-          <button class="ff-btn ff-btn--gold" data-action="resume-game">Resume (Esc)</button>
-          ${opts.inRun ? `<button class="ff-btn ff-btn--danger" data-action="abandon-run">Abandon Run</button>` : ""}
-          <button class="ff-btn" data-action="return-title">Title</button>
+    <div class="modal">
+      <div class="panel panel--modal">
+        <h2 class="heading">${opts.inRun ? "Paused" : "Settings"}</h2>
+        ${volume("Music", "music", opts.musicVol)}
+        ${volume("Sound", "sfx", opts.sfxVol)}
+        <div class="setting"><span>Quality</span>${btn(opts.quality, "cycle-quality", "btn--cap")}</div>
+        <div class="setting"><span>Reduced motion and flashes</span>${btn(opts.reducedMotion ? "On" : "Off", "toggle-reduced-motion")}</div>
+        <div class="setting"><span>Style</span>${styleSwitch(opts.style)}</div>
+        <div class="row row--end">
+          ${btn("Resume", "resume-game", "btn--primary")}
+          ${opts.inRun ? btn("Abandon run", "abandon-run", "btn--danger") : ""}
+          ${btn("Title", "return-title")}
         </div>
       </div>
-    </div>
-  `;
+    </div>`;
+}
+
+export function renderLegendModal(url: string, name: string): string {
+  return `
+    <div class="modal">
+      <div class="panel panel--modal panel--legend">
+        <img src="${url}" alt="Legend card for ${esc(name)}" />
+        <div class="row row--end">
+          <a class="btn" href="${url}" download="${esc(name.replace(/[^a-z0-9]+/gi, "-"))}.png"><span>Save image</span></a>
+          ${btn("Close", "close-legend", "btn--primary")}
+        </div>
+      </div>
+    </div>`;
 }
 
 export function renderTipBanner(tipText: string): string {
   return `
-    <div class="ff-win tip-banner">
-      <span style="color:var(--ff-gold);font-weight:700;letter-spacing:0.08em">TIP:</span>
-      <span style="flex:1">${esc(tipText)}</span>
-      <button class="ff-btn ff-btn--sm ff-btn--compact" data-action="dismiss-tip">Got it</button>
-    </div>
-  `;
+    <div class="tip">
+      <span class="grow">${esc(tipText)}</span>
+      ${btn("Got it", "dismiss-tip")}
+    </div>`;
 }

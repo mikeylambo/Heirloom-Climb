@@ -2,180 +2,91 @@ import { AWAKENINGS, TITLES } from "../sim/data/cursesTitles";
 import { EFFECT_LABELS } from "../sim/data/items";
 import { computeHeirloomStats, describeCurseSummary, getHeirloomDisplayName, itemEffects } from "../sim/heirloom";
 import type { HeirloomItem } from "../sim/types";
+import { paintHeirloomWindow, paintItemGlyph } from "./glassArt";
 
-/**
- * Generates a shareable FF/Gothic "Legend Card" PNG of a storied heirloom
- * with its stats, titles, awakening, curses, and bearer lineage.
- */
+const BODY = "'Archivo', system-ui, sans-serif";
+const NAME = "'Grenze Gotisch', Georgia, serif";
+const NUM = "'Big Shoulders', 'Archivo', sans-serif";
+
+const count = (n: number, word: string, plural = "s"): string => `${n} ${n === 1 ? word : word + plural}`;
+
+/** A shareable card: the heirloom's window beside everything that has happened to it. */
 export function renderLegendCardCanvas(item: HeirloomItem, dynastyAge: number): HTMLCanvasElement {
   const w = 780;
-  const h = 440;
+  const h = 460;
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d")!;
 
-  // Classic FF/PSO royal blue-to-obsidian gradient background
-  const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, "#10205c");
-  bg.addColorStop(0.55, "#0a1238");
-  bg.addColorStop(1, "#06081a");
-  ctx.fillStyle = bg;
+  ctx.fillStyle = "#0b0a14";
   ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = "#ff4d6d";
+  ctx.beginPath();
+  ctx.moveTo(244, 0);
+  ctx.lineTo(262, 0);
+  ctx.lineTo(214, h);
+  ctx.lineTo(196, h);
+  ctx.fill();
+  paintHeirloomWindow(ctx, 26, 56, 180, 340, item);
+  paintItemGlyph(ctx, item, 116, 236, 270);
 
-  // Subtle gothic corner glow
-  const glow = ctx.createRadialGradient(w * 0.84, h * 0.25, 10, w * 0.84, h * 0.25, 220);
-  glow.addColorStop(0, item.awakening ? "rgba(245, 208, 97, 0.35)" : item.curses.length > 0 ? "rgba(182, 102, 255, 0.32)" : "rgba(108, 182, 255, 0.22)");
-  glow.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, w, h);
+  const left = 280;
+  const width = w - left - 28;
+  let y = 56;
+  const line = (text: string, font: string, color: string, gap: number) => {
+    ctx.font = font;
+    ctx.fillStyle = color;
+    ctx.fillText(text, left, y, width);
+    y += gap;
+  };
 
-  // Outer double FF border
-  ctx.strokeStyle = item.awakening ? "#f5d061" : item.curses.length > 0 ? "#c678ff" : "#dce9ff";
-  ctx.lineWidth = 4;
-  ctx.strokeRect(10, 10, w - 20, h - 20);
-  ctx.strokeStyle = "rgba(255,255,255,0.28)";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(18, 18, w - 36, h - 36);
-
-  // Header
-  ctx.fillStyle = "#9fc3ff";
-  ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText(`HEIRLOOM CLIMB · HOUSE VANE · DYNASTY AGE ${dynastyAge}`, 36, 48);
-
-  const displayName = getHeirloomDisplayName(item);
-  ctx.fillStyle = item.awakening ? "#ffe07d" : item.rarity === "legendary" ? "#ffd269" : "#ffffff";
-  ctx.font = "700 30px Georgia, 'Times New Roman', serif";
-  ctx.fillText(displayName, 36, 86, w - 72);
-
-  // Rarity / Slot / Kills pill line
-  ctx.fillStyle = "#b8d0ff";
-  ctx.font = "600 15px 'Segoe UI', system-ui, sans-serif";
-  ctx.fillText(
-    `${item.rarity.toUpperCase()} ${item.slot.toUpperCase()}  ·  ${item.kills} KILLS  ·  ${item.bearers.length} BEARER${item.bearers.length === 1 ? "" : "S"}  ·  ${item.bossKills} BOSSES SLAIN`,
-    36,
-    114
+  line(getHeirloomDisplayName(item), `700 38px ${NAME}`, item.awakening ? "#ffd23f" : "#f6f3ea", 28);
+  line(
+    [count(item.kills, "kill"), count(item.bearers.length, "bearer"), count(item.bossKills, "boss", "es")].join(", "),
+    `700 15px ${BODY}`,
+    "#b9b4d6",
+    42
   );
 
-  // Divider
-  ctx.fillStyle = "rgba(176, 206, 255, 0.28)";
-  ctx.fillRect(36, 128, w - 72, 1.5);
-
-  // Stats grid
   const stats = computeHeirloomStats(item);
-  const statPairs: [string, number][] = [
-    ["POW", stats.pow],
-    ["VIT", stats.vit],
-    ["SPD", stats.spd],
-    ["DEF", stats.def],
-    ["CRIT", stats.crit],
-    ["RES", stats.res]
-  ];
-  let sx = 36;
-  for (const [label, val] of statPairs) {
-    ctx.fillStyle = "rgba(8, 16, 48, 0.85)";
-    ctx.fillRect(sx, 144, 110, 52);
-    ctx.strokeStyle = "rgba(160, 198, 255, 0.4)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(sx, 144, 110, 52);
-    ctx.fillStyle = "#8cb4f5";
-    ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillText(label, sx + 12, 164);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "700 20px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillText(val >= 0 ? `+${val}` : `${val}`, sx + 12, 188);
-    sx += 118;
-  }
+  const pairs: [string, number][] = [["Power", stats.pow], ["Vitality", stats.vit], ["Speed", stats.spd], ["Defence", stats.def], ["Crit", stats.crit], ["Resist", stats.res]];
+  pairs.forEach(([label, value], i) => {
+    const x = left + i * 78;
+    ctx.fillStyle = "#f6f3ea";
+    ctx.font = `900 34px ${NUM}`;
+    ctx.fillText(`${value}`, x, y);
+    ctx.fillStyle = "#b9b4d6";
+    ctx.font = `500 12px ${BODY}`;
+    ctx.fillText(label, x, y + 16);
+  });
+  y += 46;
 
-  // Left column: Awakening, Effect, Titles, Curses
-  let y = 224;
-  if (item.awakening) {
-    const aw = AWAKENINGS[item.awakening];
-    ctx.fillStyle = "#ffe07d";
-    ctx.font = "700 16px Georgia, serif";
-    ctx.fillText(`★ AWAKENING: ${aw.name}`, 36, y);
-    ctx.fillStyle = "#e8e3d5";
-    ctx.font = "13px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillText(aw.summary, 36, y + 19, 360);
-    y += 46;
-  }
-
+  if (item.awakening) line(AWAKENINGS[item.awakening].name, `700 20px ${NAME}`, "#ffd23f", 24);
   const effects = itemEffects(item);
-  if (effects.length > 0) {
-    ctx.fillStyle = "#6ef5ed";
-    ctx.font = "600 14px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillText(`◆ ${effects.map((t) => EFFECT_LABELS[t.id](t.value)).join(" · ")}`, 36, y, 360);
-    y += 24;
-  }
-
+  if (effects.length) line(effects.map((t) => EFFECT_LABELS[t.id](t.value)).join(", "), `700 14px ${BODY}`, "#9be8cf", 22);
   const forgings = item.forgings ?? [];
-  if (forgings.length > 0) {
-    ctx.fillStyle = "#e8e3d5";
-    ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
-    const recent = forgings.slice(-3).map((f) => f.material).join(" · ");
-    ctx.fillText(`FORGED FROM ${forgings.length}: ${recent}`, 36, y, 360);
-    y += 24;
-  }
-
-  if (item.titles.length > 0) {
-    ctx.fillStyle = "#f2cf66";
-    ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
-    const titleNames = item.titles.map((t) => TITLES[t]?.label ?? t).join(" · ");
-    ctx.fillText(`TITLES: ${titleNames}`, 36, y, 360);
-    y += 24;
-  }
-
+  if (forgings.length) line(`Forged from ${forgings.slice(-4).map((f) => f.material).join(", ")}`, `500 14px ${BODY}`, "#f6f3ea", 22);
+  if (item.titles.length) line(item.titles.map((t) => TITLES[t]?.label ?? t).join(", "), `700 14px ${BODY}`, "#ffd23f", 22);
   const curses = describeCurseSummary(item);
-  if (curses.length > 0) {
-    ctx.fillStyle = "#d99cff";
-    ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillText(`CURSES: ${curses.join(" · ")}`, 36, y, 360);
-    y += 24;
+  if (curses.length) line(curses.join(", "), `700 14px ${BODY}`, "#ff8da1", 22);
+
+  y += 12;
+  const bearers = item.bearers.slice(-5);
+  if (bearers.length === 0) line("Not yet carried.", `500 14px ${BODY}`, "#b9b4d6", 20);
+  for (const b of bearers) {
+    if (y > h - 46) break;
+    line(
+      b.fellTo ? `${b.name} fell on floor ${b.deepestFloor} to ${b.fellTo}` : `${b.name} broke the curse on floor ${b.deepestFloor}`,
+      `500 14px ${BODY}`,
+      "#f6f3ea",
+      21
+    );
   }
 
-  if (item.sanctifiedCount > 0) {
-    ctx.fillStyle = "#fff0a8";
-    ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillText(`SANCTIFIED: +${item.sanctifiedCount} Purified Rites`, 36, y);
-  }
-
-  // Right column: Lineage of Bearers
-  ctx.fillStyle = "rgba(5, 10, 32, 0.72)";
-  ctx.fillRect(420, 212, 324, 190);
-  ctx.strokeStyle = "rgba(160, 198, 255, 0.35)";
-  ctx.strokeRect(420, 212, 324, 190);
-
-  ctx.fillStyle = "#f5d061";
-  ctx.font = "700 14px Georgia, serif";
-  ctx.fillText("LINEAGE OF BEARERS", 436, 236);
-
-  const recentBearers = item.bearers.slice(-6);
-  if (recentBearers.length === 0) {
-    ctx.fillStyle = "#8ea6d1";
-    ctx.font = "italic 13px 'Segoe UI', system-ui, sans-serif";
-    ctx.fillText("Unblooded — awaits its first Vane heir.", 436, 264);
-  } else {
-    let by = 262;
-    for (const b of recentBearers) {
-      ctx.fillStyle = "#e8f1ff";
-      ctx.font = "600 13px 'Segoe UI', system-ui, sans-serif";
-      ctx.fillText(`Gen ${b.generation} · ${b.name} (${b.classId})`, 436, by, 294);
-      ctx.fillStyle = "#9ab4de";
-      ctx.font = "11px 'Segoe UI', system-ui, sans-serif";
-      const fate = b.fellTo ? `Fell Fl.${b.deepestFloor} to ${b.fellTo}` : `Broke Curse on Fl.${b.deepestFloor}`;
-      ctx.fillText(fate, 446, by + 14, 284);
-      by += 26;
-    }
-  }
-
+  ctx.fillStyle = "#6d6890";
+  ctx.font = `700 13px ${BODY}`;
+  ctx.textAlign = "right";
+  ctx.fillText(`Heirloom Climb, dynasty age ${dynastyAge}`, w - 28, h - 22);
   return canvas;
-}
-
-export function downloadLegendCardPng(item: HeirloomItem, dynastyAge: number): void {
-  const canvas = renderLegendCardCanvas(item, dynastyAge);
-  const link = document.createElement("a");
-  const slug = item.baseName.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  link.download = `heirloom-legend-${slug}.png`;
-  link.href = canvas.toDataURL("image/png");
-  link.click();
 }

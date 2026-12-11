@@ -6,18 +6,13 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#07050f" />
+    <meta name="theme-color" content="#0b0a14" />
     <title>Heirloom Climb</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;900&family=Rajdhani:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
   </head>
   <body>
     <div id="app">
-      <canvas id="game-canvas" aria-label="Heirloom Climb HD-2D Arena"></canvas>
+      <canvas id="stage-ink" class="stage" aria-hidden="true" hidden></canvas>
+      <canvas id="stage-glass" class="stage" aria-hidden="true" hidden></canvas>
       <div id="overhead-layer" aria-hidden="true"></div>
       <div id="floating-layer" aria-hidden="true"></div>
       <div id="ui" role="application" aria-label="Heirloom Climb Interface"></div>

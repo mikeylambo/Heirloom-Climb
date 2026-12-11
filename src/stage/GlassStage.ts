@@ -1,0 +1,731 @@
+import * as THREE from "three";
+import { createLook, type LookKit } from "@slu/web-shell/look/three";
+import { FeelDirector } from "@slu/web-shell/feel";
+import { boundsOf, glassGrad, paintPart } from "../art/figures/paint";
+import type { Part, PartId } from "../art/figures/rig";
+import { BIOME_GLASS, paintHeirloomWindow, paintItemGlyph, windowCanvas } from "../art/glassArt";
+import type { BiomeId, CombatantState, HeirloomItem } from "../sim/types";
+import { Actor, FIGURE_UNIT, HERO_MARK, enemyMark, PORTRAIT_SPREAD } from "./actors";
+import { BokehDofPass } from "./BokehDofPass";
+import type { Quality, Stage } from "./types";
+import { WaterPlane } from "./WaterPlane";
+
+/** Texture pixels per figure unit. */
+const TEX = 1.7;
+const PAD = 8;
+
+interface PartTexture {
+  map: THREE.CanvasTexture;
+  width: number;
+  height: number;
+  /** Centre of the cut-out, in figure units. */
+  cx: number;
+  cy: number;
+}
+
+interface ActorView {
+  actor: Actor;
+  root: THREE.Group;
+  joints: Map<PartId, THREE.Group>;
+  rest: Map<PartId, THREE.Vector3>;
+  materials: THREE.MeshStandardMaterial[];
+  blob: THREE.Mesh;
+}
+
+interface Shard {
+  mesh: THREE.Mesh;
+  velocity: THREE.Vector3;
+  spin: THREE.Vector3;
+  age: number;
+  life: number;
+}
+
+const partCache = new Map<string, PartTexture>();
+
+function canvasTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+function drawTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  draw(canvas.getContext("2d")!);
+  return canvasTexture(canvas);
+}
+
+function partTexture(spriteKey: string, tint: Parameters<typeof paintPart>[3], part: Part): PartTexture {
+  const key = `${spriteKey}:${part.id}`;
+  let found = partCache.get(key);
+  if (!found) {
+    const b = boundsOf(part.panes);
+    const w = b.x1 - b.x0 + PAD * 2;
+    const h = b.y1 - b.y0 + PAD * 2;
+    const map = drawTexture(Math.ceil(w * TEX), Math.ceil(h * TEX), (g) => {
+      g.scale(TEX, TEX);
+      g.translate(PAD - b.x0, PAD - b.y0);
+      paintPart(g, part, "glass", tint, true);
+      paintPart(g, part, "glass", tint, false);
+    });
+    found = { map, width: w, height: h, cx: (b.x0 + b.x1) / 2, cy: (b.y0 + b.y1) / 2 };
+    partCache.set(key, found);
+  }
+  return found;
+}
+
+/** HD-2D: jointed stained-glass figures in a real room, lit through the windows. */
+export class GlassStage implements Stage {
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.2, 90);
+  private readonly look: LookKit;
+  private readonly feel: FeelDirector;
+  private readonly dof = new BokehDofPass();
+  private readonly water = new WaterPlane(30, 16);
+  private readonly views = new Map<string, ActorView>();
+  private shards: Shard[] = [];
+  private readonly room = new THREE.Group();
+  private readonly forgeGroup = new THREE.Group();
+  private readonly windows: THREE.Mesh[] = [];
+  private readonly shafts: THREE.Mesh[] = [];
+  private readonly spots: THREE.SpotLight[] = [];
+  private readonly candles: { light: THREE.PointLight | null; flame: THREE.Mesh; phase: number }[] = [];
+  private readonly motes: THREE.Points;
+  private readonly hemi: THREE.HemisphereLight;
+  private readonly rim: THREE.DirectionalLight;
+  private readonly flare: THREE.PointLight;
+  private readonly telegraphRing: THREE.Mesh;
+  private forgeWindow: THREE.Mesh | null = null;
+  private forgeKey = "";
+  private mode: "showcase" | "battle" | "forge" = "showcase";
+  private telegraph: string | null = null;
+  private biome: BiomeId = "crypt";
+  private elapsed = 0;
+  private punch = 0;
+  private forgeHit = 0;
+  private width = 1280;
+  private height = 720;
+  private quality: Quality = "high";
+  private reducedMotion = false;
+
+  constructor(canvas: HTMLCanvasElement, onAudio: (eventId: string) => void) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.scene.background = new THREE.Color("#06060c");
+    this.scene.fog = new THREE.Fog("#090916", 16, 44);
+
+    this.look = createLook({ renderer: this.renderer, scene: this.scene, camera: this.camera, particles: 500 });
+    const post = this.look.post.tuned.values;
+    post.bloomThreshold = 0.82;
+    post.bloomStrength = 0.5;
+    post.bloomRadius = 0.5;
+    post.vignetteAmount = 0.55;
+    post.grainAmount = 0.02;
+    post.saturation = 1.04;
+    this.look.post.composer.passes.splice(2, 0, this.dof);
+
+    this.feel = new FeelDirector({
+      vfx: (id, ctx) => this.look.play(id, ctx),
+      post: (id, amount) => this.look.pulse(id, amount),
+      flash: (token, amount) => this.look.post.flashColor(token, amount),
+      audio: onAudio
+    });
+
+    this.hemi = new THREE.HemisphereLight("#4a548f", "#0c0910", 0.8);
+    this.rim = new THREE.DirectionalLight("#8fa8ff", 1.3);
+    this.rim.position.set(-3, 5, -4);
+    const key = new THREE.DirectionalLight("#ffe6c4", 1.9);
+    key.position.set(4, 6, 8);
+    this.flare = new THREE.PointLight("#ffd98a", 0, 6);
+    this.scene.add(this.hemi, this.rim, key, this.flare);
+
+    this.buildRoom();
+    this.scene.add(this.room, this.forgeGroup, this.water.mesh);
+    this.buildForgeProps();
+
+    const ring = new THREE.RingGeometry(1.0, 1.35, 8);
+    ring.rotateX(-Math.PI / 2);
+    this.telegraphRing = new THREE.Mesh(
+      ring,
+      new THREE.MeshBasicMaterial({ color: "#ff3b52", transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    this.telegraphRing.visible = false;
+    this.scene.add(this.telegraphRing);
+
+    const count = 260;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 16;
+      pos[i * 3 + 1] = Math.random() * 6.5;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 9 - 1;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    this.motes = new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({ color: "#d8c9a0", size: 0.03, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })
+    );
+    this.scene.add(this.motes);
+    this.applyBiome();
+  }
+
+  /* ── room ───────────────────────────────────────────────────────────── */
+
+  private buildRoom(): void {
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const stone = drawTexture(1024, 1024, (g) => {
+      g.fillStyle = "#07070b";
+      g.fillRect(0, 0, 1024, 1024);
+      for (let y = 0; y < 8; y++) {
+        for (let x = -1; x < 6; x++) {
+          const v = 66 + rnd() * 36;
+          const left = x * 204 + (y % 2) * 102 + 4;
+          g.fillStyle = `rgb(${v},${v},${v + 12})`;
+          g.fillRect(left, y * 128 + 4, 196, 120);
+          for (let i = 0; i < 120; i++) {
+            g.fillStyle = `rgba(0,0,0,${rnd() * 0.25})`;
+            g.fillRect(left + 2 + rnd() * 190, y * 128 + 6 + rnd() * 114, 2 + rnd() * 5, 2 + rnd() * 3);
+          }
+        }
+      }
+    });
+    stone.wrapS = stone.wrapT = THREE.RepeatWrapping;
+    stone.repeat.set(4, 6);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(44, 60), new THREE.MeshStandardMaterial({ map: stone, roughness: 0.55, metalness: 0.15 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.z = 12;
+    floor.receiveShadow = true;
+    const wall = new THREE.Mesh(new THREE.PlaneGeometry(44, 22), new THREE.MeshStandardMaterial({ color: "#161624", roughness: 0.92 }));
+    wall.position.set(0, 10, -6);
+    wall.receiveShadow = true;
+    this.room.add(floor, wall);
+
+    const pillarMat = new THREE.MeshStandardMaterial({ color: "#2a2a3c", roughness: 0.75 });
+    const pillar = (x: number, z: number, r: number) => {
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.08, 14, 8), pillarMat);
+      shaft.position.set(x, 7, z);
+      shaft.castShadow = shaft.receiveShadow = true;
+      this.room.add(shaft);
+      for (const y of [0.18, 5.4]) {
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.5, r * 1.5, 0.34, 8), pillarMat);
+        collar.position.set(x, y, z);
+        this.room.add(collar);
+      }
+    };
+    for (const x of [-10.5, -7.5, -4.5, -1.5, 1.5, 4.5, 7.5, 10.5]) pillar(x, -5.4, 0.34);
+    pillar(-6.6, 1.2, 0.44);
+    pillar(6.8, 1.0, 0.44);
+
+    const shaftTex = drawTexture(64, 256, (g) => {
+      const v = g.createLinearGradient(0, 0, 0, 256);
+      v.addColorStop(0, "rgba(255,255,255,0.9)");
+      v.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = v;
+      g.fillRect(0, 0, 64, 256);
+      g.globalCompositeOperation = "destination-in";
+      const h = g.createLinearGradient(0, 0, 64, 0);
+      h.addColorStop(0, "rgba(0,0,0,0)");
+      h.addColorStop(0.5, "rgba(0,0,0,1)");
+      h.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = h;
+      g.fillRect(0, 0, 64, 256);
+    });
+
+    [-9, -6, -3, 0, 3, 6, 9].forEach((x) => {
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.95, 4.4),
+        new THREE.MeshBasicMaterial({ transparent: true, color: new THREE.Color(0.78, 0.78, 0.86), fog: false })
+      );
+      mesh.position.set(x, 2.7, -5.88);
+      this.windows.push(mesh);
+      const shaft = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.8, 8.5),
+        new THREE.MeshBasicMaterial({ map: shaftTex, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      shaft.position.set(x * 0.88, 2.4, -3.3);
+      shaft.rotation.x = -0.65;
+      this.shafts.push(shaft);
+      this.room.add(mesh, shaft);
+    });
+
+    for (const [x, target] of [[-3.5, -2.2], [3.5, 2.4], [0, 0]] as const) {
+      const spot = new THREE.SpotLight("#ffffff", x === 0 ? 48 : 85, 30, x === 0 ? 0.52 : 0.46, 0.5, 1.2);
+      spot.position.set(x, 7.2, -4);
+      spot.target.position.set(target, 0, x === 0 ? 1.6 : 0.7);
+      spot.castShadow = true;
+      spot.shadow.mapSize.set(1024, 1024);
+      spot.shadow.bias = -0.0005;
+      this.spots.push(spot);
+      this.scene.add(spot, spot.target);
+    }
+
+    const wax = new THREE.MeshStandardMaterial({ color: "#d9ccaa", emissive: "#3a2a10" });
+    const candle = (x: number, z: number, h: number, lit: boolean) => {
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, h, 8), wax);
+      body.position.set(x, h / 2, z);
+      const flame = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.1, 0.7) }));
+      flame.scale.y = 2;
+      flame.position.set(x, h + 0.12, z);
+      let light: THREE.PointLight | null = null;
+      if (lit) {
+        light = new THREE.PointLight("#ff9a3c", 8, 7);
+        light.position.set(x, h + 0.4, z);
+        this.room.add(light);
+      }
+      this.room.add(body, flame);
+      this.candles.push({ light, flame, phase: x * 3 + z });
+    };
+    candle(-4.9, 2.6, 0.9, true);
+    candle(-4.5, 3.1, 0.55, false);
+    candle(5.0, 2.4, 0.85, true);
+    candle(4.6, 3.0, 0.5, false);
+    candle(-4.4, -3.8, 1.1, false);
+    candle(4.4, -3.8, 1.1, false);
+  }
+
+  private applyBiome(): void {
+    const palette = BIOME_GLASS[this.biome];
+    const flooded = this.biome === "catacombs";
+    const maps = this.windows.map((_, i) => canvasTexture(windowCanvas(256, 578, palette, i + (flooded ? 40 : 3))));
+    this.windows.forEach((w, i) => {
+      const mat = w.material as THREE.MeshBasicMaterial;
+      mat.map?.dispose();
+      mat.map = maps[i]!;
+      mat.needsUpdate = true;
+    });
+    this.spots.forEach((spot, i) => {
+      // The light thrown on the floor is brighter than the glass itself.
+      const source = maps[i * 2 + 1]!.image as HTMLCanvasElement;
+      const bright = drawTexture(source.width, source.height, (g) => {
+        g.filter = "brightness(2) saturate(0.85)";
+        g.drawImage(source, 0, 0);
+      });
+      spot.map?.dispose();
+      spot.map = bright;
+    });
+    const hues = flooded ? ["#3fd0b8", "#4a7de0", "#7fe0c8"] : ["#4a6bff", "#ff4560", "#e8a838"];
+    this.shafts.forEach((s, i) => (s.material as THREE.MeshBasicMaterial).color.set(hues[i % 3]!));
+    this.hemi.color.set(flooded ? "#2f7d8c" : "#4a548f");
+    this.rim.color.set(flooded ? "#6ee8dc" : "#8fa8ff");
+    this.scene.fog!.color.set(flooded ? "#041419" : "#090916");
+    this.water.setVisible(flooded);
+  }
+
+  private buildForgeProps(): void {
+    const iron = new THREE.MeshStandardMaterial({ color: "#2c2f3a", metalness: 0.7, roughness: 0.35 });
+    for (const [w, h, d, y] of [[1.0, 0.35, 0.7, 0.18], [0.5, 0.35, 0.45, 0.5], [1.55, 0.28, 0.6, 0.8]] as const) {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), iron);
+      block.position.set(0, y, 0.9);
+      block.castShadow = block.receiveShadow = true;
+      this.forgeGroup.add(block);
+    }
+    const ember = new THREE.PointLight("#ff7a2a", 14, 5);
+    ember.position.set(0, 1.4, 1.5);
+    this.forgeGroup.add(ember);
+    this.forgeGroup.visible = false;
+  }
+
+  /* ── actors ─────────────────────────────────────────────────────────── */
+
+  private mount(actor: Actor): ActorView {
+    const { figure, tint, scale } = actor.entry;
+    const k = FIGURE_UNIT * scale;
+    const root = new THREE.Group();
+    const joints = new Map<PartId, THREE.Group>();
+    const rest = new Map<PartId, THREE.Vector3>();
+    const materials: THREE.MeshStandardMaterial[] = [];
+    const byId = new Map(figure.parts.map((p) => [p.id, p]));
+    for (const part of figure.parts) joints.set(part.id, new THREE.Group());
+
+    figure.parts.forEach((part, order) => {
+      const joint = joints.get(part.id)!;
+      const parent = part.parent ? byId.get(part.parent)! : null;
+      const origin = parent ? parent.pivot : [0, 0];
+      const local = new THREE.Vector3(part.pivot[0] - origin[0]!, -(part.pivot[1] - origin[1]!), 0);
+      joint.position.copy(local);
+      rest.set(part.id, local);
+      (part.parent ? joints.get(part.parent)! : root).add(joint);
+      if (part.panes.length === 0) return;
+
+      const tex = partTexture(actor.spriteKey, tint ?? "hero", part);
+      const material = new THREE.MeshStandardMaterial({
+        map: tex.map,
+        emissive: "#ffffff",
+        emissiveMap: tex.map,
+        emissiveIntensity: 0.68,
+        roughness: 0.42,
+        metalness: 0.15,
+        alphaTest: 0.5,
+        side: THREE.DoubleSide
+      });
+      materials.push(material);
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(tex.width, tex.height), material);
+      mesh.position.set(tex.cx - part.pivot[0], -(tex.cy - part.pivot[1]), order * 1.6);
+      mesh.castShadow = true;
+      mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex.map, alphaTest: 0.5 });
+      joint.add(mesh);
+    });
+
+    root.scale.set(k * actor.facing, k, k);
+    root.position.set(actor.mark.x * this.spread, 0, actor.mark.z);
+    const blob = new THREE.Mesh(
+      new THREE.CircleGeometry(0.7 * scale, 24),
+      new THREE.MeshBasicMaterial({ color: "#000000", transparent: true, opacity: 0.55, depthWrite: false })
+    );
+    blob.rotation.x = -Math.PI / 2;
+    blob.scale.y = 0.36;
+    blob.position.set(actor.mark.x * this.spread, 0.055, actor.mark.z);
+    this.scene.add(root, blob);
+    return { actor, root, joints, rest, materials, blob };
+  }
+
+  private clearActors(): void {
+    for (const view of this.views.values()) {
+      this.scene.remove(view.root, view.blob);
+      view.root.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.geometry.dispose();
+          o.customDepthMaterial?.dispose();
+        }
+      });
+      for (const m of view.materials) m.dispose();
+      view.blob.geometry.dispose();
+      (view.blob.material as THREE.Material).dispose();
+    }
+    this.views.clear();
+  }
+
+  private reset(mode: "showcase" | "battle" | "forge"): void {
+    this.mode = mode;
+    this.clearActors();
+    this.telegraph = null;
+    this.telegraphRing.visible = false;
+    this.forgeGroup.visible = mode === "forge";
+    if (this.forgeWindow) this.forgeWindow.visible = mode === "forge";
+    this.forgeHit = 0;
+    this.frame();
+  }
+
+  setBiome(biome: BiomeId): void {
+    if (biome === this.biome) return;
+    this.biome = biome;
+    this.applyBiome();
+  }
+
+  setShowcaseActor(spriteKey: string): void {
+    this.reset("showcase");
+    this.views.set("hero", this.mount(new Actor("hero", spriteKey, { x: 0, z: 0.5 }, 1)));
+    this.frame();
+  }
+
+  setForge(item: HeirloomItem): void {
+    if (this.mode !== "forge") this.reset("forge");
+    const key = JSON.stringify([item.id, item.bearers.length, item.forgings?.length, item.titles, item.curses, item.awakening]);
+    if (key === this.forgeKey && this.forgeWindow) return;
+    this.forgeKey = key;
+    const map = drawTexture(400, 620, (g) => {
+      paintHeirloomWindow(g, 20, 14, 360, 590, item);
+      paintItemGlyph(g, item, 200, 318, 440);
+    });
+    if (!this.forgeWindow) {
+      this.forgeWindow = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.1, 4.8),
+        new THREE.MeshBasicMaterial({ transparent: true, color: new THREE.Color(0.95, 0.95, 1), fog: false })
+      );
+      this.scene.add(this.forgeWindow);
+    }
+    const mat = this.forgeWindow.material as THREE.MeshBasicMaterial;
+    mat.map?.dispose();
+    mat.map = map;
+    mat.needsUpdate = true;
+    this.forgeWindow.visible = true;
+    this.frame();
+  }
+
+  playForge(): void {
+    this.forgeHit = 1;
+    const at = this.forgeGroup.position.clone().add(new THREE.Vector3(0, 1.05, 1.2));
+    this.burst(at, ["#ffd23f", "#ff8a2a", "#fff1bd"], 46, 4.2, 0.09);
+    this.flare.position.copy(at);
+    this.flare.intensity = 40;
+    if (!this.reducedMotion) this.punch = 1;
+    this.feel.impact("hit.heavy", { position: at });
+  }
+
+  syncBattleActors(hero: CombatantState, enemies: CombatantState[]): void {
+    this.reset("battle");
+    this.views.set(hero.id, this.mount(Actor.forUnit(hero, HERO_MARK)));
+    enemies.forEach((e, i) => this.views.set(e.id, this.mount(Actor.forUnit(e, enemyMark(i, enemies.length)))));
+  }
+
+  setBossTelegraph(unitId: string | null): void {
+    if (this.telegraph) this.views.get(this.telegraph)?.actor.play("idle");
+    this.telegraph = unitId;
+    const view = unitId ? this.views.get(unitId) : undefined;
+    this.telegraphRing.visible = !!view;
+    if (view) {
+      view.actor.play("windup");
+      this.telegraphRing.position.set(view.actor.mark.x * this.spread, 0.07, view.actor.mark.z);
+    }
+  }
+
+  private chest(view: ActorView, at = 0.62): THREE.Vector3 {
+    return new THREE.Vector3(view.root.position.x, view.actor.height * at, view.actor.mark.z + 0.35);
+  }
+
+  private shardColors(view: ActorView): string[] {
+    const tint = view.actor.entry.tint ?? "hero";
+    return [glassGrad("cloth", tint)[0], glassGrad("metalHi", tint)[0], glassGrad("accent", tint)[0], glassGrad("glow", tint)[1], glassGrad("bone", tint)[0]];
+  }
+
+  /** Broken glass. */
+  private burst(at: THREE.Vector3, colors: string[], count: number, speed: number, size: number): void {
+    for (let i = 0; i < count; i++) {
+      const s = size * (0.5 + Math.random() * 1.6);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute([0, s * 1.5, 0, -s * 0.7, -s * 0.5, 0, s * 0.8, -s * 0.2, 0], 3));
+      const color = new THREE.Color(colors[i % colors.length]!).multiplyScalar(1.5);
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true }));
+      mesh.position.copy(at).add(new THREE.Vector3((Math.random() - 0.5) * 0.4, (Math.random() - 0.5) * 0.7, (Math.random() - 0.5) * 0.3));
+      const a = Math.random() * Math.PI * 2;
+      const v = speed * (0.35 + Math.random());
+      this.shards.push({
+        mesh,
+        velocity: new THREE.Vector3(Math.cos(a) * v, Math.sin(a) * v + speed * 0.35, (Math.random() - 0.3) * v * 0.6),
+        spin: new THREE.Vector3(Math.random() * 9, Math.random() * 9, Math.random() * 9),
+        age: 0,
+        life: 0.55 + Math.random() * 0.6
+      });
+      this.scene.add(mesh);
+    }
+  }
+
+  playAttackVisual(attackerId: string, targetId: string, heavy: boolean, crit: boolean): void {
+    if (this.telegraph === attackerId) this.setBossTelegraph(null);
+    const attacker = this.views.get(attackerId);
+    const target = this.views.get(targetId);
+    if (!attacker || !target) return;
+    const big = crit || heavy;
+    attacker.actor.attack(target.actor);
+    target.actor.hit(crit ? 1.5 : heavy ? 1.1 : 0.6);
+    const at = this.chest(target);
+    this.burst(at, this.shardColors(target), big ? 30 : 12, big ? 4.4 : 2.8, big ? 0.12 : 0.08);
+    this.flare.position.copy(at).add(new THREE.Vector3(0, 0, 0.6));
+    this.flare.intensity = big ? 30 : 14;
+    if (!this.reducedMotion) this.punch = Math.max(this.punch, big ? 1 : 0.35);
+    this.feel.impact(big ? "hit.heavy" : "hit.light", { position: at });
+  }
+
+  playHeal(unitId: string): void {
+    const view = this.views.get(unitId);
+    if (!view) return;
+    view.actor.heal = 1;
+    this.look.vfx.play("fx.shockwave.ring", { position: this.chest(view, 0.3), scale: 0.7, tint: "soul" });
+  }
+
+  playTitleBurst(): void {
+    const hero = this.views.get("hero");
+    if (!hero) return;
+    this.look.vfx.play("fx.shockwave.ring", { position: this.chest(hero), scale: 1.6, tint: "highlight" });
+    this.look.post.pulse("bloom.flare", 0.8);
+  }
+
+  /** The figure comes apart pane by pane. */
+  playDeathVisual(unitId: string, isBoss: boolean): void {
+    if (this.telegraph === unitId) this.setBossTelegraph(null);
+    const view = this.views.get(unitId);
+    if (!view) return;
+    view.actor.die();
+    const colors = this.shardColors(view);
+    for (const at of [0.2, 0.45, 0.7, 0.92]) this.burst(this.chest(view, at), colors, isBoss ? 34 : 13, isBoss ? 4.6 : 3, isBoss ? 0.16 : 0.12);
+    if (isBoss || unitId === "hero") this.feel.impact("hit.kill", { position: this.chest(view) });
+  }
+
+  playVictoryCelebration(): void {
+    this.views.get("hero")?.actor.play("victory");
+    this.playTitleBurst();
+  }
+
+  projectUnitHeadToScreen(unitId: string): { x: number; y: number } | null {
+    const view = this.views.get(unitId);
+    if (!view) return null;
+    const p = new THREE.Vector3(view.root.position.x, view.actor.height + 0.12, view.actor.mark.z).project(this.camera);
+    if (p.z > 1) return null;
+    return { x: (p.x * 0.5 + 0.5) * this.width, y: (-p.y * 0.5 + 0.5) * this.height };
+  }
+
+  /* ── camera ─────────────────────────────────────────────────────────── */
+
+  private spread = 1;
+  private cameraBase = new THREE.Vector3(0, 3.1, 12);
+  private cameraTarget = new THREE.Vector3(0, 1.55, 0);
+
+  /** Fit the fight (about 10.4 units wide, 6 tall) into whatever shape the screen is. */
+  private frame(): void {
+    const aspect = this.width / this.height;
+    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    this.spread = aspect < 1 ? PORTRAIT_SPREAD : 1;
+    const distance = Math.max(3.05 / tan, (aspect < 1 ? 3.9 : 5.3) / (tan * aspect));
+    this.cameraBase.set(0, 1.55 + distance * 0.135, distance);
+    this.camera.aspect = aspect;
+    // Portrait screens push the action up so menus and HUD sit underneath it.
+    if (aspect < 1) this.camera.setViewOffset(this.width, this.height, 0, this.height * (this.mode === "battle" ? 0.06 : 0.34), this.width, this.height);
+    else this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
+    if (this.scene.fog) {
+      (this.scene.fog as THREE.Fog).near = distance + 5;
+      (this.scene.fog as THREE.Fog).far = distance + 32;
+    }
+
+    const halfH = distance * tan;
+    const halfW = halfH * aspect;
+    const wide = aspect > 1;
+    const x = wide ? -halfW * 0.6 : 0;
+    const y = wide ? 2.55 : 2.2;
+    const size = wide ? 1 : Math.min(1, (halfH * 0.5) / 4.8);
+    if (this.mode === "showcase") {
+      const hero = this.views.get("hero");
+      if (hero) {
+        hero.actor.mark.x = x;
+        hero.blob.position.x = x;
+      }
+    }
+    this.forgeGroup.position.set(x, 0, 0);
+    this.forgeGroup.visible = this.mode === "forge" && wide;
+    if (this.forgeWindow) {
+      this.forgeWindow.position.set(x, y, 0);
+      this.forgeWindow.scale.setScalar(size);
+    }
+  }
+
+  resize(width: number, height: number, dpr = 1): void {
+    this.width = width;
+    this.height = height;
+    const ratio = Math.min(dpr, this.quality === "high" ? 1.75 : this.quality === "med" ? 1.25 : 1);
+    this.look.resize(width, height, ratio);
+    this.dof.setResolution(width * ratio, height * ratio);
+    this.frame();
+  }
+
+  setQuality(quality: Quality): void {
+    this.quality = quality;
+    this.look.post.tuned.values.quality = quality;
+    this.look.post.tuned.values.bloom = quality !== "low";
+    this.renderer.shadowMap.enabled = quality !== "low";
+    for (const s of this.shafts) s.visible = quality !== "low";
+    this.resize(this.width, this.height, window.devicePixelRatio || 1);
+  }
+
+  setAccessibility(opts: { reducedMotion: boolean; flashes: number }): void {
+    this.reducedMotion = opts.reducedMotion;
+    this.look.setAccessibility({ reducedMotion: opts.reducedMotion, flashes: opts.flashes });
+  }
+
+  /* ── frame ──────────────────────────────────────────────────────────── */
+
+  stepAndRender(realDt: number): { simDt: number; presentationDt: number } {
+    const step = this.feel.step(Math.min(realDt, 0.05));
+    const dt = step.presentationDt;
+    this.elapsed += dt;
+    const still = this.reducedMotion;
+    this.punch = Math.max(0, this.punch - dt * 4);
+    this.forgeHit = Math.max(0, this.forgeHit - dt * 1.8);
+    this.flare.intensity *= Math.exp(-14 * dt);
+
+    for (const view of this.views.values()) {
+      const { actor } = view;
+      actor.step(dt);
+      const pose = actor.pose(this.elapsed, still);
+      for (const [id, joint] of view.joints) {
+        const rest = view.rest.get(id)!;
+        const pp = pose[id];
+        // Figure space has y down; the scene has y up, so offsets and turns invert.
+        joint.position.set(rest.x + (pp?.dx ?? 0), rest.y - (pp?.dy ?? 0), 0);
+        joint.rotation.z = -(pp?.rot ?? 0);
+      }
+      view.root.position.x = actor.x * this.spread;
+      view.root.position.y = actor.hover(this.elapsed, still);
+      view.blob.position.x = actor.x * this.spread;
+      const gone = actor.deadFor > 0.08;
+      view.root.visible = !gone;
+      view.blob.visible = !gone;
+      for (const m of view.materials) {
+        m.emissiveIntensity = 0.68 + actor.flash * 1.6 + actor.heal * 0.5;
+        m.emissive.setRGB(1 - actor.heal * 0.5, 1, 1 - actor.heal * 0.35);
+      }
+    }
+
+    for (const s of this.shards) {
+      s.age += dt;
+      s.velocity.y -= 9 * dt;
+      s.mesh.position.addScaledVector(s.velocity, dt);
+      if (s.mesh.position.y < 0.07) {
+        s.mesh.position.y = 0.07;
+        s.velocity.set(s.velocity.x * 0.4, Math.abs(s.velocity.y) * 0.25, s.velocity.z * 0.4);
+        s.spin.multiplyScalar(0.5);
+      }
+      s.mesh.rotation.x += s.spin.x * dt;
+      s.mesh.rotation.y += s.spin.y * dt;
+      s.mesh.rotation.z += s.spin.z * dt;
+      (s.mesh.material as THREE.MeshBasicMaterial).opacity = Math.min(1, (s.life - s.age) * 3);
+      if (s.age >= s.life) {
+        this.scene.remove(s.mesh);
+        s.mesh.geometry.dispose();
+        (s.mesh.material as THREE.Material).dispose();
+      }
+    }
+    this.shards = this.shards.filter((s) => s.age < s.life);
+
+    for (const c of this.candles) {
+      const f = still ? 0 : Math.sin(this.elapsed * 9 + c.phase) * 0.6 + Math.sin(this.elapsed * 23 + c.phase * 2) * 0.4;
+      c.flame.scale.set(1 + f * 0.12, 2 + f * 0.4, 1);
+      if (c.light) c.light.intensity = 8 * (1 + f * 0.16);
+    }
+    if (this.telegraphRing.visible) {
+      this.telegraphRing.rotation.y = this.elapsed * 2.2;
+      this.telegraphRing.scale.setScalar(1 + Math.sin(this.elapsed * 11) * 0.1);
+    }
+    if (this.mode === "forge" && this.forgeWindow) {
+      (this.forgeWindow.material as THREE.MeshBasicMaterial).color.setScalar(0.74 + this.forgeHit * 1.4);
+    }
+    if (!still) {
+      const pos = this.motes.geometry.getAttribute("position") as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        let y = pos.getY(i) + dt * 0.16;
+        if (y > 6.5) y = 0.2;
+        pos.setXY(i, pos.getX(i) + Math.sin(this.elapsed + i) * dt * 0.07, y);
+      }
+      pos.needsUpdate = true;
+    }
+    if (this.biome === "catacombs") this.water.update(this.elapsed);
+
+    const sway = still ? 0 : 1;
+    const sx = this.feel.shake.offset.x * 0.4 * sway;
+    const sy = this.feel.shake.offset.y * 0.4 * sway;
+    this.camera.position.set(
+      this.cameraBase.x + Math.sin(this.elapsed * 0.31) * 0.14 * sway + sx,
+      this.cameraBase.y + Math.cos(this.elapsed * 0.23) * 0.05 * sway + sy,
+      this.cameraBase.z * (1 - this.punch * 0.03)
+    );
+    this.camera.lookAt(this.cameraTarget.x + sx * 0.4, this.cameraTarget.y + sy * 0.4, this.cameraTarget.z);
+
+    this.dof.setParams({ enabled: this.quality === "high", blurRadius: 2.6, focusY: this.mode === "forge" ? 0.55 : 0.42, focusBand: 0.24 });
+    this.look.update(dt);
+    this.look.render();
+    return { simDt: step.simDt, presentationDt: dt };
+  }
+
+  dispose(): void {
+    this.clearActors();
+    this.water.dispose();
+    this.look.dispose();
+    this.renderer.dispose();
+  }
+}

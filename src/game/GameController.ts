@@ -12,9 +12,10 @@ import {
   createStrategyAssembly,
   installMobileViewportPolicy
 } from "@slu/web-shell";
-import { downloadLegendCardPng } from "../art/LegendCardExport";
+import { renderLegendCardCanvas } from "../art/LegendCardExport";
 import { SemanticAudio } from "../audio/SemanticAudio";
-import { HD2DStage } from "../hd2d";
+import { StageHost } from "../stage/StageHost";
+import type { StyleId } from "../stage/types";
 import { createBattleSession, stepBattle, type BattleSession } from "../sim/combat";
 import { CLASSES } from "../sim/data/classes";
 import {
@@ -35,6 +36,7 @@ import type {
   CombatEvent,
   DynastySave,
   HeirCandidate,
+  HeirloomItem,
   ItemSlot,
   LootOption,
   MarriageHouseId,
@@ -48,6 +50,7 @@ import {
   renderFamilyTreeScreen,
   renderGravestoneScreen,
   renderHeirSelectScreen,
+  renderLegendModal,
   renderMarriageScreen,
   renderNodeChoiceScreen,
   renderPauseModal,
@@ -57,6 +60,32 @@ import {
   renderTitleScreen,
   renderVaneHallScreen
 } from "../ui/RenderScreens";
+import { morph } from "../ui/morph";
+
+/** localStorage throws in some private and embedded contexts; fall back to memory. */
+let storageCache: Storage | null = null;
+function safeStorage(): Storage {
+  if (storageCache) return storageCache;
+  try {
+    const probe = "heirloom-climb:probe";
+    window.localStorage.setItem(probe, "1");
+    window.localStorage.removeItem(probe);
+    storageCache = window.localStorage;
+  } catch {
+    const memory = new Map<string, string>();
+    storageCache = {
+      get length() {
+        return memory.size;
+      },
+      clear: () => memory.clear(),
+      key: (i: number) => [...memory.keys()][i] ?? null,
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => void memory.set(k, v),
+      removeItem: (k: string) => void memory.delete(k)
+    };
+  }
+  return storageCache;
+}
 
 type ScreenState =
   | "title"
@@ -80,7 +109,7 @@ const FIRST_RUN_TIPS: Record<string, string> = {
 };
 
 export class GameController {
-  readonly stage: HD2DStage;
+  readonly stage: StageHost;
   readonly audio: SemanticAudio;
   readonly shell: SLUWebShell<any>;
   readonly floats: FloatingTextLayer;
@@ -118,11 +147,14 @@ export class GameController {
   private lastFrameTime = performance.now();
   private hudThrottle = 0;
   private gamepadCooldown = 0;
+  private forgeDelay = 0;
+  private legend: { url: string; name: string } | null = null;
+  private renderedKey = "";
 
   private constructor(
     private readonly uiRoot: HTMLElement,
     private readonly overheadRoot: HTMLElement,
-    stage: HD2DStage,
+    stage: StageHost,
     audio: SemanticAudio,
     shell: SLUWebShell<any>,
     floats: FloatingTextLayer,
@@ -144,13 +176,13 @@ export class GameController {
   }
 
   static async boot(
-    canvas: HTMLCanvasElement,
+    canvases: Record<StyleId, HTMLCanvasElement>,
     overheadRoot: HTMLElement,
     floatingRoot: HTMLElement,
     uiRoot: HTMLElement
   ): Promise<GameController> {
     installMobileViewportPolicy({});
-    const storage = new BrowserStorage("heirloom-climb");
+    const storage = new BrowserStorage("heirloom-climb", safeStorage());
     const settings = SettingsStore.core(storage);
     await settings.load();
 
@@ -160,13 +192,10 @@ export class GameController {
     const audioLifecycle = new AudioLifecycleCoordinator(audio);
     audioLifecycle.installVisibility();
 
-    const stage = new HD2DStage({
-      canvas,
-      onAudio: (eventId) => audio.playSfx(eventId)
-    });
+    const stage = new StageHost(canvases, (eventId) => audio.playSfx(eventId));
 
     const adapter = new ThreeAdapter({
-      onResize: (w, h, dpr) => stage.resize(w, h, dpr),
+      onResize: (w, h, dpr) => stage.resize(w, h, dpr ?? 1),
       onSuspend: () => audioLifecycle.setGamePaused(true),
       onResume: () => audioLifecycle.setGamePaused(false),
       onDispose: () => stage.dispose()
@@ -182,7 +211,7 @@ export class GameController {
     await shell.boot();
 
     const platform = new BrowserPlatform();
-    platform.onResize((w, h, dpr) => stage.resize(w, h, dpr));
+    platform.onResize((w, h, dpr) => stage.resize(w, h, dpr ?? 1));
 
     const inputFamily = new BrowserInputFamilyDetector({
       onChange: (family) => shell.production.glyphs.setFamily(family)
@@ -190,7 +219,7 @@ export class GameController {
     inputFamily.attach();
 
     // Load persisted dynasty save
-    const rawSave = window.localStorage.getItem(SAVE_STORAGE_KEY);
+    const rawSave = safeStorage().getItem(SAVE_STORAGE_KEY);
     const { save } = deserializeDynasty(rawSave);
     const floats = new FloatingTextLayer(floatingRoot);
 
@@ -200,7 +229,7 @@ export class GameController {
   private persistSave(): void {
     this.save.seed = this.rng.currentSeed;
     try {
-      window.localStorage.setItem(SAVE_STORAGE_KEY, serializeDynasty(this.save));
+      safeStorage().setItem(SAVE_STORAGE_KEY, serializeDynasty(this.save));
     } catch {
       /* Ignore storage quota errors in restricted private contexts */
     }
@@ -236,7 +265,7 @@ export class GameController {
     });
 
     this.uiRoot.addEventListener("mouseover", (ev) => {
-      const target = (ev.target as HTMLElement | null)?.closest<HTMLElement>(".ff-btn, .ff-card");
+      const target = (ev.target as HTMLElement | null)?.closest<HTMLElement>(".btn, .card");
       if (target && target !== document.activeElement) {
         this.audio.playSfx("ui.cursor", { volume: 0.45 });
       }
@@ -258,8 +287,16 @@ export class GameController {
   }
 
   private handleKeyDown(ev: KeyboardEvent): void {
+    // Let a focused button handle its own Enter/Space.
+    if ((ev.key === " " || ev.key === "Enter") && ev.target instanceof HTMLButtonElement) return;
+    if (this.forgeDelay > 0) return;
     if (ev.key === "Escape") {
       ev.preventDefault();
+      if (this.legend) {
+        this.legend = null;
+        this.render();
+        return;
+      }
       if (this.paused) {
         this.paused = false;
         this.audio.playSfx("ui.back");
@@ -449,20 +486,25 @@ export class GameController {
         break;
       case "export-legend": {
         const item = this.save.vault.find((v) => v.id === el.dataset.id) ?? this.save.vault[0];
-        if (item) {
-          downloadLegendCardPng(item, this.save.dynastyAge);
-          this.audio.playSfx("ui.confirm");
-        }
+        if (item) this.openLegend(item);
         break;
       }
       case "export-gravestone-card": {
         if (this.run && this.gravestoneChoice) {
-          const item = this.gravestoneChoice === "weapon" ? this.run.weapon : this.run.relic;
-          downloadLegendCardPng(item, this.save.dynastyAge);
-          this.audio.playSfx("ui.confirm");
+          this.openLegend(this.gravestoneChoice === "weapon" ? this.run.weapon : this.run.relic);
         }
         break;
       }
+      case "close-legend":
+        this.legend = null;
+        this.render();
+        break;
+      case "set-style":
+        this.setStyle(el.dataset.styleId === "ink" ? "ink" : "glass");
+        break;
+      case "toggle-style":
+        this.setStyle(this.stage.style === "ink" ? "glass" : "ink");
+        break;
       case "open-renown":
         this.screen = "renown_shop";
         this.audio.playSfx("ui.confirm");
@@ -550,6 +592,23 @@ export class GameController {
         this.render();
         break;
     }
+  }
+
+  private openLegend(item: HeirloomItem): void {
+    this.legend = {
+      url: renderLegendCardCanvas(item, this.save.dynastyAge).toDataURL("image/png"),
+      name: getHeirloomDisplayName(item)
+    };
+    this.audio.playSfx("ui.confirm");
+    this.render();
+  }
+
+  private setStyle(style: StyleId): void {
+    this.stage.setStyle(style);
+    this.floats.clear();
+    this.audio.playSfx("ui.cursor");
+    this.renderedKey = "";
+    this.render();
   }
 
   private resetDynasty(): void {
@@ -642,9 +701,10 @@ export class GameController {
     this.audio.playSfx("ui.confirm");
 
     if (node.type === "shrine" || node.type === "reliquary" || node.type === "cursed_altar") {
-      this.nodeChoiceTitle = node.label.toUpperCase();
+      this.nodeChoiceTitle = node.label;
       this.nodeOptions = generateNodeChoices(this.rng, this.run, node);
       this.screen = "node_choice";
+      this.showForge();
       this.maybeShowTip("node_choice");
       this.render();
       return;
@@ -666,33 +726,59 @@ export class GameController {
     this.render();
   }
 
+  private showHeir(): void {
+    if (!this.run) return;
+    this.stage.setShowcaseActor(CLASSES[this.run.heir.classId].spriteKey);
+  }
+
   private cycleSpeed(): void {
     this.speedMult = this.speedMult === 1 ? 2 : this.speedMult === 2 ? 3 : 1;
     this.audio.playSfx("ui.cursor");
     this.render();
   }
 
-  private pickLootOption(index: number): void {
+  private showForge(): void {
     if (!this.run) return;
+    const onlyRelic = this.nodeOptions.some((o) => o.item) && this.nodeOptions.every((o) => !o.item || o.item.slot === "relic");
+    this.stage.setForge(onlyRelic ? this.run.relic : this.run.weapon);
+  }
+
+  private pickLootOption(index: number): void {
+    if (!this.run || this.forgeDelay > 0) return;
     const opt = this.nodeOptions[index];
     if (!opt) return;
     const res = applyLootChoice(this.run, opt, this.rng);
     this.audio.playSfx(res.awakened ? "heirloom.awaken" : "ui.confirm");
     if (res.awakened) {
-      this.showBanner(`★ AWAKENED: ${res.awakened}`, 2.4);
-      this.stage.playTitleBurst();
+      this.showBanner(`Awakened: ${res.awakened}`, 2.4);
+      this.stage.current.playTitleBurst();
     }
 
+    if (opt.kind === "item" && opt.item) {
+      // Hold on the heirloom while the strike lands and its window takes the new pane.
+      this.stage.setForge(opt.item.slot === "weapon" ? this.run.weapon : this.run.relic);
+      this.stage.current.playForge();
+      this.audio.playSfx("heirloom.title");
+      this.forgeDelay = 1.1;
+      this.render();
+      return;
+    }
+    this.advanceFloor();
+  }
+
+  private advanceFloor(): void {
+    if (!this.run) return;
     this.run.floor += 1;
     const nextIsBoss = this.run.floor === 5 || this.run.floor === 10 || this.run.floor === 15 || this.run.floor === 20;
     healBetweenFloors(this.run, nextIsBoss);
     this.run.routeMap = generateRouteRows(this.rng, this.run.floor, 3);
     this.screen = "route_map";
+    this.showHeir();
 
     if (this.run.floor === 11) {
       this.stage.setBiome("catacombs");
       this.audio.playMusic("catacomb_battle");
-      this.showBanner("THE FLOODED CATACOMBS", 2.2);
+      this.showBanner("The flooded catacombs", 2.2);
     }
     this.render();
   }
@@ -703,6 +789,7 @@ export class GameController {
     this.lastSuccession = null;
     this.battle = null;
     this.screen = "gravestone";
+    if (this.run) this.stage.setForge(this.run.weapon);
     this.audio.playSfx("combat.hero_death");
     this.audio.playMusic("title_hall");
     this.maybeShowTip("gravestone");
@@ -712,6 +799,7 @@ export class GameController {
   private chooseGravestoneSlot(slot: ItemSlot): void {
     if (!this.run) return;
     this.gravestoneChoice = slot;
+    this.stage.setForge(slot === "weapon" ? this.run.weapon : this.run.relic);
     this.audio.playSfx("heirloom.choose");
     this.render();
   }
@@ -749,12 +837,12 @@ export class GameController {
         case "battle.start":
           if (ev.nemesisBanner) this.showBanner(ev.nemesisBanner, 2.4);
           else if (ev.rivalBanner) this.showBanner(ev.rivalBanner, 2.3);
-          else if (ev.isBoss) this.showBanner(`BOSS · FLOOR ${ev.floor}`, 2.1);
+          else if (ev.isBoss) this.showBanner(`Boss, floor ${ev.floor}`, 2.1);
           break;
         case "attack": {
-          this.stage.playAttackVisual(ev.attackerId, ev.targetId, Boolean(ev.heavy), ev.crit);
+          this.stage.current.playAttackVisual(ev.attackerId, ev.targetId, Boolean(ev.heavy), ev.crit);
           this.audio.playSfx(ev.crit ? "combat.crit" : "combat.hit", { pitch: ev.attackerId === "hero" ? 1.05 : 0.85 });
-          const p = this.stage.projectUnitHeadToScreen(ev.targetId);
+          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
           if (p) {
             this.floats.spawn(p.x, p.y, ev.crit ? `${ev.damage}!` : `${ev.damage}`, {
               color: ev.crit ? "#ffe36e" : ev.targetId === "hero" ? "#ff5c72" : "#ffffff",
@@ -765,9 +853,9 @@ export class GameController {
           break;
         }
         case "counter": {
-          this.stage.playAttackVisual(ev.attackerId, ev.targetId, true, false);
+          this.stage.current.playAttackVisual(ev.attackerId, ev.targetId, true, false);
           this.audio.playSfx("combat.counter");
-          const p = this.stage.projectUnitHeadToScreen(ev.targetId);
+          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
           if (p) {
             this.floats.spawn(p.x, p.y, `${ev.damage}`, { color: "#6cb6ff", crit: true });
             this.floats.spawn(p.x, p.y - 22, ev.label, { color: "#6cb6ff", label: true });
@@ -775,14 +863,14 @@ export class GameController {
           break;
         }
         case "thorns": {
-          const p = this.stage.projectUnitHeadToScreen(ev.targetId);
+          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
           if (p) this.floats.spawn(p.x, p.y, `${ev.damage}`, { color: "#ff9f5a" });
           break;
         }
         case "heal": {
-          this.stage.getActor(ev.targetId)?.triggerHeal();
+          this.stage.current.playHeal(ev.targetId);
           this.audio.playSfx("combat.heal", { volume: 0.65 });
-          const p = this.stage.projectUnitHeadToScreen(ev.targetId);
+          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
           if (p) {
             this.floats.spawn(p.x, p.y, `+${ev.amount}`, { color: "#63f2a5" });
             if (ev.label) this.floats.spawn(p.x, p.y - 20, ev.label, { color: "#63f2a5", label: true });
@@ -790,61 +878,61 @@ export class GameController {
           break;
         }
         case "dot": {
-          const p = this.stage.projectUnitHeadToScreen(ev.targetId);
+          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
           const col = ev.kind === "bloodthirst" ? "#ff4d6d" : ev.kind === "poison" ? "#76e07d" : "#c678ff";
           if (p) this.floats.spawn(p.x, p.y, `-${ev.damage}`, { color: col });
           break;
         }
         case "status": {
-          const p = this.stage.projectUnitHeadToScreen(ev.targetId);
+          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
           if (p) this.floats.spawn(p.x, p.y - 18, ev.label, { color: ev.color, label: true });
           break;
         }
         case "boss.windup":
-          this.stage.setBossTelegraph(ev.attackerId);
+          this.stage.current.setBossTelegraph(ev.attackerId);
           this.audio.playSfx("combat.boss_windup");
-          this.showBanner(`⚠ ${ev.specialName.toUpperCase()}!`, 1.1);
+          this.showBanner(`${ev.specialName}!`, 1.1);
           break;
         case "boss.special": {
-          this.stage.playAttackVisual(ev.attackerId, ev.targetId, true, true);
+          this.stage.current.playAttackVisual(ev.attackerId, ev.targetId, true, true);
           this.audio.playSfx("combat.boss_special");
-          const p = this.stage.projectUnitHeadToScreen(ev.targetId);
+          const p = this.stage.current.projectUnitHeadToScreen(ev.targetId);
           if (p) {
             this.floats.spawn(p.x, p.y, `${ev.damage}!`, { color: "#ff425e", crit: true });
-            this.floats.spawn(p.x, p.y - 24, ev.specialName.toUpperCase(), { color: "#ff9f45", label: true });
+            this.floats.spawn(p.x, p.y - 24, ev.specialName, { color: "#ff9f45", label: true });
           }
           break;
         }
         case "title.earned": {
-          this.stage.playTitleBurst();
+          this.stage.current.playTitleBurst();
           this.audio.playSfx("heirloom.title");
-          const p = this.stage.projectUnitHeadToScreen("hero");
-          if (p) this.floats.spawn(p.x, p.y - 26, `TITLE: ${ev.titleLabel.toUpperCase()}`, { color: "#f5d061", label: true, life: 1.5 });
+          const p = this.stage.current.projectUnitHeadToScreen("hero");
+          if (p) this.floats.spawn(p.x, p.y - 26, `Title: ${ev.titleLabel}`, { color: "#f5d061", label: true, life: 1.5 });
           break;
         }
         case "awakening":
-          this.stage.playTitleBurst();
+          this.stage.current.playTitleBurst();
           this.audio.playSfx("heirloom.awaken");
-          this.showBanner(`★ AWAKENED: ${ev.awakenedName}`, 2.5);
+          this.showBanner(`Awakened: ${ev.awakenedName}`, 2.5);
           break;
         case "unit.died":
-          this.stage.playDeathVisual(ev.unitId, ev.isBoss);
+          this.stage.current.playDeathVisual(ev.unitId, ev.isBoss);
           if (ev.unitId !== "hero") this.audio.playSfx("combat.death");
           break;
         case "battle.won":
-          this.stage.playVictoryCelebration();
+          this.stage.current.playVictoryCelebration();
           if (ev.curseBroken) {
             this.audio.playSfx("curse.broken");
-            this.showBanner("THE CURSE IS BROKEN!", 2.5);
+            this.showBanner("The curse is broken!", 2.5);
             this.battleEndDelay = 1.65;
           } else {
             this.audio.playSfx("heirloom.title");
-            this.showBanner(ev.isBoss ? `VICTORY · ${ev.bossName ?? "BOSS"} SLAIN` : `FLOOR ${ev.floor} CLEARED`, 1.4);
+            this.showBanner(ev.isBoss ? `${ev.bossName ?? "The boss"} is slain` : "Floor cleared", 1.4);
             this.battleEndDelay = 1.15;
           }
           break;
         case "battle.lost":
-          this.showBanner(`${this.run?.heir.name.toUpperCase() ?? "HEIR"} HAS FALLEN`, 1.4);
+          this.showBanner(`${this.run?.heir.name ?? "The heir"} has fallen`, 1.4);
           this.battleEndDelay = 1.25;
           break;
       }
@@ -858,8 +946,10 @@ export class GameController {
     const gp = pads ? Array.from(pads).find((p) => p && p.connected) : undefined;
     if (!gp) return;
 
+    // An open dialog owns the focus; nothing behind it can be picked.
+    const scope = this.uiRoot.querySelector(".modal") ?? this.uiRoot;
     const focusables = Array.from(
-      this.uiRoot.querySelectorAll<HTMLElement>(".ff-btn:not(:disabled), .ff-card:not([aria-disabled='true'])")
+      scope.querySelectorAll<HTMLElement>(".btn:not(:disabled), .card:not([aria-disabled='true'])")
     );
     if (focusables.length === 0) return;
 
@@ -871,12 +961,12 @@ export class GameController {
 
     if (next) {
       const target = focusables[(activeIdx + 1) % focusables.length]!;
-      target.focus();
+      target.focus({ focusVisible: true } as FocusOptions);
       this.audio.playSfx("ui.cursor", { volume: 0.45 });
       this.gamepadCooldown = 0.2;
     } else if (prev) {
       const target = focusables[(activeIdx <= 0 ? focusables.length - 1 : activeIdx - 1)]!;
-      target.focus();
+      target.focus({ focusVisible: true } as FocusOptions);
       this.audio.playSfx("ui.cursor", { volume: 0.45 });
       this.gamepadCooldown = 0.2;
     } else if (gp.buttons[0]?.pressed) {
@@ -891,11 +981,20 @@ export class GameController {
   private startLoop(): void {
     const frame = (now: number) => {
       this.rafId = requestAnimationFrame(frame);
-      const realDt = Math.min(0.05, (now - this.lastFrameTime) / 1000);
+      const wallDt = Math.max(0, (now - this.lastFrameTime) / 1000);
+      const realDt = Math.min(0.05, wallDt);
       this.lastFrameTime = now;
 
       this.pollGamepad(realDt);
-      const { simDt, presentationDt } = this.stage.stepAndRender(realDt);
+      const { simDt, presentationDt } = this.stage.current.stepAndRender(realDt);
+      // Wall time, so a slow device does not stretch the pause.
+      if (this.forgeDelay > 0 && !this.paused) {
+        this.forgeDelay -= wallDt;
+        if (this.forgeDelay <= 0) {
+          this.forgeDelay = 0;
+          if (this.screen === "node_choice") this.advanceFloor();
+        }
+      }
       this.floats.update(presentationDt);
       this.syncOverheadBars();
 
@@ -935,18 +1034,19 @@ export class GameController {
       return;
     }
     let html = "";
+    const solo = this.battle.enemies.length === 1;
     for (const e of this.battle.enemies) {
-      if (!e.alive) continue;
-      const pos = this.stage.projectUnitHeadToScreen(e.id);
+      // The boss has its own bar at the top of the screen.
+      if (!e.alive || e.isBoss) continue;
+      const pos = this.stage.current.projectUnitHeadToScreen(e.id);
       if (!pos) continue;
       const pct = Math.max(0, Math.min(100, (e.hp / Math.max(1, e.maxHp)) * 100));
-      const tag = `${e.isBoss ? "♛ " : ""}${e.name}${e.pendingSpecial ? " ⚠" : ""}`;
-      html += `<div class="overhead-bar ${e.isBoss ? "overhead-bar--boss" : ""}" style="left:${pos.x.toFixed(1)}px;top:${(pos.y - 8).toFixed(1)}px">
-        <div class="overhead-bar__name">${tag}</div>
-        <div class="overhead-bar__track"><div class="overhead-bar__fill" style="width:${pct.toFixed(1)}%"></div></div>
+      html += `<div class="overhead-bar ${e.pendingSpecial ? "is-winding" : ""}" style="left:${pos.x.toFixed(1)}px;top:${(pos.y - 4).toFixed(1)}px">
+        <div>${solo || e.isNemesis || e.isRival ? e.name : ""}${e.hexStacks > 0 ? ` hex ${e.hexStacks}` : ""}</div>
+        <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>
       </div>`;
     }
-    this.overheadRoot.innerHTML = html;
+    morph(this.overheadRoot, html);
   }
 
   private finishBattleTransition(): void {
@@ -978,15 +1078,17 @@ export class GameController {
       this.run = null;
       this.persistSave();
       this.screen = "ending";
+      this.stage.setForge(succ.passedItem);
       this.audio.playMusic("ending");
       this.render();
       return;
     }
 
     const node = this.run.currentNode ?? this.run.routeMap[0]!.nodes[0]!;
-    this.nodeChoiceTitle = finished.isBoss ? `BOSS DEFEATED · FLOOR ${finished.floor}` : `FLOOR ${finished.floor} SPOILS`;
+    this.nodeChoiceTitle = finished.isBoss ? "Boss slain" : "Spoils";
     this.nodeOptions = generateNodeChoices(this.rng, this.run, node);
     this.screen = "node_choice";
+    this.showForge();
     this.maybeShowTip("node_choice");
     this.render();
   }
@@ -995,16 +1097,16 @@ export class GameController {
     let html = "";
     switch (this.screen) {
       case "title":
-        html = renderTitleScreen(this.save, this.confirmReset);
+        html = renderTitleScreen(this.save, this.confirmReset, this.stage.style);
         break;
       case "vane_hall":
-        html = renderVaneHallScreen(this.save, this.selectedVaultId);
+        html = renderVaneHallScreen(this.save, this.selectedVaultId, this.stage.style);
         break;
       case "renown_shop":
         html = renderRenownShopScreen(this.save);
         break;
       case "family_tree":
-        html = renderFamilyTreeScreen(this.save);
+        html = renderFamilyTreeScreen(this.save, this.stage.style);
         break;
       case "marriage":
         html = renderMarriageScreen(this.save);
@@ -1016,6 +1118,7 @@ export class GameController {
           this.heirCandidates,
           carried,
           this.canRerollHeirs(),
+          this.stage.style,
           this.marriageHouse
         );
         break;
@@ -1025,11 +1128,11 @@ export class GameController {
         break;
       case "battle":
         if (this.run && this.battle) {
-          html = renderBattleHud(this.save, this.run, this.battle, this.speedMult, this.battleBanner || undefined);
+          html = renderBattleHud(this.run, this.battle, this.speedMult, this.stage.style, this.battleBanner || undefined);
         }
         break;
       case "node_choice":
-        if (this.run) html = renderNodeChoiceScreen(this.run, this.nodeChoiceTitle, this.nodeOptions);
+        if (this.run) html = renderNodeChoiceScreen(this.run, this.nodeChoiceTitle, this.nodeOptions, this.forgeDelay > 0);
         break;
       case "gravestone":
         if (this.run) {
@@ -1060,11 +1163,17 @@ export class GameController {
         musicVol: this.audio.getBusVolume("music"),
         sfxVol: this.audio.getBusVolume("sfx"),
         quality: this.quality,
-        reducedMotion: this.reducedMotion
+        reducedMotion: this.reducedMotion,
+        style: this.stage.style
       });
     }
+    if (this.legend) html += renderLegendModal(this.legend.url, this.legend.name);
 
-    this.uiRoot.innerHTML = html;
+    // Same screen: patch in place so focus, scroll and half-finished clicks survive.
+    const key = `${this.screen}:${this.paused}:${Boolean(this.legend)}`;
+    if (key === this.renderedKey) morph(this.uiRoot, html);
+    else this.uiRoot.innerHTML = html;
+    this.renderedKey = key;
   }
 
   dispose(): void {

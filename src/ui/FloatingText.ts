@@ -23,7 +23,9 @@ export class FloatingTextLayer {
     el.className = "float-num";
     if (options.crit) el.classList.add("float-num--crit");
     if (options.label) el.classList.add("float-num--label");
-    el.textContent = text;
+    const inner = document.createElement("span");
+    inner.textContent = text;
+    el.appendChild(inner);
     el.style.color = options.color ?? "#ffffff";
     const jitterX = (Math.random() - 0.5) * 26;
     const item: FloatingItem = {
