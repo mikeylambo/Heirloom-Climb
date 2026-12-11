@@ -1,10 +1,10 @@
-import { FOES, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, bossAt, courtAt, isBossFloor } from "./foes";
+import { BOSS_FLOORS, FOES, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, bossAt, courtAt, isBossFloor } from "./foes";
 import { CLASS_IDS, HEIR_NAMES, heroStats } from "./heroes";
 import { createHeirloom, paneOf, placement, recovered, setPane, slotOf, steal, MAX_TIER, type Loss } from "./heirloom";
 import { CURSED_IDS, FORGED_IDS, PANES } from "./panes";
 import { staked, stakesCurse, type Battle } from "./combat";
 import type { SeededRng } from "./rng";
-import type { Door, FoeId, Heir, House, Offer, Pane, PaneId, RewardKind, Run, StatKey, Theft } from "./types";
+import type { Door, FoeId, Heir, House, Offer, Pane, PaneId, RewardKind, Run, StatKey, Theft, Tier } from "./types";
 
 /** Health regained on the way to the next floor, as a share of maximum. */
 export const BREATHER = 0.12;
@@ -73,16 +73,37 @@ export function generateDoors(house: House, floor: number, rng: SeededRng): Door
   return rng.shuffle(doors);
 }
 
+/** A new heir who skips floors gets one forge per boss passed. `forge` off is for measurement only. */
+export const WAYPOINT = { forge: true, tier: 1 as Tier };
+
+/** The floor a new heir starts on: the heirloom remembers the way past every boss it has killed this age. */
+export const startFloor = (house: House): number => Math.min(MAX_FLOOR, (house.waypoint ?? 0) + 1);
+
 export function startRun(house: House, heir: Heir, rng: SeededRng): Run {
+  const floor = startFloor(house);
   const run: Run = {
     heir,
-    floor: 1,
+    floor,
     hp: heroStats(heir.classId, house.heirloom).hp,
     kills: 0,
-    doors: generateDoors(house, 1, rng),
+    doors: generateDoors(house, floor, rng),
     offers: []
   };
   house.run = run;
+  // An heir who starts above floors already won is owed a little of what they would have paid: one forge first.
+  // The bosses below are remembered, not refought: they temper the heirloom as if this heir had passed them.
+  house.heirloom.bossKills += BOSS_FLOORS.filter((f) => f < floor).length;
+  if (WAYPOINT.forge) {
+    // One remembered forge per boss passed, and that boss's own pane is among its glass.
+    for (const f of BOSS_FLOORS.filter((b) => b < floor)) {
+      const offer = forgeOffer(house, run, rng);
+      const boss = bossAt(f, house.age);
+      if (boss) offer.panes = [...offer.panes, newPane(BOSS_PANE[boss]!, run, house)];
+      offer.panes = offer.panes.map((p) => ({ ...p, tier: WAYPOINT.tier }));
+      run.offers.push(offer);
+    }
+    run.offers = run.offers.filter((o) => o.panes.some((p) => placement(house.heirloom, p) !== "full"));
+  }
   return run;
 }
 
@@ -115,6 +136,7 @@ export function winFight(house: House, run: Run, battle: Battle, rng: SeededRng)
   }
   if (door.role === "boss") {
     run.stake = undefined;
+    house.waypoint = Math.max(house.waypoint ?? 0, run.floor);
     run.hp = maxHp();
     run.offers.push({ kind: "claim", from: "boss", panes: [newPane(BOSS_PANE[door.foes[0]!]!, run, house)] });
   } else if (door.reward === "rest") {
@@ -197,6 +219,8 @@ export function die(house: House, run: Run, killer: { foe: FoeId; name: string }
 export function breakCurse(house: House, run: Run): void {
   remember(house, run, "", true);
   house.age += 1;
+  // A new age is a new tower: the way has to be found again.
+  house.waypoint = 0;
 }
 
 /** Who would claim a pane if the heir fell on this door. */

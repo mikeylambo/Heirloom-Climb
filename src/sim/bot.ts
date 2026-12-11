@@ -59,16 +59,16 @@ function heirWorth(house: House, heir: Heir, seed: number): number {
     const rng = new SeededRng(seed + k * 101);
     const run = startRun(copy, heir, rng);
     for (;;) {
-      const door = run.doors.find((d) => d.reward === "rest") ?? run.doors[0]!;
-      const { battle } = createBattle(copy, run, door, rng);
-      while (!battle.finished) stepBattle(battle, copy, run, rng);
-      if (!battle.won) break;
-      winFight(copy, run, battle, rng);
       while (run.offers.length) {
         const offer = run.offers[0]!;
         const open = offer.panes.findIndex((p) => placement(copy.heirloom, p) === "deepen" || placement(copy.heirloom, p) === "fill");
         if (!(open >= 0 && choose(copy, run, { take: open }))) choose(copy, run, { skip: true });
       }
+      const door = run.doors.find((d) => d.reward === "rest") ?? run.doors[0]!;
+      const { battle } = createBattle(copy, run, door, rng);
+      while (!battle.finished) stepBattle(battle, copy, run, rng);
+      if (!battle.won) break;
+      winFight(copy, run, battle, rng);
       if (advance(copy, run, rng)) return total + MAX_FLOOR + 5;
     }
     total += run.floor;
@@ -228,6 +228,10 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
     const heir = (only && candidates.find((c) => c.classId === only)) || pickHeir(policy, house, candidates, rng);
     result.heirs.push(heir.classId);
     const run = startRun(house, heir, rng);
+    // An heir who starts above floors already won may have forges waiting before the first door.
+    while (run.offers.length) {
+      if (!choose(house, run, pickChoice(policy, house, run, rng))) choose(house, run, { skip: true });
+    }
 
     for (;;) {
       pickStake(policy, house, run, rng);

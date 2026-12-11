@@ -124,6 +124,15 @@ Miss: Age 2 is easy for thoughtful play (breaks in a median of 2 heirs; 11% of i
 Age-1 window walks in. Lazy play is crushed by it (`first` breaks it in 9.4% of houses that reach it). Next: Age 2 should ask a
 different window (a pane set that changes, per the M4 brief), not more health.
 
+## M4b. The heirloom remembers the way (built)
+
+A new heir starts on the floor after the deepest boss the heirloom has killed this age; a new age forgets the way. Each skipped boss
+still counts toward temper and leaves a forge of tier-1 glass that includes that boss's own pane. Heirloom rule: it reads the
+window's history (its boss kills). Measured over 120 houses: fights per dynasty 75 -> 36, about 6.0 -> 3.2 fight minutes at 2x.
+tuning/boss.ts 300 9000: thoughtful 3-straight 9.3% (was 12.3%), lost for good 1.9% (was 3.5%); first 15.3% and luck_only 43.3% win.
+Tier-2 start glass was tried and dropped: it let luck_only win 61%. Miss: variety. Most common pane in winning windows 72% (target
+70%), least 1% (target 8%): Pyre and First Blood fall with Hexblade wins (8 of 120), likely because later heirs pass fewer altars.
+
 ## M4. Depth for a 15-30 hour game
 
 Today a winning dynasty is about 7 heirs and roughly an hour of fights. To get long, deepen the one object; don't bolt on systems.

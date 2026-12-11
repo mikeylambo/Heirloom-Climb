@@ -271,10 +271,11 @@ export class GameController {
   private pickHeir(index: number): void {
     const heir = this.heirs[index];
     if (!heir || this.screen !== "heir") return;
-    startRun(this.house, heir, this.rng);
+    const run = startRun(this.house, heir, this.rng);
     this.persist();
     this.audio.playSfx("ui.confirm");
-    this.showDoors();
+    if (run.offers.length) this.showForge();
+    else this.showDoors();
   }
 
   private enterDoor(index: number): void {

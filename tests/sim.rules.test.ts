@@ -5,7 +5,7 @@ import { critChance, critMult, curseOdds, heroStats } from "../src/sim/heroes";
 import { MAX_THEFTS, createHeirloom, nextLost, placement, setPane, stealable } from "../src/sim/heirloom";
 import { PANES, POWER, WINDOW_SIZE } from "../src/sim/panes";
 import { FOES, biomeForFloor, bossAt, floorScale } from "../src/sim/foes";
-import { advance, choose, createHouse, die, generateDoors, stakePane, startRun, winFight } from "../src/sim/run";
+import { advance, breakCurse, choose, createHouse, die, generateDoors, stakePane, startFloor, startRun, winFight } from "../src/sim/run";
 import { SeededRng } from "../src/sim/rng";
 import { deserializeHouse, serializeHouse } from "../src/sim/save";
 import type { Pane, PaneId } from "../src/sim/types";
@@ -299,5 +299,30 @@ describe("determinism and saves", () => {
       expect(def.line.split(" ").length, def.name).toBeLessThanOrEqual(8);
       expect((def.price ?? "").split(" ").length, def.name).toBeLessThanOrEqual(8);
     }
+  });
+});
+
+describe("the heirloom remembers the way", () => {
+  const heir = { name: "Wren", classId: "oathknight" as const };
+
+  it("starts a new heir past the deepest boss killed this age, with that much temper and a forge per boss", () => {
+    const house = createHouse(7);
+    expect(startFloor(house)).toBe(1);
+    expect(startRun(house, heir, new SeededRng(1)).offers).toHaveLength(0);
+    house.waypoint = 10;
+    const kills = house.heirloom.bossKills;
+    const run = startRun(house, heir, new SeededRng(1));
+    expect(run.floor).toBe(11);
+    expect(house.heirloom.bossKills).toBe(kills + 2);
+    expect(run.offers).toHaveLength(2);
+    expect(run.offers.flatMap((o) => o.panes.map((p) => p.id))).toContain("crown");
+  });
+
+  it("forgets the way when a new age begins", () => {
+    const house = createHouse(7);
+    house.waypoint = 15;
+    const run = startRun(house, heir, new SeededRng(1));
+    breakCurse(house, run);
+    expect(startFloor(house)).toBe(1);
   });
 });

@@ -97,6 +97,8 @@ export interface House {
   age: number;
   generation: number;
   deepestFloor: number;
+  /** The deepest boss floor the heirloom has cleared this age. New heirs start just above it. Optional for old saves. */
+  waypoint?: number;
   heirloom: Heirloom;
   thefts: Theft[];
   fallen: Bearer[];
