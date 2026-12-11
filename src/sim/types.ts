@@ -106,6 +106,8 @@ export interface BossSpecial {
   name: string;
   /** Shown on the boss door. Eight words at most. */
   line: string;
+  /** The pane this boss fears. Set, it blunts the special; staked, it breaks it. */
+  fears: PaneId;
   every: number;
   mult: number;
   heal: number;

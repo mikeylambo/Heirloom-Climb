@@ -3,13 +3,13 @@
  * the lazy habits the design must not reward.
  */
 import { createBattle, stepBattle } from "./combat";
-import { BOSS_AT, BOSS_FLOORS, COURT, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, isBossFloor } from "./foes";
+import { BOSS_AT, BOSS_FLOORS, COURT, FOES, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, isBossFloor } from "./foes";
 import { heroStats } from "./heroes";
 import { placement, setPane } from "./heirloom";
 import { PANES, WINDOW_SIZE } from "./panes";
 import { SeededRng } from "./rng";
 import { advance, breakCurse, choose, createHouse, die, heirCandidates, killerOf, stakePane, stakeable, startRun, winFight, type Choice } from "./run";
-import type { ClassId, Door, Heir, Heirloom, House, Pane, Run } from "./types";
+import type { ClassId, Door, Heir, Heirloom, House, Pane, PaneId, Run } from "./types";
 
 export type Policy = "smart" | "first" | "random" | "forge_only" | "rest_only" | "altar_only" | "never_set" | "luck_only";
 
@@ -30,11 +30,15 @@ function appraise(house: House, classId: ClassId, panes: Pane[]): number {
 }
 
 /** Plays one fight on a copy of the house: 1 plus health left for a win, partial credit for a loss. */
-function trial(house: House, classId: ClassId, panes: Pane[], floor: number, door: Door, health: number): number {
+function trial(house: House, classId: ClassId, panes: Pane[], floor: number, door: Door, health: number, chosen?: PaneId): number {
   const copy: House = { ...house, heirloom: { ...house.heirloom, panes } };
   const rng = new SeededRng(floor * 7919 + door.foes.length * 31 + door.foes[0]!.length);
   const max = heroStats(classId, copy.heirloom).hp;
-  const run: Run = { heir: { name: "", classId }, floor, hp: Math.round(max * health), kills: 0, doors: [door], offers: [] };
+  // Against a boss, a reader stakes what the door says it fears, if the window has it; else the current stake.
+  const fears = door.role === "boss" ? FOES[door.foes[0]!].special?.fears : undefined;
+  const stake = chosen ?? (fears && panes.some((p) => p.id === fears) ? fears : house.run?.floor === floor ? house.run.stake : undefined);
+  const run: Run = { heir: { name: "", classId }, floor, hp: Math.round(max * health), kills: 0, doors: [door], offers: [], stake };
+  copy.run = run;
   const { battle } = createBattle(copy, run, door, rng);
   while (!battle.finished) stepBattle(battle, copy, run, rng);
   if (battle.won) return 1 + battle.hero.hp / battle.hero.maxHp;
@@ -102,8 +106,7 @@ function pickStake(policy: Policy, house: House, run: Run, rng: SeededRng): void
   let best = -1;
   let pick = options[0]!;
   for (const id of options) {
-    run.stake = id;
-    const score = trial(house, run.heir.classId, house.heirloom.panes, run.floor, run.doors[0]!, health);
+    const score = trial(house, run.heir.classId, house.heirloom.panes, run.floor, run.doors[0]!, health, id);
     if (score > best) [best, pick] = [score, id];
   }
   stakePane(house, run, pick);
@@ -159,6 +162,7 @@ export interface DynastyResult {
   deaths: { floor: number; foe: string }[];
   /** Stolen panes pushed off the thief list for good. */
   lost: number;
+  bossKills: number;
 }
 
 export interface BotOptions {
@@ -174,7 +178,7 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
   const { maxGenerations = 16, policy = "smart", only, prepare } = options;
   const rng = new SeededRng(seed);
   const house = createHouse(seed);
-  const result: DynastyResult = { won: false, generations: 0, floors: [], fights: 0, fightSeconds: 0, thefts: 0, recoveries: 0, deaths: [], lost: 0 };
+  const result: DynastyResult = { won: false, generations: 0, floors: [], fights: 0, fightSeconds: 0, thefts: 0, recoveries: 0, deaths: [], lost: 0, bossKills: 0 };
 
   while (result.generations < maxGenerations && !result.won) {
     prepare?.(house);
@@ -200,6 +204,7 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
         break;
       }
       if (door.theft) result.recoveries += 1;
+      if (door.role === "boss") result.bossKills += 1;
       winFight(house, run, battle, rng);
       while (run.offers.length) {
         if (!choose(house, run, pickChoice(policy, house, run, rng))) choose(house, run, { skip: true });

@@ -125,6 +125,28 @@ describe("bosses", () => {
     expect(house.heirloom.panes.map((p) => p.id)).toEqual(["crown"]);
   });
 
+  it("fears one stakeable pane: set it blunts the special, staked it breaks it", () => {
+    const rng = new SeededRng(11);
+    const hit = (stake: boolean, set: boolean) => {
+      const house = createHouse(11);
+      setPane(house.heirloom, pane("keen"));
+      if (set) setPane(house.heirloom, pane("ward"));
+      const run = startRun(house, { name: "Wren", classId: "reaver" }, rng);
+      run.floor = 5;
+      run.doors = generateDoors(house, 5, rng);
+      if (stake) stakePane(house, run, "ward");
+      const { battle } = createBattle(house, run, run.doors[0]!, rng);
+      let damage = -1;
+      while (!battle.finished && damage < 0) {
+        for (const e of stepBattle(battle, house, run, rng)) if (e.type === "boss.special") damage = e.damage;
+      }
+      return damage;
+    };
+    for (const def of Object.values(FOES).filter((f) => f.special)) expect(PANES[def.special!.fears].kind).not.toBe("cursed");
+    expect(FOES.ossuary_king.special!.fears).toBe("ward");
+    expect(hit(true, true)).toBe(0);
+  });
+
   it("cannot be staked a curse", () => {
     const house = createHouse(6);
     setPane(house.heirloom, pane("thirst"));

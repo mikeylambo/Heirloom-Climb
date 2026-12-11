@@ -43,7 +43,15 @@ Targets now, for the thoughtful bot (`npx vite-node tuning/boss.ts 300 9000`):
 - Stolen panes lost for good: 6.1%, goal stays under 10%.
 - `tests/sim.balance.test.ts` stays green without loosening it.
 
-## M1b. Bosses that can be read (next)
+## M1b. Bosses that can be read (built)
+
+Built: each boss fears one stakeable pane (Ossuary King: Ward, Abbess: Leech, Hollow Father: Barbed, Heart: Cleave), shown on its door.
+Set, the feared pane takes a quarter off the special's extra force; staked, the special breaks and deals nothing. The thoughtful bot
+reads the door when it stakes and when it appraises loot. Result (`npx vite-node tuning/boss.ts 300 9000`): thoughtful 3-straight
+7.0% (was 31%), heirs spent per boss kill 0.26, lost for good 1.2%, win 100%; `first` wins 21%, `luck_only` 48.7%; balance test green.
+Not yet done: the stake picker has not been playtested.
+
+Brief:
 
 The spiral: each death costs a pane, the boss holds it and gets tougher, and the next heir is weaker. Levers that help every player
 help lazy play too. Reward reading instead, which lazy play never does (difficulty scales information and execution first).
