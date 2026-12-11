@@ -80,7 +80,7 @@ Built: each pane fires with its own mark (its icon and name popping over the hei
 event `pane.fire.<id>` (a curse biting plays `pane.bite.<id>`). Headsman is an axe on a slanted haft. Marks from one blow stack.
 Check (`npx vite-node tuning/feel.ts`): 0 of 120 pane pairs share a silhouette or a motion. Seen in a headless screenshot of a
 floor-1 fight. Not done: a person watching with the sound off, hit-stop felt at 2× and 3× speed, music, glass vs ink.
-`npm run build:single` writes one self-contained `dist-single/index.html`.
+`npm run build:single` (`tools/single-file.mjs`, no extra dependency) writes one self-contained `dist-single/index.html`.
 
 Brief:
 
