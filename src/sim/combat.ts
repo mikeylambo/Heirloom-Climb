@@ -361,13 +361,31 @@ function foeTurn(battle: Battle, house: House, run: Run, foe: Combatant, rng: Se
 
 function landSpecial(battle: Battle, house: House, run: Run, foe: Combatant, rng: SeededRng, events: Events): void {
   const special = foe.special!;
-  const damage = strikeHero(battle, house, run, foe, foe.atk * special.mult, rng, events);
+  // The answer is on the door: the pane the boss fears blunts the special, and staked it breaks it.
+  const fear = fearOf(house, special.fears);
+  if (fear === "staked") {
+    events.push({ type: "pane", pane: special.fears });
+    events.push({ type: "boss.special", attackerId: foe.id, targetId: "hero", name: `${special.name} breaks`, damage: 0 });
+    return;
+  }
+  if (fear === "set") events.push({ type: "pane", pane: special.fears });
+  const mult = fear === "set" ? 1 + (special.mult - 1) * FEAR_SOFTEN : special.mult;
+  const damage = strikeHero(battle, house, run, foe, foe.atk * mult, rng, events);
   events.push({ type: "boss.special", attackerId: foe.id, targetId: "hero", name: special.name, damage });
   if (special.heal && foe.alive && !tierOf(house, "hollow")) {
     const amount = Math.min(foe.maxHp - foe.hp, Math.round(foe.maxHp * special.heal));
     foe.hp += amount;
     if (amount > 0) events.push({ type: "heal", targetId: foe.id, amount });
   }
+}
+
+/** Share of a special's extra force left when the feared pane is merely set. */
+export const FEAR_SOFTEN = 0.75;
+
+/** Whether the pane a boss fears is in the window, and whether it was deliberately staked. */
+export function fearOf(house: House, id: PaneId): "staked" | "set" | undefined {
+  if (!paneOf(house.heirloom, id)) return undefined;
+  return house.run?.stake === id && staked(house) === id ? "staked" : "set";
 }
 
 function settle(battle: Battle, events: Events): void {

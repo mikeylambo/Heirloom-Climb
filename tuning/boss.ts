@@ -23,10 +23,11 @@ function measure(policy: Policy) {
   }).length;
   const thefts = results.reduce((s, r) => s + r.thefts, 0);
   const lost = results.reduce((s, r) => s + r.lost, 0);
+  const bossKills = results.reduce((s, r) => s + r.bossKills, 0);
   const wins = results.filter((r) => r.won).length;
   const pct = (n: number, d: number) => `${((100 * n) / Math.max(1, d)).toFixed(1)}%`;
   console.log(
-    `${policy.padEnd(10)} win ${pct(wins, houses)}  boss-floor deaths ${pct(bossDeaths, deaths.length)}  3-straight ${pct(streaky, houses)}  lost for good ${pct(lost, thefts)} (${lost}/${thefts})`
+    `${policy.padEnd(10)} win ${pct(wins, houses)}  boss-floor deaths ${pct(bossDeaths, deaths.length)}  3-straight ${pct(streaky, houses)}  lost for good ${pct(lost, thefts)} (${lost}/${thefts})  heirs per boss kill ${(bossDeaths / Math.max(1, bossKills)).toFixed(2)}`
   );
 }
 

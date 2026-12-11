@@ -242,6 +242,8 @@ svg.leading { position: absolute; inset: 0; width: 100%; height: 100%; overflow:
 .thefts li.cracked { border-left-style: dashed; opacity: 0.8; }
 .thefts li small { display: block; font-weight: 500; color: var(--coral); }
 .card--lost { opacity: 0.85; border-style: dashed; }
+.fears { display: flex; align-items: center; gap: calc(var(--u) * 6); font-weight: 700; color: var(--coral); }
+.fears svg { width: 1.2em; height: 1.2em; }
 .stake { display: flex; flex-direction: column; gap: calc(var(--u) * 6); }
 .stake .row { flex-wrap: wrap; }
 .chip { display: inline-flex; align-items: center; gap: calc(var(--u) * 6); }

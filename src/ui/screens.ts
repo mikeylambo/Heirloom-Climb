@@ -132,7 +132,7 @@ function doorCard(door: Door, i: number, style: StyleId): string {
   else if (boss) {
     // The telegraph: what the boss's special does, so a death teaches.
     const special = FOES[door.foes[0]!].special!;
-    line = `<b>${special.name}.</b> ${special.line}${held ? ` Holds your ${held}.` : ""}`;
+    line = `<b>${special.name}.</b> ${special.line}${held ? ` Holds your ${held}.` : ""}<span class="fears">${iconSvg(special.fears)} Fears ${PANES[special.fears].name}</span>`;
   }
   else line = `${ROLES[door.role as keyof typeof ROLES].name}. ${ROLES[door.role as keyof typeof ROLES].line}`;
   const foes = door.foes.map((id) => `<img src="${portraitUrl(FOES[id].spriteKey, style)}" alt="">`).join("");
