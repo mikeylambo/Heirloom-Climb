@@ -15,7 +15,7 @@ export interface PaneDef {
 const def = (id: PaneId, kind: PaneKind, name: string, line: string, price?: string): PaneDef => ({ id, kind, name, line, price });
 
 export const PANES: Record<PaneId, PaneDef> = {
-  keen: def("keen", "forged", "Keen", "Crits strike a second time."),
+  keen: def("keen", "forged", "Keen", "Crits on unhurt foes strike twice."),
   barbed: def("barbed", "forged", "Barbed", "Wounds you take cut back."),
   leech: def("leech", "forged", "Leech", "Your strikes heal you."),
   ward: def("ward", "forged", "Ward", "Blocks the first hits of a fight."),
@@ -41,7 +41,7 @@ export const depth = (tier: number): number => 1 + (tier - 1) * 0.5;
 
 /** Every pane's numbers live here so the rules and the inspect text cannot drift apart. */
 export const POWER = {
-  keen: (t: number) => 0.85 * depth(t),
+  keen: (t: number) => 1.5 * depth(t),
   barbed: (t: number, c?: ClassId) => 0.25 * depth(t) * (c === "oathknight" ? 1.7 : 1),
   leech: (t: number, c?: ClassId) => 0.09 * depth(t) * (c === "reaver" ? 1.5 : 1),
   ward: (t: number, c?: ClassId) => 1 + t + (c === "oathknight" ? 1 : 0),
@@ -72,7 +72,7 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 export function paneDetail(pane: Pane, classId?: ClassId): string {
   const t = pane.tier;
   switch (pane.id) {
-    case "keen": return `Second strike for ${pct(POWER.keen(t))}.`;
+    case "keen": return `Above half health, second strike for ${pct(POWER.keen(t))}.`;
     case "barbed": return `Returns ${pct(POWER.barbed(t, classId))} of each wound.`;
     case "leech": return `Heals ${pct(POWER.leech(t, classId))} of damage dealt.`;
     case "ward": return `Blocks ${POWER.ward(t, classId)} hits.`;

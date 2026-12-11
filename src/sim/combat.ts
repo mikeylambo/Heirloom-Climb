@@ -218,7 +218,8 @@ function swing(battle: Battle, house: House, run: Run, foe: Combatant, scale: nu
   let dealt = wound(battle, house, run, foe, raw, crit, events);
 
   const keen = tierOf(house, "keen");
-  if (crit && keen && foe.alive) {
+  // Keen opens wounds: its second strike lands only on a foe still above half health.
+  if (crit && keen && foe.alive && foe.hp > foe.maxHp * 0.5) {
     events.push({ type: "pane", pane: "keen" });
     dealt += wound(battle, house, run, foe, raw * POWER.keen(keen), false, events);
   }
