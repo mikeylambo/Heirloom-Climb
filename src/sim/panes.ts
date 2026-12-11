@@ -17,7 +17,7 @@ const def = (id: PaneId, kind: PaneKind, name: string, line: string, price?: str
 export const PANES: Record<PaneId, PaneDef> = {
   keen: def("keen", "forged", "Keen", "Crits on unhurt foes strike twice."),
   barbed: def("barbed", "forged", "Barbed", "Wounds you take cut back."),
-  leech: def("leech", "forged", "Leech", "Your strikes heal you."),
+  leech: def("leech", "forged", "Leech", "Hurt, your strikes heal you."),
   ward: def("ward", "forged", "Ward", "Blocks the first hits of a fight."),
   cleave: def("cleave", "forged", "Cleave", "Strikes spill onto every other foe."),
   firstblood: def("firstblood", "forged", "First Blood", "Your first blow on a foe doubles."),
@@ -74,7 +74,7 @@ export function paneDetail(pane: Pane, classId?: ClassId): string {
   switch (pane.id) {
     case "keen": return `Above half health, second strike for ${pct(POWER.keen(t))}.`;
     case "barbed": return `Returns ${pct(POWER.barbed(t, classId))} of each wound.`;
-    case "leech": return `Heals ${pct(POWER.leech(t, classId))} of damage dealt.`;
+    case "leech": return `Below 85% health, heals ${pct(POWER.leech(t, classId))} of damage dealt.`;
     case "ward": return `Blocks ${POWER.ward(t, classId)} hits.`;
     case "cleave": return `${pct(POWER.cleave(t))} to every other foe.`;
     case "firstblood": return `First blow +${pct(POWER.firstblood(t))}.`;

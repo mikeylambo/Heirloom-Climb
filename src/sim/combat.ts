@@ -241,7 +241,8 @@ function swing(battle: Battle, house: House, run: Run, foe: Combatant, scale: nu
   if (tierOf(house, "pyre") && foe.alive) foe.burn = Math.min(3, foe.burn + 1);
 
   const leech = tierOf(house, "leech");
-  if (leech) {
+  // Leech drinks only once there is something to heal.
+  if (leech && battle.hero.hp < battle.hero.maxHp * 0.85) {
     events.push({ type: "pane", pane: "leech" });
     heal(battle, house, run, dealt * POWER.leech(leech, run.heir.classId), rng, events);
   }
