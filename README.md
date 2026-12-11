@@ -31,6 +31,8 @@ Rules live in `src/sim/` (no DOM, seeded, fixed-step). The game and the headless
 
 ## Parked concepts
 
+Plan: [`docs/roadmap.md`](docs/roadmap.md).
+
 Stances, bloodlines, marriages, renown, rarity, Duelist and Templar, slayer titles, awakenings, House Morrow,
 poison and the family screens are recorded in [`docs/parked.md`](docs/parked.md): what each did, where its code is,
 and how it could come back. The relic slot and run charms are dropped.
