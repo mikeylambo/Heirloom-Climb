@@ -530,6 +530,12 @@ export class GameController {
         return this.resume();
       case "heir":
         return this.pickHeir(index);
+      case "start":
+        if (this.screen === "heir") {
+          this.house.fromFloorOne = el?.dataset.from === "one";
+          this.persist();
+        }
+        break;
       case "door":
         if (this.screen === "door") this.enterDoor(index);
         return;

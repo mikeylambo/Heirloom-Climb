@@ -8,7 +8,9 @@ import type { ClassId, PaneId } from "../src/sim/types";
 
 const houses = Number(process.argv[2] ?? 120);
 const base = Number(process.argv[3] ?? 9000);
-const results = Array.from({ length: houses }, (_, i) => playDynasty(base + i * 37));
+/** Third argument "one": every heir climbs from floor 1 (the choice on the heir screen); default is past the last boss. */
+const fromOne = process.argv[4] === "one";
+const results = Array.from({ length: houses }, (_, i) => playDynasty(base + i * 37, { prepare: (h) => void (h.fromFloorOne = fromOne) }));
 const wins = results.filter((r) => r.window);
 const ids = Object.keys(PANES) as PaneId[];
 const share = (list: typeof wins, id: PaneId) => list.filter((r) => r.window!.panes.includes(id)).length / Math.max(1, list.length);

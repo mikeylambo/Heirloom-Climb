@@ -182,3 +182,17 @@ Paste this to start a session on any milestone:
 > `tuning/` measurement for that milestone, and report the real numbers against its "Done when", including any miss. Do not loosen
 > `tests/sim.balance.test.ts` to hit a target. Every feature must pass the heirloom rule. Use the commit trailers from the session. Push, rebuild the
 > single-file playable, and tell me what you did not test.
+
+## Start choice (heir screen)
+
+Once a boss has fallen this age, the heir screen offers two starts: floor 1, or past the last boss killed ("remembers the way"). The choice is saved with the house.
+Measured with `npx vite-node tuning/variety.ts 120 9000 one|way` (same seeds):
+
+| Start | Most common pane | Least common | Class wins (Oathknight / Reaver / Hexblade) |
+|---|---|---|---|
+| Floor 1 | 65% | 9% | 47 / 46 / 27 |
+| Past the last boss | 72% | 1% | 80 / 32 / 8 |
+
+The pane-variety goals hold only when heirs climb from floor 1: curses come from altars, and skipping floors skips them.
+An altar among the remembered forges lifted the minimum to 2% and Hexblade to 15 wins, not enough to keep. Default is past the last boss, until a person has played both.
+Decide the default after playing both. If skipping stays, the variety goal needs a different source of curses, not more forges.

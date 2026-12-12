@@ -5,7 +5,7 @@ import { critChance, critMult, curseOdds, heroStats } from "../src/sim/heroes";
 import { MAX_THEFTS, createHeirloom, nextLost, placement, setPane, stealable } from "../src/sim/heirloom";
 import { PANES, POWER, WINDOW_SIZE } from "../src/sim/panes";
 import { FOES, biomeForFloor, bossAt, floorScale } from "../src/sim/foes";
-import { advance, breakCurse, choose, createHouse, die, generateDoors, stakePane, startFloor, startRun, winFight } from "../src/sim/run";
+import { advance, breakCurse, choose, createHouse, die, generateDoors, stakePane, startChoices, startFloor, startRun, winFight } from "../src/sim/run";
 import { SeededRng } from "../src/sim/rng";
 import { deserializeHouse, serializeHouse } from "../src/sim/save";
 import type { Pane, PaneId } from "../src/sim/types";
@@ -316,6 +316,19 @@ describe("the heirloom remembers the way", () => {
     expect(house.heirloom.bossKills).toBe(kills + 2);
     expect(run.offers).toHaveLength(2);
     expect(run.offers.flatMap((o) => o.panes.map((p) => p.id))).toContain("crown");
+  });
+
+  it("lets the player climb from floor 1 instead, with nothing skipped and nothing credited", () => {
+    const house = createHouse(7);
+    expect(startChoices(house)).toEqual([]);
+    house.waypoint = 10;
+    expect(startChoices(house)).toEqual([1, 11]);
+    house.fromFloorOne = true;
+    const kills = house.heirloom.bossKills;
+    const run = startRun(house, heir, new SeededRng(1));
+    expect(run.floor).toBe(1);
+    expect(run.offers).toHaveLength(0);
+    expect(house.heirloom.bossKills).toBe(kills);
   });
 
   it("forgets the way when a new age begins", () => {

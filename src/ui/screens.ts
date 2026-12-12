@@ -5,7 +5,7 @@ import { FOES, MAX_FLOOR, ROLES, doorName, isBossFloor } from "../sim/foes";
 import { MAX_TIER, nextLost, paneOf, placement } from "../sim/heirloom";
 import { CLASSES, critChance, critMult, curseOdds, heroStats, temper } from "../sim/heroes";
 import { PANES, paneDetail } from "../sim/panes";
-import { STAT_KEYS, stakeOf, stakeable } from "../sim/run";
+import { STAT_KEYS, stakeOf, stakeable, startChoices } from "../sim/run";
 import type { Bearer, ClassId, Door, Heir, House, Offer, Pane, PaneId, Run, StatKey, Stats, Theft } from "../sim/types";
 import { iconSvg } from "./icons";
 import { windowHtml, type WindowView } from "./window";
@@ -88,6 +88,16 @@ const theftLine = (t: Theft, cracked: boolean): string =>
     cracked ? "<small>Cracked. Lost if another pane is taken.</small>" : ""
   }</span></li>`;
 
+/** Where the next heir starts: floor 1, or past the last boss the heirloom has killed. */
+function startPicker(house: House): string {
+  const [one, way] = startChoices(house);
+  if (!one || !way || way === one) return "";
+  const chip = (floor: number, from: string, on: boolean) =>
+    `<button type="button" class="btn chip ${on ? "chip--on" : ""}" data-action="start" data-from="${from}" aria-pressed="${on}"><span>Floor ${floor}</span></button>`;
+  const climbing = Boolean(house.fromFloorOne);
+  return `<section class="panel start"><span class="name">Start</span><div class="row">${chip(one, "one", climbing)}${chip(way, "way", !climbing)}</div></section>`;
+}
+
 export function heirScreen(house: House, heirs: Heir[], style: StyleId, selected?: number): string {
   const cards = heirs
     .map((heir, i) => {
@@ -114,6 +124,7 @@ export function heirScreen(house: House, heirs: Heir[], style: StyleId, selected
       </div>
     </header>
     ${house.thefts.length ? `<ul class="thefts">${house.thefts.map((t) => theftLine(t, t === nextLost(house))).join("")}</ul>` : ""}
+    ${startPicker(house)}
     <div class="list">${cards}</div>
   </main>`;
 }

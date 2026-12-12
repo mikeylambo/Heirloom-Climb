@@ -244,10 +244,11 @@ svg.leading { position: absolute; inset: 0; width: 100%; height: 100%; overflow:
 .card--lost { opacity: 0.85; border-style: dashed; }
 .fears { display: flex; align-items: center; gap: calc(var(--u) * 6); font-weight: 700; color: var(--coral); }
 .fears svg { width: 1.2em; height: 1.2em; }
-.stake { display: flex; flex-direction: column; gap: calc(var(--u) * 6); }
-.stake .row { flex-wrap: wrap; }
+.stake, .start { display: flex; flex-direction: column; gap: calc(var(--u) * 6); }
+.stake .row, .start .row { flex-wrap: wrap; }
 .chip { display: inline-flex; align-items: center; gap: calc(var(--u) * 6); }
-.chip--on { outline: calc(var(--u) * 3) solid var(--coral); }
+.chip--on { background: var(--bone); color: var(--black); }
+.chip--on:hover, .chip--on:focus-visible { box-shadow: inset 0 0 0 3px var(--black); }
 .thefts li { display: flex; align-items: center; gap: calc(var(--u) * 10); background: var(--panel); border-left: calc(var(--u) * 8) solid var(--coral); padding: calc(var(--u) * 6) calc(var(--u) * 14); font-weight: 700; }
 
 .is-forging { pointer-events: none; }

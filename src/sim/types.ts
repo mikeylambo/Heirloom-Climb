@@ -99,6 +99,8 @@ export interface House {
   deepestFloor: number;
   /** The deepest boss floor the heirloom has cleared this age. New heirs start just above it. Optional for old saves. */
   waypoint?: number;
+  /** The player chose to climb from floor 1 again. Optional for old saves. */
+  fromFloorOne?: boolean;
   heirloom: Heirloom;
   thefts: Theft[];
   fallen: Bearer[];

@@ -77,7 +77,10 @@ export function generateDoors(house: House, floor: number, rng: SeededRng): Door
 export const WAYPOINT = { forge: true, tier: 1 as Tier };
 
 /** The floor a new heir starts on: the heirloom remembers the way past every boss it has killed this age. */
-export const startFloor = (house: House): number => Math.min(MAX_FLOOR, (house.waypoint ?? 0) + 1);
+export const startFloor = (house: House): number => (house.fromFloorOne ? 1 : Math.min(MAX_FLOOR, (house.waypoint ?? 0) + 1));
+
+/** The two places a new heir could start, or nothing to choose between when no boss has fallen yet. */
+export const startChoices = (house: House): number[] => ((house.waypoint ?? 0) > 0 ? [1, Math.min(MAX_FLOOR, (house.waypoint ?? 0) + 1)] : []);
 
 export function startRun(house: House, heir: Heir, rng: SeededRng): Run {
   const floor = startFloor(house);
