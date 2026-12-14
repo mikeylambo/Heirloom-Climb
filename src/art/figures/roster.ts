@@ -570,6 +570,10 @@ const BUILDERS: Record<string, () => FigureEntry> = {
   "boss.hollow_father": () => entry(humanoid({ head: "cowl", torso: "hollow", skirt: "gown", cape: "mantle", arms: "cloth", weapon: "sceptre", offhand: "charm", swing: "cast", bulk: 1.2 }), "spectral", 1.42),
   // Age 2. A bell-ringer built from existing parts: a great helm for the bell, a mace for the clapper.
   "boss.bellwright": () => entry(humanoid({ head: "greathelm", torso: "robe", skirt: "gown", cape: "mantle", arms: "armour", legs: "armour", weapon: "mace", swing: "chop", bulk: 1.35 }), "royal", 1.4),
+  // Ages 3 to 5, all from existing parts: a hooded cantor with a scythe, a gravedigger in a wide hat, and the first bearer in the heirs' own plate.
+  "boss.ashen_cantor": () => entry(humanoid({ head: "cowl", torso: "robe", skirt: "shroud", cape: "rags", arms: "cloth", weapon: "scythe", offhand: "charm", swing: "cast", bulk: 1.25 }), "rot", 1.4),
+  "boss.gravedigger": () => entry(humanoid({ head: "hat", torso: "leather", skirt: "tatters", arms: "flesh", legs: "flesh", weapon: "axe", swing: "chop", bulk: 1.4 }), "rot", 1.3),
+  "boss.first_bearer": () => entry(humanoid({ head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "greatsword", pauldron: true, swing: "chop", bulk: 1.3 }), "spectral", 1.45),
   "boss.heart_of_crypt": () => entry(heart(), "royal", 1.34)
 };
 

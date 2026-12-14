@@ -32,8 +32,12 @@ type Events = CombatEvent[];
 
 /** How deep a pane fires. A pane deliberately staked on a boss fires one tier deeper than it is set. */
 function tierOf(house: House, id: PaneId): number {
-  const held = paneOf(house.heirloom, id)?.tier ?? 0;
-  const tier = dulled(house, id, held);
+  const pane = paneOf(house.heirloom, id);
+  const held = pane?.tier ?? 0;
+  let tier = dulled(house, id, held);
+  // A pane remembers the boss it stood against when that boss fell, and fires a tier deeper against it again.
+  const run = house.run;
+  if (tier && pane?.slain && run && isBossFloor(run.floor) && pane.slain.includes(bossAt(run.floor, house.age)!)) tier += 1;
   // Staking a dulled pane puts back the tier the age took, but never lights one that went dark.
   return tier && house.run?.stake === id && staked(house) === id ? tier + 1 : tier;
 }

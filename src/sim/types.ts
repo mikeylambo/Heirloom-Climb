@@ -22,6 +22,21 @@ export interface Pane {
   by: string;
   floor: number;
   generation: number;
+  /** Bosses this pane stood on the line against when they fell. It fires a tier deeper against them. */
+  slain?: FoeId[];
+}
+
+/** A finished heir, kept as a note so a playtest can be read back. `panes` is each pane's id and tier, `*n` for n boss names etched on it. */
+export interface RunNote {
+  generation: number;
+  age: number;
+  classId: ClassId;
+  floor: number;
+  fellTo: string;
+  won: boolean;
+  panes: string[];
+  temper: number;
+  worn?: PaneId[];
 }
 
 export interface Bearer {
@@ -55,7 +70,8 @@ export interface Theft {
 export type FoeId =
   | "skeleton" | "bone_archer" | "bone_knight" | "ghoul" | "wraith"
   | "drowned_skeleton" | "drowned_ghoul" | "barnacle_brute" | "siren"
-  | "ossuary_king" | "drowned_abbess" | "hollow_father" | "heart_of_crypt" | "bellwright";
+  | "ossuary_king" | "drowned_abbess" | "hollow_father" | "heart_of_crypt" | "bellwright"
+  | "ashen_cantor" | "gravedigger" | "first_bearer";
 
 export type FoeRole = "swarm" | "quick" | "armoured" | "menders" | "boss" | "thief";
 export type RewardKind = "forge" | "altar" | "rest" | "claim";
@@ -105,6 +121,8 @@ export interface House {
   fromFloorOne?: boolean;
   /** Panes this age has dulled: they fire a tier lower. Chosen when the age begins. Optional for old saves. */
   worn?: PaneId[];
+  /** Notes on the last heirs, newest last. Optional for old saves. */
+  log?: RunNote[];
   heirloom: Heirloom;
   thefts: Theft[];
   fallen: Bearer[];

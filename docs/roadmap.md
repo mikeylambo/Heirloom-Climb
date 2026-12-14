@@ -154,6 +154,23 @@ Honest limit: a thoughtful player is barely slowed, so Ages 3+ add difficulty fo
 and `wornCount` in `src/sim/ages.ts`. Not done: a new boss or lineup per age (needs art), pane memory, second-tier panes.
 Not tested by a person: whether dulling feels fair at Age 2-4; the first thing to watch in the next playtest.
 
+### M4c, second pass: five ages, bosses, pane memory, run log
+
+- **Five ages.** Age 5 is the last: breaking its curse makes the heirloom whole ("The heirloom is whole", once), and play can go on at
+  Age 5 strength. The ladder is one new boss per age on one floor: Age 2 Bellwright (15), Age 3 Ashen Cantor (10, slow and enormous),
+  Age 4 Gravedigger (5, heals a little, three skeletons), Age 5 First Bearer (20, the finale). Older bosses stay where they are
+  (`AGE_BOSSES` in `src/sim/foes.ts`). All built from existing figure parts. A pane held by a boss a new age replaces passes to the boss now on
+  that floor (`rehomeThefts`), so nothing is stranded.
+- **Pane memory.** The pane staked when a boss falls is etched with it (`Pane.slain`) and fires a tier deeper against that boss
+  again. Shown on the inspect card. Floor 5 and 20 bosses repeat across ages 1-3 and 1-4, so it pays off early; later bosses are fresh.
+- **Run log.** Pause menu, Run log: one line per finished heir (generation, age, class, floor, killer, each pane's tier, `*n` etched names,
+  temper, what the age dulled), last 120 kept in the save, copy button with a select-and-copy fallback for frames that block the clipboard.
+  Paste it back to get real playtest windows instead of bot windows.
+- **Measured** (60 houses, `tuning/boss.ts`): thoughtful breaks Ages 2-5 in a median of 3, 4, 4, 5 heirs, 100% of houses. First finale pass
+  was a wall (median 11, 430 deaths on one boss); eased by court and numbers. Lazy bots stall: `luck_only` breaks Age 2 in 50%, Age 3 in 17%.
+- Honest limit: still a bot upper bound. A human will be slower; the first real playtest decides whether Age 5 is a finale or a wall.
+- Still open: pane memory has no cross-age depth yet (no titles beyond +1 tier), classes per age, a reason to replay after Age 5.
+
 ## M4. Depth for a 15-30 hour game
 
 Today a winning dynasty is about 7 heirs and roughly an hour of fights. To get long, deepen the one object; don't bolt on systems.

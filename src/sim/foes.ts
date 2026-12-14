@@ -51,16 +51,28 @@ export const FOES: Record<FoeId, FoeDef> = {
   hollow_father: boss("hollow_father", "The Hollow Father", 2.72, 1.1, 10.5, 0.8, { name: "Unmaking", fears: ["barbed"], line: "Heavy armour. Every third turn, a huge blow.", every: 3, mult: 1.8, heal: 0 }),
   // Age 2. Not a stronger Hollow Father: a different rhythm. Lighter blows, twice as often, and a mourner keeps it standing.
   bellwright: boss("bellwright", "The Bellwright", 2.5, 0.95, 10.5, 0.5, { name: "Toll", fears: ["flurry"], line: "Tolls every other turn. A mourner mends it.", every: 2, mult: 1.45, heal: 0 }),
+  // Age 3, floor 10. Slow and enormous: a long wait, then one blow that a window built to endure must be ready for.
+  ashen_cantor: boss("ashen_cantor", "The Ashen Cantor", 2.6, 1.0, 10, 0.5, { name: "Dirge", fears: ["keen"], line: "Every fourth turn, a ruinous blow.", every: 4, mult: 2.4, heal: 0 }),
+  // Age 4, floor 5. Raises the dead as it fights, and mends itself a little with each blow.
+  gravedigger: boss("gravedigger", "The Gravedigger", 2.5, 1.0, 11, 0.45, { name: "Spade", fears: ["firstblood"], line: "Heavy blow that heals it a little.", every: 3, mult: 1.5, heal: 0.09 }),
+  // Age 5, floor 20. The first to carry the curse, and the last thing between the heirloom and being whole.
+  first_bearer: boss("first_bearer", "The First Bearer", 3.0, 1.1, 11.5, 0.6, { name: "Curse", fears: ["tear"], line: "Heavy blow that heals it. Two guard it.", every: 3, mult: 1.6, heal: 0.05 }),
   heart_of_crypt: boss("heart_of_crypt", "Heart of the Crypt", 2.96, 1.1, 11, 0.6, { name: "Heartbeat", fears: ["cleave", "cursed"], line: "Heavy blow that heals it. Drowned guard it.", every: 3, mult: 1.6, heal: 0.05 })
 };
 
 export const BOSS_AT: Record<number, FoeId> = { 5: "ossuary_king", 10: "drowned_abbess", 15: "hollow_father", 20: "heart_of_crypt" };
 
 /** Bosses that take a floor over from the second age on. */
-const AGE_BOSSES: Record<number, FoeId> = { 15: "bellwright" };
+export const AGE_BOSSES: readonly { age: number; floor: number; boss: FoeId }[] = [
+  { age: 2, floor: 15, boss: "bellwright" },
+  { age: 3, floor: 10, boss: "ashen_cantor" },
+  { age: 4, floor: 5, boss: "gravedigger" },
+  { age: 5, floor: 20, boss: "first_bearer" }
+];
 
-/** Who waits on a boss floor in this age. */
-export const bossAt = (floor: number, age = 1): FoeId | undefined => (age >= 2 ? AGE_BOSSES[floor] : undefined) ?? BOSS_AT[floor];
+/** Who waits on a boss floor in this age: the newest boss that has taken the floor over, else the tower's own. */
+export const bossAt = (floor: number, age = 1): FoeId | undefined =>
+  AGE_BOSSES.filter((b) => b.floor === floor && age >= b.age).pop()?.boss ?? BOSS_AT[floor];
 
 /** Who stands with each boss. They ask the window a question of their own. */
 export const COURT: Record<number, FoeId[]> = {
@@ -70,7 +82,12 @@ export const COURT: Record<number, FoeId[]> = {
   20: ["drowned_skeleton", "drowned_skeleton"]
 };
 
-const AGE_COURT: Partial<Record<FoeId, FoeId[]>> = { bellwright: ["wraith"] };
+const AGE_COURT: Partial<Record<FoeId, FoeId[]>> = {
+  bellwright: ["wraith"],
+  ashen_cantor: ["siren"],
+  gravedigger: ["skeleton", "skeleton", "skeleton"],
+  first_bearer: ["drowned_skeleton", "wraith"]
+};
 
 /** Who stands with the boss on this floor in this age. */
 export const courtAt = (floor: number, age = 1): FoeId[] => AGE_COURT[bossAt(floor, age)!] ?? COURT[floor] ?? [];

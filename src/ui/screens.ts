@@ -1,7 +1,7 @@
 import { portraitUrl } from "../art/figures/paint";
 import type { StyleId } from "../stage/types";
 import type { Battle } from "../sim/combat";
-import { isWorn } from "../sim/ages";
+import { FINAL_AGE, isWorn } from "../sim/ages";
 import { FOES, MAX_FLOOR, ROLES, doorName, isBossFloor } from "../sim/foes";
 import { MAX_TIER, nextLost, paneOf, placement } from "../sim/heirloom";
 import { CLASSES, critChance, critMult, curseOdds, heroStats, temper } from "../sim/heroes";
@@ -54,6 +54,7 @@ function inspectCard(pane: Pane, classId: ClassId | undefined, worn = false): st
     ${def.price ? `<p class="price">${def.price}</p>` : ""}
     <p class="muted">${paneDetail(worn ? { ...pane, tier: Math.max(1, pane.tier - 1) as Pane["tier"] } : pane, classId)}</p>
     ${worn ? `<p class="price">${pane.tier > 1 ? "Dulled: one tier lower." : "Dulled: it does nothing."}</p>` : ""}
+    ${pane.slain?.length ? `<p class="price">Slew ${pane.slain.map((id) => FOES[id].name).join(", ")}.</p><p class="muted">A tier deeper against them.</p>` : ""}
     ${pane.bonus ? `<p class="muted">+${pane.bonus.amount} ${STAT_NAMES[pane.bonus.stat]}</p>` : ""}
     <p class="muted">${esc(pane.by)}, floor ${pane.floor}</p>
   </div>`;
@@ -380,7 +381,7 @@ export function graveScreen(house: House, view: GraveView): string {
     : "";
   return `${rail(house, { selected: view.selected }, bearer.classId)}
   <main class="column">
-    <header class="head"><h2 class="heading">${bearer.won ? "The curse is broken" : `${esc(bearer.name)} has fallen`}</h2></header>
+    <header class="head"><h2 class="heading">${bearer.won ? (house.age === FINAL_AGE + 1 ? "The heirloom is whole" : "The curse is broken") : `${esc(bearer.name)} has fallen`}</h2></header>
     <p class="meta">${bearer.won ? `${esc(bearer.name)} carried it to the top.` : `Floor ${bearer.floor}, to ${mid(bearer.fellTo)}.`}</p>
     ${bearer.won ? `<p class="meta">Age ${house.age}: foes shrug off ${(house.worn ?? []).map((id) => PANES[id].name).join(", ")}.</p>` : lost + gone}
     <div class="row">
@@ -415,10 +416,19 @@ export function pauseModal(opts: {
     <div class="setting"><span>Reduced motion and flashes</span>${btn(opts.reducedMotion ? "On" : "Off", "toggle-reduced-motion")}</div>
     <div class="setting"><span>Style</span>${styleSwitch(opts.style)}</div>
     <div class="row row--end">
+      ${btn("Run log", "open-log")}
       ${btn(opts.onTitle ? "Close" : "Resume", "resume", "btn--primary", "data-default")}
       ${opts.inRun ? btn("Abandon heir", "ask-abandon", "btn--danger") : ""}
       ${opts.onTitle ? "" : btn("Title", "to-title")}
     </div>
+  </div></div>`;
+}
+
+/** What a playtest looked like, as text to select and paste. */
+export function logModal(text: string): string {
+  return `<div class="modal"><div class="panel panel--modal panel--log" role="dialog" aria-modal="true" aria-label="Run log">
+    <textarea class="log" readonly spellcheck="false" aria-label="Run log">${esc(text)}</textarea>
+    <div class="row row--end">${btn("Copy", "copy-log")}${btn("Close", "close-log", "btn--primary", "data-default")}</div>
   </div></div>`;
 }
 

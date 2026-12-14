@@ -1,4 +1,5 @@
-import { addBossKills, wearOut } from "./ages";
+import { addBossKills, rehomeThefts, wearOut } from "./ages";
+import { noteRun } from "./runlog";
 import { BOSS_FLOORS, FOES, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, bossAt, courtAt, isBossFloor } from "./foes";
 import { CLASS_IDS, HEIR_NAMES, heroStats } from "./heroes";
 import { createHeirloom, paneOf, placement, recovered, setPane, slotOf, steal, MAX_TIER, type Loss } from "./heirloom";
@@ -116,6 +117,9 @@ const BOSS_PANE: Record<string, PaneId> = {
   drowned_abbess: "tear",
   hollow_father: "hollow",
   bellwright: "hollow",
+  ashen_cantor: "tear",
+  gravedigger: "crown",
+  first_bearer: "heart",
   heart_of_crypt: "heart"
 };
 
@@ -139,6 +143,11 @@ export function winFight(house: House, run: Run, battle: Battle, rng: SeededRng)
     run.offers.push({ kind: "claim", from: "thief", panes: [recovered(door.theft, run.heir.name, house.generation)] });
   }
   if (door.role === "boss") {
+    // The pane on the line when the boss falls keeps its name.
+    const carrierId = stakeOf(house);
+    const carrier = carrierId && paneOf(house.heirloom, carrierId);
+    const slain = door.foes[0]!;
+    if (carrier && !carrier.slain?.includes(slain)) carrier.slain = [...(carrier.slain ?? []), slain];
     run.stake = undefined;
     house.waypoint = Math.max(house.waypoint ?? 0, run.floor);
     run.hp = maxHp();
@@ -192,6 +201,7 @@ export function advance(house: House, run: Run, rng: SeededRng): boolean {
 
 function remember(house: House, run: Run, fellTo: string, won: boolean): void {
   house.fallen.push({ name: run.heir.name, classId: run.heir.classId, generation: house.generation, floor: run.floor, fellTo, won });
+  noteRun(house, { generation: house.generation, age: house.age, classId: run.heir.classId, floor: run.floor, fellTo, won });
   house.deepestFloor = Math.max(house.deepestFloor, run.floor);
   house.generation += 1;
   house.run = undefined;
@@ -228,6 +238,7 @@ export function breakCurse(house: House, run: Run): void {
   house.waypoint = 0;
   house.heirloom.ageBossKills = 0;
   house.worn = wearOut(house.heirloom, house.age);
+  rehomeThefts(house);
 }
 
 /** Who would claim a pane if the heir fell on this door. */

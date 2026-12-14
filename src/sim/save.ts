@@ -1,4 +1,4 @@
-import { wearOut } from "./ages";
+import { rehomeThefts, wearOut } from "./ages";
 import { PANES, WINDOW_SIZE } from "./panes";
 import { createHouse } from "./run";
 import type { House } from "./types";
@@ -35,6 +35,7 @@ export function deserializeHouse(raw: string | null | undefined, fallbackSeed = 
     }
     // A house saved in a later age before ages dulled anything gets the dulling it would have had.
     if (house.age >= 2 && !house.worn) house.worn = wearOut(house.heirloom, house.age);
+    rehomeThefts(house);
     const run = house.run;
     if (run && (!run.heir || !Array.isArray(run.doors) || !run.doors.length || !Array.isArray(run.offers))) house.run = undefined;
     return { house, recovered: false };

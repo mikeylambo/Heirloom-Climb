@@ -1,4 +1,8 @@
+import { FOES, bossAt, isBossFloor } from "./foes";
 import type { Heirloom, House, PaneId } from "./types";
+
+/** Breaking this age's curse makes the heirloom whole. Play can go on after it, at the same strength of tower. */
+export const FINAL_AGE = 5;
 
 /** The most panes a new age can dull. The window has five. */
 export const WORN_CAP = 4;
@@ -27,4 +31,19 @@ export const dulled = (house: Pick<House, "worn">, id: PaneId, tier: number): nu
 export function addBossKills(heirloom: Heirloom, n: number): void {
   heirloom.bossKills += n;
   heirloom.ageBossKills = (heirloom.ageBossKills ?? heirloom.bossKills - n) + n;
+}
+
+/**
+ * A boss that holds a pane keeps it only while that boss still waits on its floor. When an age gives a floor
+ * a new boss, the pane passes to the one now there, so nothing can be stranded behind a boss who never returns.
+ */
+export function rehomeThefts(house: House): void {
+  for (const theft of house.thefts) {
+    if (!isBossFloor(theft.floor)) continue;
+    const boss = bossAt(theft.floor, house.age);
+    if (boss && theft.foe !== boss) {
+      theft.foe = boss;
+      theft.foeName = FOES[boss].name;
+    }
+  }
 }

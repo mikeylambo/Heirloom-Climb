@@ -22,6 +22,7 @@ import { paneOf, placement, slotOf, stealable } from "../sim/heirloom";
 import { CLASSES } from "../sim/heroes";
 import { PANES } from "../sim/panes";
 import { SeededRng } from "../sim/rng";
+import { runLogText } from "../sim/runlog";
 import { advance, breakCurse, choose, createHouse, die, heirCandidates, killerOf, stakePane, startRun, winFight } from "../sim/run";
 import { SAVE_KEY, deserializeHouse, serializeHouse } from "../sim/save";
 import type { CombatEvent, Heir, House, PaneId } from "../sim/types";
@@ -37,6 +38,7 @@ import {
   graveScreen,
   heirScreen,
   legendModal,
+  logModal,
   pauseModal,
   titleScreen,
   type ForgeMode,
@@ -83,6 +85,7 @@ export class GameController {
   private paused = false;
   private confirm: "reset" | "abandon" | null = null;
   private legend: string | null = null;
+  private logOpen = false;
 
   private battle: Battle | null = null;
   /** The house as it stood when the fight began, so leaving mid-fight replays it. */
@@ -479,7 +482,8 @@ export class GameController {
   }
 
   private back(): void {
-    if (this.confirm) this.confirm = null;
+    if (this.logOpen) this.logOpen = false;
+    else if (this.confirm) this.confirm = null;
     else if (this.legend) this.legend = null;
     else if (this.paused) this.paused = false;
     else if (this.mode) this.mode = undefined;
@@ -500,7 +504,7 @@ export class GameController {
       if (this.forgeHold <= 0) this.back();
       return;
     }
-    if (this.paused || this.confirm || this.legend || this.forgeHold > 0) return;
+    if (this.paused || this.confirm || this.legend || this.logOpen || this.forgeHold > 0) return;
 
     if ((ev.key === " " || ev.key === "Enter") && (this.screen === "title" || this.screen === "grave")) {
       ev.preventDefault();
@@ -592,6 +596,29 @@ export class GameController {
       case "close-legend":
         this.legend = null;
         break;
+      case "open-log":
+        this.logOpen = true;
+        break;
+      case "close-log":
+        this.logOpen = false;
+        break;
+      case "copy-log": {
+        // The clipboard API can be blocked in an embedded frame; the selected text is the fallback.
+        const area = this.uiRoot.querySelector<HTMLTextAreaElement>("textarea.log");
+        const text = runLogText(this.house);
+        const select = () => {
+          area?.focus();
+          area?.select();
+          try {
+            document.execCommand("copy");
+          } catch {
+            /* the text is selected for a manual copy */
+          }
+        };
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(select);
+        else select();
+        return;
+      }
       case "set-style":
         return this.setStyle(el?.dataset.styleId === "ink" ? "ink" : "glass");
       case "toggle-style":
@@ -912,7 +939,7 @@ export class GameController {
 
   private render(): void {
     let html = `<div class="screen screen--${this.screen}">${this.screenHtml()}</div>`;
-    if (this.paused && !this.confirm) {
+    if (this.paused && !this.confirm && !this.logOpen) {
       html += pauseModal({
         inRun: this.screen === "door" || this.screen === "fight",
         onTitle: this.screen === "title",
@@ -924,11 +951,12 @@ export class GameController {
       });
     }
     html += this.confirmHtml();
+    if (this.logOpen) html += logModal(runLogText(this.house));
     if (this.legend) html += legendModal(this.legend, this.house.heirloom.name);
 
     // Same moment: patch in place so focus, scroll and half-finished clicks survive.
     const run = this.house.run;
-    const key = [this.screen, this.paused, this.confirm, Boolean(this.legend), this.mode?.kind, run?.floor, run?.offers.length].join(":");
+    const key = [this.screen, this.paused, this.confirm, Boolean(this.legend), this.logOpen, this.mode?.kind, run?.floor, run?.offers.length].join(":");
     if (key === this.renderedKey) {
       morph(this.uiRoot, html);
     } else {
