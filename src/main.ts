@@ -1,8 +1,10 @@
 import "./ui/theme.css";
+import { guardGamepads } from "./platform/gamepadGuard";
 import { loadTuningCanon } from "@slu/web-shell/tuning";
 import { GameController } from "./game/GameController";
 
 async function main() {
+  guardGamepads();
   // Load any saved canon tuning JSON from tuning/*.json
   loadTuningCanon(import.meta.glob("/tuning/*.json", { eager: true }));
 
