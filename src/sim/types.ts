@@ -39,6 +39,8 @@ export interface Heirloom {
   panes: Pane[];
   kills: number;
   bossKills: number;
+  /** Boss kills in the age being played, which is what tempers. Optional for old saves, which use `bossKills`. */
+  ageBossKills?: number;
 }
 
 /** A pane taken from the window by whatever killed its bearer. */
@@ -101,6 +103,8 @@ export interface House {
   waypoint?: number;
   /** The player chose to climb from floor 1 again. Optional for old saves. */
   fromFloorOne?: boolean;
+  /** Panes this age has dulled: they fire a tier lower. Chosen when the age begins. Optional for old saves. */
+  worn?: PaneId[];
   heirloom: Heirloom;
   thefts: Theft[];
   fallen: Bearer[];

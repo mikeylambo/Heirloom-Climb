@@ -1,6 +1,7 @@
 import { portraitUrl } from "../art/figures/paint";
 import type { StyleId } from "../stage/types";
 import type { Battle } from "../sim/combat";
+import { isWorn } from "../sim/ages";
 import { FOES, MAX_FLOOR, ROLES, doorName, isBossFloor } from "../sim/foes";
 import { MAX_TIER, nextLost, paneOf, placement } from "../sim/heirloom";
 import { CLASSES, critChance, critMult, curseOdds, heroStats, temper } from "../sim/heroes";
@@ -45,13 +46,14 @@ export function styleSwitch(style: StyleId): string {
 /* ── the heirloom ───────────────────────────────────────────────────────── */
 
 /** Everything about one pane. Only ever shown when it is asked for. */
-function inspectCard(pane: Pane, classId: ClassId | undefined): string {
+function inspectCard(pane: Pane, classId: ClassId | undefined, worn = false): string {
   const def = PANES[pane.id];
   return `<div class="inspect inspect--${def.kind}">
     <div class="name">${def.name}${pane.tier > 1 ? ` <small>${NUMERALS[pane.tier]}</small>` : ""}</div>
     <p>${def.line}</p>
     ${def.price ? `<p class="price">${def.price}</p>` : ""}
-    <p class="muted">${paneDetail(pane, classId)}</p>
+    <p class="muted">${paneDetail(worn ? { ...pane, tier: Math.max(1, pane.tier - 1) as Pane["tier"] } : pane, classId)}</p>
+    ${worn ? `<p class="price">${pane.tier > 1 ? "Dulled: one tier lower." : "Dulled: it does nothing."}</p>` : ""}
     ${pane.bonus ? `<p class="muted">+${pane.bonus.amount} ${STAT_NAMES[pane.bonus.stat]}</p>` : ""}
     <p class="muted">${esc(pane.by)}, floor ${pane.floor}</p>
   </div>`;
@@ -62,8 +64,8 @@ function rail(house: House, view: WindowView, classId?: ClassId, card = true): s
   const tempered = temper(house.heirloom);
   return `<aside class="rail">
     <div class="rail-name"><span class="name">${esc(house.heirloom.name)}</span>${tempered ? `<span class="muted">Tempered ${tempered}</span>` : ""}</div>
-    ${windowHtml(house.heirloom, view)}
-    ${pane ? inspectCard(pane, classId) : ""}
+    ${windowHtml(house.heirloom, { ...view, worn: house.worn })}
+    ${pane ? inspectCard(pane, classId, isWorn(house, pane.id)) : ""}
   </aside>`;
 }
 
@@ -244,7 +246,7 @@ export function fightHud(house: House, run: Run, view: FightView): string {
       </div>
       <div class="hud-heirloom">
         <div class="fired">${labels}</div>
-        ${windowHtml(house.heirloom, { inert: true, firing })}
+        ${windowHtml(house.heirloom, { inert: true, firing, worn: house.worn })}
       </div>
     </div>
   </div>`;
@@ -380,7 +382,7 @@ export function graveScreen(house: House, view: GraveView): string {
   <main class="column">
     <header class="head"><h2 class="heading">${bearer.won ? "The curse is broken" : `${esc(bearer.name)} has fallen`}</h2></header>
     <p class="meta">${bearer.won ? `${esc(bearer.name)} carried it to the top.` : `Floor ${bearer.floor}, to ${mid(bearer.fellTo)}.`}</p>
-    ${bearer.won ? `<p class="meta">Age ${house.age}: a new boss waits above.</p>` : lost + gone}
+    ${bearer.won ? `<p class="meta">Age ${house.age}: foes shrug off ${(house.worn ?? []).map((id) => PANES[id].name).join(", ")}.</p>` : lost + gone}
     <div class="row">
       ${btn(bearer.won ? "Next age" : "Next heir", "next-heir", "btn--big btn--primary", "data-default")}
       ${btn("Legend card", "legend")}

@@ -133,6 +133,27 @@ tuning/boss.ts 300 9000: thoughtful 3-straight 9.3% (was 12.3%), lost for good 1
 Tier-2 start glass was tried and dropped: it let luck_only win 61%. Miss: variety. Most common pane in winning windows 72% (target
 70%), least 1% (target 8%): Pyre and First Blood fall with Hexblade wins (8 of 120), likely because later heirs pass fewer altars.
 
+## M4c. Ages that read the window (built)
+
+Found in playtest (Mike, Age 4): Ages 3 and up were Age 2 again (every check was "age 2 or later"), temper stopped at 10 for good, and a
+finished five-pane window had nothing left to earn. Now:
+
+- Breaking the curse dulls the heirloom's deepest panes (oldest glass among equals): Age 2 dulls two, then one more each age, cap four.
+  A dulled pane fires one tier lower and a tier-one pane does nothing (`src/sim/ages.ts`). Staking a dulled pane puts the tier back.
+  Shown as dim glass with fewer pips (not colour alone), the inspect card says so, and the win screen names them. Heirloom rule: reads
+  the window's history.
+- Temper counts this age's boss kills, so stats climb again in each age. Lifetime `bossKills` is kept for the Legend card.
+- Old saves: no `worn` field gets its dulling from the window it has; no `ageBossKills` uses `bossKills`, so a running house keeps its temper.
+- The false "a new boss waits above" line is replaced by what the age actually does.
+
+Measured (`npx vite-node tuning/boss.ts 60 9000 smart,first,luck_only,random 4`, 60 houses; before in brackets):
+thoughtful breaks Ages 2, 3, 4 in a median of 3, 4, 4 heirs (3, 3, 3), 100% of houses either way: the thoughtful bot just
+rebuilds. Lazy play is crushed: `luck_only` breaks Age 2 in 40% of houses (63%) and Age 3 in 12.5% of those that reach it (53%);
+`first` and `random` break Age 2 in about 15% (33% and 18%). Balance test unchanged.
+Honest limit: a thoughtful player is barely slowed, so Ages 3+ add difficulty for lazy play but not much for good play. Dials: `WORN_CAP`
+and `wornCount` in `src/sim/ages.ts`. Not done: a new boss or lineup per age (needs art), pane memory, second-tier panes.
+Not tested by a person: whether dulling feels fair at Age 2-4; the first thing to watch in the next playtest.
+
 ## M4. Depth for a 15-30 hour game
 
 Today a winning dynasty is about 7 heirs and roughly an hour of fights. To get long, deepen the one object; don't bolt on systems.

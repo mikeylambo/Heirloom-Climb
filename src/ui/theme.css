@@ -178,6 +178,9 @@ button.pane :is(.pane-glass, .pane-mark) { pointer-events: auto; cursor: pointer
 .pane--earned .pane-glass { background: #f4e9bd; }
 .pane--cursed .pane-glass { background: #8a4ad0; }
 .pane--cursed { color: var(--bone); }
+/* A dulled pane reads by its lower pips and a dimmer, flatter glass, not by colour alone. */
+.pane--worn .pane-glass { filter: saturate(0.35) brightness(0.6); }
+.pane--worn .pane-mark { opacity: 0.75; }
 :root[data-style="glass"] .pane--forged .pane-glass { background: radial-gradient(circle at 50% 40%, #ffd873, #c1761f 55%, #7a3a14); }
 :root[data-style="glass"] .pane--earned .pane-glass { background: radial-gradient(circle at 50% 40%, #fffdf0, #d9c88c 55%, #8d7a46); }
 :root[data-style="glass"] .pane--cursed .pane-glass { background: radial-gradient(circle at 50% 40%, #b77bff, #67299f 55%, #2c0f52); }

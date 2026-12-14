@@ -1,5 +1,6 @@
 import { FOES, bossAt, feared, fearedIn, floorScale, isBossFloor } from "./foes";
 import { CLASSES, PASSIVE, critChance, critMult, curseOdds, heroStats } from "./heroes";
+import { addBossKills, dulled } from "./ages";
 import { paneOf, stealable } from "./heirloom";
 import { PANES, POWER, PRICE } from "./panes";
 import type { SeededRng } from "./rng";
@@ -31,7 +32,9 @@ type Events = CombatEvent[];
 
 /** How deep a pane fires. A pane deliberately staked on a boss fires one tier deeper than it is set. */
 function tierOf(house: House, id: PaneId): number {
-  const tier = paneOf(house.heirloom, id)?.tier ?? 0;
+  const held = paneOf(house.heirloom, id)?.tier ?? 0;
+  const tier = dulled(house, id, held);
+  // Staking a dulled pane puts back the tier the age took, but never lights one that went dark.
   return tier && house.run?.stake === id && staked(house) === id ? tier + 1 : tier;
 }
 
@@ -158,7 +161,7 @@ function onKill(battle: Battle, house: House, run: Run, foe: Combatant, events: 
   foe.alive = false;
   run.kills += 1;
   house.heirloom.kills += 1;
-  if (foe.isBoss) house.heirloom.bossKills += 1;
+  if (foe.isBoss) addBossKills(house.heirloom, 1);
   const crown = tierOf(house, "crown");
   if (crown) {
     battle.hero.shield += Math.round(battle.hero.maxHp * POWER.crown(crown));

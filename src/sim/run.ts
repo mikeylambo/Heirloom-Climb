@@ -1,3 +1,4 @@
+import { addBossKills, wearOut } from "./ages";
 import { BOSS_FLOORS, FOES, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, bossAt, courtAt, isBossFloor } from "./foes";
 import { CLASS_IDS, HEIR_NAMES, heroStats } from "./heroes";
 import { createHeirloom, paneOf, placement, recovered, setPane, slotOf, steal, MAX_TIER, type Loss } from "./heirloom";
@@ -95,7 +96,7 @@ export function startRun(house: House, heir: Heir, rng: SeededRng): Run {
   house.run = run;
   // An heir who starts above floors already won is owed a little of what they would have paid: one forge first.
   // The bosses below are remembered, not refought: they temper the heirloom as if this heir had passed them.
-  house.heirloom.bossKills += BOSS_FLOORS.filter((f) => f < floor).length;
+  addBossKills(house.heirloom, BOSS_FLOORS.filter((f) => f < floor).length);
   if (WAYPOINT.forge) {
     // One remembered forge per boss passed, and that boss's own pane is among its glass.
     for (const f of BOSS_FLOORS.filter((b) => b < floor)) {
@@ -222,8 +223,11 @@ export function die(house: House, run: Run, killer: { foe: FoeId; name: string }
 export function breakCurse(house: House, run: Run): void {
   remember(house, run, "", true);
   house.age += 1;
-  // A new age is a new tower: the way has to be found again.
+  // A new age is a new tower: the way has to be found again, the heirloom is tempered afresh,
+  // and its oldest deepest glass is dulled.
   house.waypoint = 0;
+  house.heirloom.ageBossKills = 0;
+  house.worn = wearOut(house.heirloom, house.age);
 }
 
 /** Who would claim a pane if the heir fell on this door. */

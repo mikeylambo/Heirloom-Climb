@@ -52,11 +52,11 @@ export const HEIR_NAMES = [
   "Vesper", "Rowan", "Thessaly", "Bram", "Odile", "Lucan", "Hesper", "Piers", "Ysolt", "Caspian"
 ] as const;
 
-/** The most the heirloom can be tempered by the bosses it has killed. */
+/** The most the heirloom can be tempered by the bosses it has killed in this age. */
 export const TEMPER_CAP = 10;
 const TEMPER = { atk: 1.5, hp: 20 };
 
-export const temper = (heirloom: Heirloom): number => Math.min(TEMPER_CAP, heirloom.bossKills);
+export const temper = (heirloom: Heirloom): number => Math.min(TEMPER_CAP, heirloom.ageBossKills ?? heirloom.bossKills);
 
 /** Class base, plus what is set in the window, plus the heirloom's temper. */
 export function heroStats(classId: ClassId, heirloom: Heirloom): Stats {

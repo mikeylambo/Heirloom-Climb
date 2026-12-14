@@ -12,6 +12,8 @@ export interface WindowView {
   firing?: Map<PaneId, boolean>;
   /** Slot that was just set, for the forge flash. */
   fresh?: number;
+  /** Panes this age has dulled: drawn dim, with the tier they fire at. */
+  worn?: PaneId[];
   /** Panes cannot be pressed (during a fight). */
   inert?: boolean;
 }
@@ -19,7 +21,10 @@ export interface WindowView {
 const clip = (slot: number): string =>
   `polygon(${PANE_SHAPES[slot]!.points.map(([x, y]) => `${x}% ${(y / 1.5).toFixed(2)}%`).join(",")})`;
 
-const pips = (pane: Pane): string => (pane.tier > 1 ? `<i class="pips">${"<b></b>".repeat(pane.tier)}</i>` : "");
+const pips = (pane: Pane, worn: boolean): string => {
+  const tier = worn ? pane.tier - 1 : pane.tier;
+  return tier > 1 ? `<i class="pips">${"<b></b>".repeat(tier)}</i>` : "";
+};
 
 /** The heirloom itself. Everything it does is a pane you can see here. */
 export function windowHtml(heirloom: Heirloom, view: WindowView = {}): string {
@@ -33,13 +38,14 @@ export function windowHtml(heirloom: Heirloom, view: WindowView = {}): string {
     const classes = [
       "pane",
       pane ? `pane--${PANES[pane.id].kind}` : "pane--empty",
+      pane && view.worn?.includes(pane.id) ? "pane--worn" : "",
       view.selected === slot ? "is-selected" : "",
       target ? "is-target" : view.targets ? "is-dim" : "",
       bite === false ? "is-firing" : bite === true ? "is-biting" : "",
       view.fresh === slot ? "is-fresh" : ""
     ].join(" ");
     const mark = pane
-      ? `<span class="pane-mark" style="left:${cx}%;top:${(cy / 1.5).toFixed(2)}%">${iconSvg(pane.id)}${pips(pane)}</span>`
+      ? `<span class="pane-mark" style="left:${cx}%;top:${(cy / 1.5).toFixed(2)}%">${iconSvg(pane.id)}${pips(pane, Boolean(view.worn?.includes(pane.id)))}</span>`
       : "";
     const pressable = !view.inert && pane;
     const tag = pressable ? "button" : "div";
