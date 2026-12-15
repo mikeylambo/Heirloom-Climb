@@ -20,7 +20,7 @@ export const PANES: Record<PaneId, PaneDef> = {
   leech: def("leech", "forged", "Leech", "Hurt, your strikes heal you."),
   ward: def("ward", "forged", "Ward", "Blocks the first hits of a fight."),
   cleave: def("cleave", "forged", "Cleave", "Strikes spill onto every other foe."),
-  firstblood: def("firstblood", "forged", "First Blood", "Your first blow on a foe doubles."),
+  firstblood: def("firstblood", "forged", "First Blood", "Your first blow on each foe hits harder."),
   headsman: def("headsman", "forged", "Headsman", "Hits wounded foes far harder."),
   flurry: def("flurry", "forged", "Flurry", "Every third strike lands twice."),
   crown: def("crown", "earned", "Bone Crown", "Each kill raises a shield."),
@@ -41,29 +41,29 @@ export const depth = (tier: number): number => 1 + (tier - 1) * 0.5;
 
 /** Every pane's numbers live here so the rules and the inspect text cannot drift apart. */
 export const POWER = {
-  keen: (t: number) => 1.5 * depth(t),
-  barbed: (t: number, c?: ClassId) => 0.25 * depth(t) * (c === "oathknight" ? 1.7 : 1),
+  keen: (t: number) => 1.8 * depth(t),
+  barbed: (t: number, c?: ClassId) => 0.33 * depth(t) * (c === "oathknight" ? 1.6 : 1),
   leech: (t: number, c?: ClassId) => 0.09 * depth(t) * (c === "reaver" ? 1.5 : 1),
   ward: (t: number, c?: ClassId) => 1 + t + (c === "oathknight" ? 1 : 0),
-  cleave: (t: number) => 0.42 * depth(t),
-  firstblood: (t: number) => 1 * depth(t),
-  headsman: (t: number) => 1 * depth(t),
+  cleave: (t: number) => 0.38 * depth(t),
+  firstblood: (t: number) => 1.05 * depth(t),
+  headsman: (t: number) => 0.85 * depth(t),
   flurry: (t: number) => 0.8 * depth(t),
-  crown: (t: number) => 0.35 * depth(t),
+  crown: (t: number) => 0.5 * depth(t),
   tear: (t: number) => 0.55 * depth(t),
   hollow: (t: number) => 0.15 * depth(t),
-  heart: (t: number) => 0.25 * depth(t),
-  thirst: (t: number) => 0.4 * depth(t),
+  heart: (t: number) => 0.22 * depth(t),
+  thirst: (t: number) => 0.5 * depth(t),
   frenzy: (t: number) => 0.45 * depth(t),
-  pyre: (t: number) => 0.13 * depth(t),
-  deathless: (t: number) => 0.4 * depth(t)
+  pyre: (t: number) => 0.2 * depth(t),
+  deathless: (t: number) => 0.6 * depth(t)
 } as const;
 
 /** What each curse takes when its price lands. */
 export const PRICE = {
   thirst: (t: number) => 0.03 * depth(t),
   frenzy: (t: number) => 0.3 * depth(t),
-  deathless: (t: number) => 0.18 * depth(t)
+  deathless: (t: number) => 0.1 * depth(t)
 } as const;
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;

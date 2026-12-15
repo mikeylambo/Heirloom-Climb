@@ -15,21 +15,21 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     name: "Oathknight",
     spriteKey: "hero.oathknight",
     line: "Strikes back. Loves Barbed and Ward.",
-    base: { atk: 16, hp: 245, spd: 9.8, lck: 6 }
+    base: { atk: 16, hp: 236, spd: 9.8, lck: 6 }
   },
   reaver: {
     id: "reaver",
     name: "Reaver",
     spriteKey: "hero.reaver",
     line: "Rages when wounded. Leech heals more.",
-    base: { atk: 16, hp: 205, spd: 10.4, lck: 7 }
+    base: { atk: 16, hp: 218, spd: 10.4, lck: 7 }
   },
   hexblade: {
     id: "hexblade",
     name: "Hexblade",
     spriteKey: "hero.hexblade",
     line: "Stronger per curse. Curses bite less.",
-    base: { atk: 16, hp: 232, spd: 10.5, lck: 10 }
+    base: { atk: 16, hp: 245, spd: 10.5, lck: 10 }
   }
 };
 
@@ -42,7 +42,7 @@ export const PASSIVE = {
   rageAttack: 0.5,
   rageSpeed: 0.3,
   /** Hexblade: attack per cursed tier. */
-  conduit: 0.09
+  conduit: 0.12
 };
 
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[];
