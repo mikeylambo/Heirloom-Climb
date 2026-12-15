@@ -253,8 +253,13 @@ export function portraitUrl(spriteKey: string, material: Material): string {
     canvas.width = 192;
     canvas.height = 240;
     const ctx = canvas.getContext("2d")!;
-    ctx.translate(96 - 4, 240 + 262);
-    ctx.scale(1.28, 1.28);
+    // Head and shoulders: fit the crown of the head to the top and put the neck a little above the middle.
+    const head = figure.parts.find((p) => p.id === "head");
+    const neck = head?.pivot ?? [6, -302];
+    const crown = head && head.panes.length ? boundsOf(head.panes).y0 : neck[1] - 100;
+    const k = Math.min(1.7, Math.max(0.9, 124 / (neck[1] - crown)));
+    ctx.translate(96 - neck[0] * k - 6, 142 - neck[1] * k);
+    ctx.scale(k, k);
     paintFigure(ctx, figure, material, tint ?? "hero", poseFigure(figure, "idle", 0, 0, true));
     url = canvas.toDataURL("image/png");
     portraits.set(key, url);
