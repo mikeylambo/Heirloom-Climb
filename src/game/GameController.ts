@@ -23,6 +23,7 @@ import { CLASSES } from "../sim/heroes";
 import { PANES } from "../sim/panes";
 import { SeededRng } from "../sim/rng";
 import { runLogText } from "../sim/runlog";
+import { decodeSave, encodeSave } from "../sim/savecode";
 import { advance, breakCurse, choose, createHouse, die, heirCandidates, killerOf, stakePane, startRun, winFight } from "../sim/run";
 import { SAVE_KEY, deserializeHouse, serializeHouse } from "../sim/save";
 import type { CombatEvent, Heir, House, PaneId } from "../sim/types";
@@ -37,6 +38,7 @@ import {
   forgeScreen,
   graveScreen,
   heirScreen,
+  codeModal,
   legendModal,
   logModal,
   pauseModal,
@@ -48,6 +50,7 @@ import {
 /** localStorage throws in some private and embedded contexts; fall back to memory. */
 let storageCache: Storage | null = null;
 const MOTION_KEY = "heirloom_climb_motion";
+const SPEED_KEY = "heirloom_climb_speed";
 
 function safeStorage(): Storage {
   if (storageCache) return storageCache;
@@ -86,6 +89,8 @@ export class GameController {
   private confirm: "reset" | "abandon" | null = null;
   private legend: string | null = null;
   private logOpen = false;
+  private codeOpen = false;
+  private codeNote = "";
 
   private battle: Battle | null = null;
   /** The house as it stood when the fight began, so leaving mid-fight replays it. */
@@ -132,6 +137,10 @@ export class GameController {
     // Reduced motion is remembered; with nothing saved, the system's own setting decides.
     const saved = safeStorage().getItem(MOTION_KEY);
     this.setReducedMotion(saved ? saved === "reduced" : Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches));
+    // Fight speed is remembered. With nothing saved a fight runs at double speed, which is how it is played.
+    const savedSpeed = Number(safeStorage().getItem(SPEED_KEY));
+    this.speed = savedSpeed === 1 || savedSpeed === 2 || savedSpeed === 3 ? savedSpeed : 2;
+    this.stage.setSpeed(this.speed);
     this.bindEvents();
     this.showTitle();
     this.startLoop();
@@ -482,7 +491,8 @@ export class GameController {
   }
 
   private back(): void {
-    if (this.logOpen) this.logOpen = false;
+    if (this.codeOpen) this.codeOpen = false;
+    else if (this.logOpen) this.logOpen = false;
     else if (this.confirm) this.confirm = null;
     else if (this.legend) this.legend = null;
     else if (this.paused) this.paused = false;
@@ -504,7 +514,7 @@ export class GameController {
       if (this.forgeHold <= 0) this.back();
       return;
     }
-    if (this.paused || this.confirm || this.legend || this.logOpen || this.forgeHold > 0) return;
+    if (this.paused || this.confirm || this.legend || this.logOpen || this.codeOpen || this.forgeHold > 0) return;
 
     if ((ev.key === " " || ev.key === "Enter") && (this.screen === "title" || this.screen === "grave")) {
       ev.preventDefault();
@@ -602,6 +612,51 @@ export class GameController {
       case "close-log":
         this.logOpen = false;
         break;
+      case "open-code":
+        this.codeOpen = true;
+        this.codeNote = "";
+        break;
+      case "close-code":
+        this.codeOpen = false;
+        break;
+      case "copy-code": {
+        const area = this.uiRoot.querySelector<HTMLTextAreaElement>("#save-code");
+        const text = encodeSave(this.house);
+        if (area) area.value = text;
+        const select = () => {
+          area?.focus();
+          area?.select();
+          try {
+            document.execCommand("copy");
+          } catch {
+            /* the text is selected for a manual copy */
+          }
+        };
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).catch(select);
+        else select();
+        return;
+      }
+      case "load-code": {
+        const area = this.uiRoot.querySelector<HTMLTextAreaElement>("#save-code");
+        const loaded = decodeSave(area?.value ?? "");
+        if (!loaded) {
+          this.codeNote = "Not a save code.";
+          break;
+        }
+        // Keep what was here, in case the pasted house was the wrong one.
+        try {
+          safeStorage().setItem(`${SAVE_KEY}_backup`, serializeHouse(this.house));
+        } catch {
+          /* restricted storage */
+        }
+        this.house = loaded;
+        this.rng = new SeededRng(this.house.seed);
+        this.persist();
+        this.codeOpen = false;
+        this.paused = false;
+        this.audio.playSfx("ui.confirm");
+        return this.showTitle();
+      }
       case "copy-log": {
         // The clipboard API can be blocked in an embedded frame; the selected text is the fallback.
         const area = this.uiRoot.querySelector<HTMLTextAreaElement>("textarea.log");
@@ -626,6 +681,7 @@ export class GameController {
       case "cycle-speed":
         this.speed = this.speed === 1 ? 2 : this.speed === 2 ? 3 : 1;
         this.stage.setSpeed(this.speed);
+        safeStorage().setItem(SPEED_KEY, String(this.speed));
         break;
       case "vol-music-down":
       case "vol-music-up":
@@ -828,7 +884,7 @@ export class GameController {
       this.pollGamepad(realDt);
       const { simDt, presentationDt } = this.stage.current.stepAndRender(realDt);
       if (this.forgeHold > 0 && !this.paused) {
-        this.forgeHold -= wallDt;
+        this.forgeHold -= wallDt * this.speed;
         if (this.forgeHold <= 0) this.afterChoice();
       }
       if (!this.paused) {
@@ -862,7 +918,7 @@ export class GameController {
         if (events.length) this.handleEvents(events);
       }
     } else {
-      this.endDelay -= dt;
+      this.endDelay -= dt * this.speed;
       if (this.endDelay <= 0) {
         this.finishFight();
         return;
@@ -939,7 +995,7 @@ export class GameController {
 
   private render(): void {
     let html = `<div class="screen screen--${this.screen}">${this.screenHtml()}</div>`;
-    if (this.paused && !this.confirm && !this.logOpen) {
+    if (this.paused && !this.confirm && !this.logOpen && !this.codeOpen) {
       html += pauseModal({
         inRun: this.screen === "door" || this.screen === "fight",
         onTitle: this.screen === "title",
@@ -952,11 +1008,12 @@ export class GameController {
     }
     html += this.confirmHtml();
     if (this.logOpen) html += logModal(runLogText(this.house));
+    if (this.codeOpen) html += codeModal(encodeSave(this.house), this.codeNote);
     if (this.legend) html += legendModal(this.legend, this.house.heirloom.name);
 
     // Same moment: patch in place so focus, scroll and half-finished clicks survive.
     const run = this.house.run;
-    const key = [this.screen, this.paused, this.confirm, Boolean(this.legend), this.logOpen, this.mode?.kind, run?.floor, run?.offers.length].join(":");
+    const key = [this.screen, this.paused, this.confirm, Boolean(this.legend), this.logOpen, this.codeOpen, this.codeNote, this.mode?.kind, run?.floor, run?.offers.length].join(":");
     if (key === this.renderedKey) {
       morph(this.uiRoot, html);
     } else {

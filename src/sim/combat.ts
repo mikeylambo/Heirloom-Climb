@@ -1,6 +1,6 @@
 import { FOES, bossAt, feared, fearedIn, floorScale, isBossFloor } from "./foes";
 import { CLASSES, PASSIVE, critChance, critMult, curseOdds, heroStats } from "./heroes";
-import { addBossKills, dulled } from "./ages";
+import { VETERAN, addBossKills, dulled } from "./ages";
 import { paneOf, stealable } from "./heirloom";
 import { PANES, POWER, PRICE } from "./panes";
 import type { SeededRng } from "./rng";
@@ -36,8 +36,9 @@ function tierOf(house: House, id: PaneId): number {
   const held = pane?.tier ?? 0;
   let tier = dulled(house, id, held);
   // A pane remembers the boss it stood against when that boss fell, and fires a tier deeper against it again.
+  // One that has stood against enough of them fires deeper against any boss.
   const run = house.run;
-  if (tier && pane?.slain && run && isBossFloor(run.floor) && pane.slain.includes(bossAt(run.floor, house.age)!)) tier += 1;
+  if (tier && pane?.slain && run && isBossFloor(run.floor) && (pane.slain.length >= VETERAN || pane.slain.includes(bossAt(run.floor, house.age)!))) tier += 1;
   // Staking a dulled pane puts back the tier the age took, but never lights one that went dark.
   return tier && house.run?.stake === id && staked(house) === id ? tier + 1 : tier;
 }

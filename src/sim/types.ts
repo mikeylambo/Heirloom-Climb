@@ -37,6 +37,10 @@ export interface RunNote {
   panes: string[];
   temper: number;
   worn?: PaneId[];
+  /** Where this heir began, which heir of its age it was, and the pane it had on the line. */
+  from?: number;
+  nth?: number;
+  stake?: PaneId;
 }
 
 export interface Bearer {
@@ -96,6 +100,8 @@ export interface Heir {
 
 export interface Run {
   heir: Heir;
+  /** The floor this heir began on. Optional for runs saved before it was kept. */
+  startFloor?: number;
   floor: number;
   hp: number;
   kills: number;

@@ -4,6 +4,9 @@ import type { Heirloom, House, PaneId } from "./types";
 /** Breaking this age's curse makes the heirloom whole. Play can go on after it, at the same strength of tower. */
 export const FINAL_AGE = 5;
 
+/** A pane etched with this many bosses has met them all: it fires a tier deeper against any boss. */
+export const VETERAN = 3;
+
 /** The most panes a new age can dull. The window has five. */
 export const WORN_CAP = 4;
 

@@ -112,6 +112,11 @@ describe("pane memory", () => {
     expect(bossFight(["drowned_abbess"])).toBe(bossFight(undefined));
   });
 
+  it("fires a tier deeper against any boss once it has met enough of them", () => {
+    expect(bossFight(["drowned_abbess", "hollow_father", "heart_of_crypt"])).toBeGreaterThan(bossFight(["drowned_abbess", "hollow_father"]));
+    expect(bossFight(["drowned_abbess", "hollow_father"])).toBe(bossFight(undefined));
+  });
+
   it("etches the pane on the line when its boss falls, once", () => {
     const house = houseWith([["keen", 2, 1], ["ward", 1, 1]]);
     const rng = new SeededRng(5);
@@ -171,7 +176,7 @@ describe("run log", () => {
     expect(house.log!.length).toBe(LOG_CAP);
     const text = runLogText(house, 2);
     expect(text.split("\n").length).toBe(4);
-    expect(text).toMatch(/age3 reaver floor7 Skeleton \|/);
+    expect(text).toMatch(/age3#\d+ reaver from1 floor7 Skeleton \|/);
     expect(text).toContain("dull barbed,cleave");
     const etched = houseWith([["keen", 3, 1]]);
     etched.heirloom.panes[0]!.slain = ["ossuary_king"];

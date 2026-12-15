@@ -171,6 +171,20 @@ Not tested by a person: whether dulling feels fair at Age 2-4; the first thing t
 - Honest limit: still a bot upper bound. A human will be slower; the first real playtest decides whether Age 5 is a finale or a wall.
 - Still open: pane memory has no cross-age depth yet (no titles beyond +1 tier), classes per age, a reason to replay after Age 5.
 
+## Pre-playtest batch (built)
+
+- **Save code** (pause menu): the whole house as one line of text, copy it out or paste one in. A bad paste is refused, never turned into a fresh
+  house, and loading backs up the house it replaces under `heirloom_climb_house_v2_backup`.
+- **Class and pane tuning**, measured with `tuning/classes.ts` and `tuning/variety.ts` (120 houses, climbing from floor 1). Before: the thoughtful
+  bot took the Oathknight 74% of the time, the Hexblade 6%; Pyre, Bone Crown, First Blood, Blood Thirst and Deathless sat at 5-15% of winning
+  windows, Headsman/Cleave/Leech at 54-63%. After: busiest pane 44%, quietest 20%; class wins 36/39/45; deaths per house 2.8/3.6/3.6. Changes are
+  numbers only (`POWER`, `PRICE`, class bases, conduit); First Blood's line no longer says "doubles". Keen was lifted after the first
+  pass left it at 6%. Thoughtful ladder after tuning: Ages 2-5 in a median of 3/4/4/4 heirs, 3-straight-loss 8.3%; lazy bots still stall.
+- **Pacing:** fight speed is remembered and defaults to 2x; the pause after a fight and the forge flash shrink with speed.
+- **Run log** now also notes where the heir began, which heir of its age it was, and the stake.
+- **Pane memory depth:** a pane etched with three bosses (`VETERAN`) fires a tier deeper against any boss.
+- Not done: age-start grind check (how long the re-climb takes a thoughtful player), pace of the early floors.
+
 ## M4. Depth for a 15-30 hour game
 
 Today a winning dynasty is about 7 heirs and roughly an hour of fights. To get long, deepen the one object; don't bolt on systems.

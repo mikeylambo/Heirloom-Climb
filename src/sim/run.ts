@@ -88,6 +88,7 @@ export function startRun(house: House, heir: Heir, rng: SeededRng): Run {
   const floor = startFloor(house);
   const run: Run = {
     heir,
+    startFloor: floor,
     floor,
     hp: heroStats(heir.classId, house.heirloom).hp,
     kills: 0,
@@ -201,7 +202,7 @@ export function advance(house: House, run: Run, rng: SeededRng): boolean {
 
 function remember(house: House, run: Run, fellTo: string, won: boolean): void {
   house.fallen.push({ name: run.heir.name, classId: run.heir.classId, generation: house.generation, floor: run.floor, fellTo, won });
-  noteRun(house, { generation: house.generation, age: house.age, classId: run.heir.classId, floor: run.floor, fellTo, won });
+  noteRun(house, { generation: house.generation, age: house.age, classId: run.heir.classId, floor: run.floor, fellTo, won, from: run.startFloor, stake: run.stake });
   house.deepestFloor = Math.max(house.deepestFloor, run.floor);
   house.generation += 1;
   house.run = undefined;
