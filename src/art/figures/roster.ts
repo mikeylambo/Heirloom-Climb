@@ -1,4 +1,4 @@
-import type { Figure, Pane, Part, PartId, Role } from "./rig";
+import type { DeathStyle, Figure, IdleStyle, Pane, Part, PartId, Role } from "./rig";
 
 /**
  * The cast, drawn as leaded-glass cut-outs. Heroic proportions (about 4.5 heads): big heads with faces, fists,
@@ -801,40 +801,47 @@ export interface FigureEntry {
 
 const entry = (figure: Figure, tint: FigureEntry["tint"], scale = 1): FigureEntry => ({ figure, tint, scale });
 
+/** Give a figure its own way of standing and of dying. */
+const acts = (figure: Figure, idle: IdleStyle, death?: DeathStyle): Figure => ({
+  ...figure,
+  idle,
+  death: death ?? (figure.floats ? "dissolve" : figure.parts.find((p) => p.id === "legFS")?.panes.some((q) => q.r === "bone" || q.r === "boneLo") ? "crumble" : "topple")
+});
+
 const skeleton: Spec = { head: "skull", torso: "ribs", skirt: "tatters", arms: "bone", legs: "bone", weapon: "bone", swing: "chop", hunch: 12 };
 const ghoul: Spec = { head: "ghoul", torso: "flesh", skirt: "tatters", arms: "flesh", legs: "flesh", weapon: "claws", swing: "claw", hunch: 30, stride: 10 };
 
 const BUILDERS: Record<string, () => FigureEntry> = {
-  "hero.oathknight": () => entry(humanoid({ head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "greatsword", pauldron: true, emblem: true, swing: "chop" }), "hero"),
-  "hero.reaver": () => entry(humanoid({ head: "wild", torso: "bare", skirt: "tatters", cape: "rags", arms: "flesh", legs: "leather", weapon: "axe", offhand: "dagger", emblem: true, swing: "chop", bulk: 1.18, stride: 12 }), "hero", 1.04),
-  "hero.hexblade": () => entry(humanoid({ head: "hood", torso: "robe", skirt: "long", cape: "short", arms: "cloth", legs: "leather", weapon: "curved", offhand: "charm", emblem: true, swing: "chop", hunch: 6 }), "hero"),
-  "hero.duelist": () => entry(humanoid({ head: "hat", torso: "leather", skirt: "fauld", cape: "short", arms: "cloth", legs: "leather", weapon: "rapier", offhand: "dagger", emblem: true, swing: "thrust", bulk: 0.88, stride: 18 }), "hero"),
-  "hero.templar": () => entry(humanoid({ head: "greathelm", torso: "tabard", skirt: "long", cape: "full", arms: "armour", legs: "armour", weapon: "mace", offhand: "shield", pauldron: true, swing: "chop", bulk: 1.1 }), "hero", 1.02),
+  "hero.oathknight": () => entry(acts(humanoid({ head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "greatsword", pauldron: true, emblem: true, swing: "chop" }), "stately", "fall"), "hero"),
+  "hero.reaver": () => entry(acts(humanoid({ head: "wild", torso: "bare", skirt: "tatters", cape: "rags", arms: "flesh", legs: "leather", weapon: "axe", offhand: "dagger", emblem: true, swing: "chop", bulk: 1.18, stride: 12 }), "heavy", "fall"), "hero", 1.04),
+  "hero.hexblade": () => entry(acts(humanoid({ head: "hood", torso: "robe", skirt: "long", cape: "short", arms: "cloth", legs: "leather", weapon: "curved", offhand: "charm", emblem: true, swing: "chop", hunch: 6 }), "caster", "fall"), "hero"),
+  "hero.duelist": () => entry(acts(humanoid({ head: "hat", torso: "leather", skirt: "fauld", cape: "short", arms: "cloth", legs: "leather", weapon: "rapier", offhand: "dagger", emblem: true, swing: "thrust", bulk: 0.88, stride: 18 }), "nimble", "fall"), "hero"),
+  "hero.templar": () => entry(acts(humanoid({ head: "greathelm", torso: "tabard", skirt: "long", cape: "full", arms: "armour", legs: "armour", weapon: "mace", offhand: "shield", pauldron: true, swing: "chop", bulk: 1.1 }), "stately", "fall"), "hero", 1.02),
 
-  "enemy.skeleton": () => entry(humanoid(skeleton), "bone", 0.96),
-  "enemy.bone_archer": () => entry(humanoid({ ...skeleton, head: "hood", cape: "rags", weapon: "bow", swing: "thrust" }), "bone", 0.94),
-  "enemy.drowned_skeleton": () => entry(humanoid({ ...skeleton, cape: "rags", weapon: "curved" }), "drowned", 0.98),
-  "enemy.ghoul": () => entry(humanoid(ghoul), "rot", 0.9),
-  "enemy.plague_ghoul": () => entry(humanoid({ ...ghoul, cape: "rags", bulk: 1.15 }), "rot", 0.96),
-  "enemy.drowned_ghoul": () => entry(humanoid({ ...ghoul, bulk: 1.25 }), "drowned", 0.96),
-  "enemy.wraith": () => entry(humanoid({ head: "hood", torso: "robe", skirt: "shroud", cape: "rags", arms: "cloth", weapon: "scythe", swing: "chop", hunch: 10 }), "spectral", 0.98),
-  "enemy.siren": () => entry(humanoid({ head: "siren", torso: "robe", skirt: "shroud", arms: "flesh", weapon: "claws", swing: "cast", bulk: 0.8 }), "drowned", 0.98),
-  "enemy.bone_knight": () => entry(humanoid({ head: "greathelm", torso: "plate", skirt: "tatters", cape: "rags", arms: "armour", legs: "bone", weapon: "bone", offhand: "shield", pauldron: true, swing: "chop", bulk: 1.15 }), "bone", 1.1),
-  "enemy.barnacle_brute": () => entry(humanoid({ head: "barnacle", torso: "brute", skirt: "tatters", arms: "flesh", legs: "flesh", weapon: "anchor", swing: "chop", bulk: 1.6, hunch: 14, stride: 10 }), "drowned", 1.18),
-  "enemy.morrow_rival": () => entry(humanoid({ head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "curved", offhand: "dagger", pauldron: true, swing: "chop" }), "rival", 1.04),
+  "enemy.skeleton": () => entry(acts(humanoid(skeleton), "rattle"), "bone", 0.96),
+  "enemy.bone_archer": () => entry(acts(humanoid({ ...skeleton, head: "hood", cape: "rags", weapon: "bow", swing: "thrust" }), "rattle"), "bone", 0.94),
+  "enemy.drowned_skeleton": () => entry(acts(humanoid({ ...skeleton, cape: "rags", weapon: "curved" }), "rattle"), "drowned", 0.98),
+  "enemy.ghoul": () => entry(acts(humanoid(ghoul), "feral"), "rot", 0.9),
+  "enemy.plague_ghoul": () => entry(acts(humanoid({ ...ghoul, cape: "rags", bulk: 1.15 }), "feral"), "rot", 0.96),
+  "enemy.drowned_ghoul": () => entry(acts(humanoid({ ...ghoul, bulk: 1.25 }), "feral"), "drowned", 0.96),
+  "enemy.wraith": () => entry(acts(humanoid({ head: "hood", torso: "robe", skirt: "shroud", cape: "rags", arms: "cloth", weapon: "scythe", swing: "chop", hunch: 10 }), "drift"), "spectral", 0.98),
+  "enemy.siren": () => entry(acts(humanoid({ head: "siren", torso: "robe", skirt: "shroud", arms: "flesh", weapon: "claws", swing: "cast", bulk: 0.8 }), "drift"), "drowned", 0.98),
+  "enemy.bone_knight": () => entry(acts(humanoid({ head: "greathelm", torso: "plate", skirt: "tatters", cape: "rags", arms: "armour", legs: "bone", weapon: "bone", offhand: "shield", pauldron: true, swing: "chop", bulk: 1.15 }), "heavy", "crumble"), "bone", 1.1),
+  "enemy.barnacle_brute": () => entry(acts(humanoid({ head: "barnacle", torso: "brute", skirt: "tatters", arms: "flesh", legs: "flesh", weapon: "anchor", swing: "chop", bulk: 1.6, hunch: 14, stride: 10 }), "heavy"), "drowned", 1.18),
+  "enemy.morrow_rival": () => entry(acts(humanoid({ head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "curved", offhand: "dagger", pauldron: true, swing: "chop" }), "nimble"), "rival", 1.04),
 
-  "boss.ossuary_king": () => entry(humanoid({ head: "crownSkull", torso: "king", skirt: "gown", cape: "mantle", arms: "bone", weapon: "sceptre", swing: "cast", bulk: 1.3 }), "royal", 1.34),
-  "boss.drowned_abbess": () => entry(humanoid({ head: "veil", torso: "robe", skirt: "gown", cape: "full", arms: "cloth", weapon: "censer", swing: "cast" }), "drowned", 1.36),
-  "boss.hollow_father": () => entry(humanoid({ head: "cowl", torso: "hollow", skirt: "gown", cape: "mantle", arms: "cloth", weapon: "sceptre", offhand: "charm", swing: "cast", bulk: 1.2 }), "spectral", 1.42),
+  "boss.ossuary_king": () => entry(acts(humanoid({ head: "crownSkull", torso: "king", skirt: "gown", cape: "mantle", arms: "bone", weapon: "sceptre", swing: "cast", bulk: 1.3 }), "regal", "kneel"), "royal", 1.34),
+  "boss.drowned_abbess": () => entry(acts(humanoid({ head: "veil", torso: "robe", skirt: "gown", cape: "full", arms: "cloth", weapon: "censer", swing: "cast" }), "regal", "kneel"), "drowned", 1.36),
+  "boss.hollow_father": () => entry(acts(humanoid({ head: "cowl", torso: "hollow", skirt: "gown", cape: "mantle", arms: "cloth", weapon: "sceptre", offhand: "charm", swing: "cast", bulk: 1.2 }), "drift", "kneel"), "spectral", 1.42),
   // Age 2: a bell-ringer with a bronze bell for a helm and a hammer to ring it.
-  "boss.bellwright": () => entry(humanoid({ head: "bell", torso: "robe", skirt: "gown", cape: "mantle", arms: "armour", weapon: "bellhammer", swing: "chop", bulk: 1.35 }), "royal", 1.4),
+  "boss.bellwright": () => entry(acts(humanoid({ head: "bell", torso: "robe", skirt: "gown", cape: "mantle", arms: "armour", weapon: "bellhammer", swing: "chop", bulk: 1.35 }), "heavy", "kneel"), "royal", 1.4),
   // Age 3: a cantor in ash, censer swinging, hymnal open.
-  "boss.ashen_cantor": () => entry(humanoid({ head: "cowl", torso: "robe", skirt: "shroud", cape: "rags", arms: "cloth", weapon: "censer", offhand: "book", swing: "cast", bulk: 1.25, hunch: 10 }), "rot", 1.4),
+  "boss.ashen_cantor": () => entry(acts(humanoid({ head: "cowl", torso: "robe", skirt: "shroud", cape: "rags", arms: "cloth", weapon: "censer", offhand: "book", swing: "cast", bulk: 1.25, hunch: 10 }), "caster", "kneel"), "rot", 1.4),
   // Age 4: a gravedigger with spade and lantern.
-  "boss.gravedigger": () => entry(humanoid({ head: "hat", torso: "leather", skirt: "tatters", arms: "flesh", legs: "leather", weapon: "spade", offhand: "lantern", swing: "chop", bulk: 1.4, hunch: 18, stride: 8 }), "rot", 1.3),
+  "boss.gravedigger": () => entry(acts(humanoid({ head: "hat", torso: "leather", skirt: "tatters", arms: "flesh", legs: "leather", weapon: "spade", offhand: "lantern", swing: "chop", bulk: 1.4, hunch: 18, stride: 8 }), "heavy", "kneel"), "rot", 1.3),
   // Age 5: the first heir, crowned in light, still wearing the heirloom.
-  "boss.first_bearer": () => entry(humanoid({ head: "crownHelm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "greatsword", pauldron: true, emblem: true, swing: "chop", bulk: 1.3 }), "spectral", 1.45),
-  "boss.heart_of_crypt": () => entry(heart(), "royal", 1.34)
+  "boss.first_bearer": () => entry(acts(humanoid({ head: "crownHelm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "greatsword", pauldron: true, emblem: true, swing: "chop", bulk: 1.3 }), "regal", "kneel"), "spectral", 1.45),
+  "boss.heart_of_crypt": () => entry(acts(heart(), "drift", "dissolve"), "royal", 1.34)
 };
 
 const cache = new Map<string, FigureEntry>();

@@ -327,49 +327,39 @@ export class InkStage implements Stage {
     const still = this.reducedMotion;
     const ordered = [...this.actors.values()].sort((a, b) => a.mark.z - b.mark.z);
     for (const actor of ordered) {
-      if (actor.deadFor > 0.45) continue;
+      if (actor.gone) continue;
       const p = this.place(actor.x, actor.mark.z);
       const u = this.unit() * p.scale;
       const k = u * FIGURE_UNIT * actor.entry.scale;
       const lift = actor.hover(this.elapsed, still) * u;
       const pose = actor.pose(this.elapsed, still);
+      const root = actor.root(this.elapsed, still);
       const { figure, tint } = actor.entry;
+      const place = (x: number, y: number) => {
+        g.translate(x, y);
+        g.scale(k * actor.facing, k);
+        // falls and heavy idles turn the whole figure about its feet
+        g.translate(root.dx, root.dy);
+        g.rotate(root.rot);
+      };
 
       g.save();
       // hard offset shadow: the figure lifted off the page
-      g.translate(p.x + u * 0.16, p.y - lift + u * 0.07);
-      g.scale(k * actor.facing, k);
-      g.globalAlpha = 0.5 * (actor.deadFor < 0 ? 1 : 1 - actor.deadFor / 0.45);
+      place(p.x + u * 0.16, p.y - lift + u * 0.07);
+      g.globalAlpha = 0.5 * actor.fade;
       paintFigure(g, figure, "ink", tint ?? "hero", pose, { flat: INK.black });
       g.restore();
 
-      const halves = actor.deadFor < 0 ? [0] : [-1, 1];
-      for (const half of halves) {
-        g.save();
-        if (half !== 0) {
-          // death: the figure is cut on the diagonal and the halves slide apart
-          const t = actor.deadFor / 0.45;
-          const midY = p.y - actor.height * u * 0.55;
-          g.translate(half * t * u * 0.9, half * -t * u * 0.35);
-          g.beginPath();
-          g.moveTo(p.x - u * 4, midY + u * 1.4);
-          g.lineTo(p.x + u * 4, midY - u * 1.4);
-          g.lineTo(p.x + u * 4, midY + half * u * 8);
-          g.lineTo(p.x - u * 4, midY + half * u * 8);
-          g.closePath();
-          g.clip();
-          g.globalAlpha = 1 - t * 0.8;
-        }
-        g.translate(p.x, p.y - lift);
-        g.scale(k * actor.facing, k);
-        paintFigure(g, figure, "ink", tint ?? "hero", pose);
-        // A brief tint, not a white-out: big figures filled solid strobe on every hit.
-        if (actor.flash > 0.65 && this.flashes > 0.5 && half === 0) {
-          g.globalAlpha = actor.entry.scale > 1.3 ? 0.25 : 0.5;
-          paintFigure(g, figure, "ink", tint ?? "hero", pose, { flat: INK.bone });
-        }
-        g.restore();
+      g.save();
+      g.globalAlpha = actor.fade;
+      place(p.x, p.y - lift);
+      paintFigure(g, figure, "ink", tint ?? "hero", pose);
+      // A brief tint, not a white-out: big figures filled solid strobe on every hit.
+      if (actor.flash > 0.65 && this.flashes > 0.5 && actor.deadFor < 0) {
+        g.globalAlpha = actor.entry.scale > 1.3 ? 0.25 : 0.5;
+        paintFigure(g, figure, "ink", tint ?? "hero", pose, { flat: INK.bone });
       }
+      g.restore();
 
       if (actor.heal > 0) {
         for (let i = 0; i < 5; i++) {
