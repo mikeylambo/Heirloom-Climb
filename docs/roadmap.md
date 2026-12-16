@@ -248,3 +248,21 @@ Measured with `npx vite-node tuning/variety.ts 120 9000 one|way` (same seeds):
 The pane-variety goals hold only when heirs climb from floor 1: curses come from altars, and skipping floors skips them.
 An altar among the remembered forges lifted the minimum to 2% and Hexblade to 15 wins, not enough to keep. Default is past the last boss, until a person has played both.
 Decide the default after playing both. If skipping stays, the variety goal needs a different source of curses, not more forges.
+
+## Character redesign (built, `claude/character-redesign`)
+
+Mike's call before the next playtest: the cast should look better, then move better.
+
+- **Look.** All 25 figures redrawn in `src/art/figures/roster.ts` from one kit: heroic proportions (about 4.5 heads), heads with faces,
+  muscle-bulged limbs, gauntlets and bone hands, boots and sabatons, knee and elbow knobs. Every heir wears the heirloom window on the
+  chest. Later bosses got their own pieces: a bronze bell (Bellwright), spade and lantern (Gravedigger), censer and hymnal (Ashen Cantor),
+  a crown of light (First Bearer). Same rig and part ids, so both styles and every clip work unchanged.
+- **Idles.** Eight ways of standing (`IdleStyle` in `rig.ts`): stately, nimble, feral, rattle, heavy, drift, regal, caster.
+- **Deaths.** Foes topple back, skeletons fall apart bone by bone, spirits rise and thin, bosses drop to a knee and bow. A fallen foe lies
+  for `DEATH_HOLD` (1.15 s), then fades (Ink) or shatters into its own glass (Glass).
+- **The heir's fall.** To a knee, the blade slips, the free hand goes to the heirloom on the chest, then face down. It stays down. The end
+  of a lost fight now lasts at least 1.5 s of real time at any speed so the fall plays out; a won fight holds at least 0.8 s so the last foe is seen to go.
+- **Portraits** frame head and shoulders.
+- Heirloom rule: the emblem and the fall read the heirloom; the rest is presentation of existing actors.
+- Not tested by a person: whether the new figures read at fight speed on a phone, and whether the longer end-of-fight holds feel slow.
+- Painted alternative: `painted-test-prompts.md` in the project files has prompts for a side-by-side test.
