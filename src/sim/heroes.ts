@@ -43,7 +43,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     name: "Templar",
     spriteKey: "hero.templar",
     line: "Stronger per boss relic. Tear heals more.",
-    base: { atk: 17, hp: 285, spd: 9.8, lck: 5 }
+    base: { atk: 17, hp: 300, spd: 9.8, lck: 5 }
   }
 };
 

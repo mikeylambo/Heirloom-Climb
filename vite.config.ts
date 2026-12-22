@@ -10,6 +10,12 @@ export default defineConfig({
   },
   build: {
     target: "es2022",
-    sourcemap: true
+    sourcemap: true,
+    rollupOptions: {
+      output: {
+        // three.js changes far less often than the game, so it gets its own cacheable chunk.
+        manualChunks: (id) => (id.includes("node_modules/three/") ? "three" : undefined)
+      }
+    }
   }
 });

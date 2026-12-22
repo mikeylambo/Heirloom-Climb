@@ -1,4 +1,4 @@
-import { FOES, bossAt, feared, fearedIn, floorScale, isBossFloor } from "./foes";
+import { FOES, bossAt, feared, fearedIn, floorScale, isBossFloor, scaleFloorAt } from "./foes";
 import { CLASSES, PASSIVE, critChance, critMult, curseOdds, heroStats } from "./heroes";
 import { VETERAN, addBossKills, dulled } from "./ages";
 import { paneOf, stealable } from "./heirloom";
@@ -75,7 +75,8 @@ export function earnedTiers(house: House): number {
 
 function buildFoe(house: House, door: Door, index: number, floor: number, age: number): Combatant {
   const def = FOES[door.foes[index]!];
-  const scale = floorScale(floor, age);
+  // Only the boss's own door carries its reach; a thief on that floor fights at the floor's strength.
+  const scale = floorScale(door.role === "boss" ? scaleFloorAt(floor, age) : floor, age);
   const thief = door.role === "thief";
   const isBoss = door.role === "boss" && Boolean(def.special);
   const holder = isBoss && house.thefts.some((t) => t.foe === def.id);

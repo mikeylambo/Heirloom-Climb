@@ -183,3 +183,30 @@ describe("run log", () => {
     expect(noteRun(etched, { generation: 1, age: 1, classId: "reaver", floor: 3, fellTo: "x", won: false }).panes).toEqual(["keen3*1"]);
   });
 });
+
+describe("age bosses bring their reach", () => {
+  it("scales a taken-over boss floor at the boss's reach, and leaves other floors alone", async () => {
+    const { AGE_REACH, scaleFloorAt } = await import("../src/sim/foes");
+    expect(scaleFloorAt(5, 1)).toBe(5);
+    expect(scaleFloorAt(5, 4)).toBe(Math.max(5, AGE_REACH.gravedigger));
+    expect(scaleFloorAt(10, 3)).toBe(Math.max(10, AGE_REACH.ashen_cantor));
+    expect(scaleFloorAt(7, 5)).toBe(7);
+  });
+
+  it("makes the Gravedigger hit harder than the Ossuary King it replaces", () => {
+    const house = createHouse(9000);
+    const rng = new SeededRng(1);
+    const run = startRun(house, { name: "Wren", classId: "oathknight" }, rng);
+    run.floor = 5;
+    const boss = (age: number) => {
+      house.age = age;
+      const door = generateDoors(house, 5, rng)[0]!;
+      return createBattle(house, run, door, new SeededRng(2)).battle.enemies[0]!;
+    };
+    const king = boss(1);
+    const digger = boss(4);
+    expect(digger.name).toBe("The Gravedigger");
+    expect(digger.maxHp).toBeGreaterThan(king.maxHp);
+    expect(digger.atk).toBeGreaterThan(king.atk);
+  });
+});
