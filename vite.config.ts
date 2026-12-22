@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import { sluTuning } from "@slu/web-shell/look/vite";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [sluTuning()],
   base: "./",
   server: {
@@ -13,9 +13,10 @@ export default defineConfig({
     sourcemap: true,
     rollupOptions: {
       output: {
-        // three.js changes far less often than the game, so it gets its own cacheable chunk.
-        manualChunks: (id) => (id.includes("node_modules/three/") ? "three" : undefined)
+        // three.js changes far less often than the game, so it gets its own cacheable chunk
+        // (except in the one-file playable, which must stay a single chunk).
+        manualChunks: mode === "single" ? undefined : (id) => (id.includes("node_modules/three/") ? "three" : undefined)
       }
     }
   }
-});
+}));
