@@ -16,6 +16,7 @@ import { renderLegendCardCanvas } from "../art/LegendCardExport";
 import { SemanticAudio } from "../audio/SemanticAudio";
 import { StageHost } from "../stage/StageHost";
 import type { StyleId } from "../stage/types";
+import { CONTACT } from "../art/figures/rig";
 import { STEP, createBattle, stepBattle, type Battle } from "../sim/combat";
 import { biomeForFloor } from "../sim/foes";
 import { paneOf, placement, slotOf, stealable } from "../sim/heirloom";
@@ -108,6 +109,8 @@ export class GameController {
   private banner = "";
   private bannerTimer = 0;
   private endDelay = 0;
+  /** Blows the sim has dealt whose swings are still in the air, oldest first. */
+  private inFlight: { left: number; events: CombatEvent[] }[] = [];
   private accumulator = 0;
 
   private speed: 1 | 2 | 3 = 1;
@@ -303,6 +306,7 @@ export class GameController {
     this.battle = battle;
     this.accumulator = 0;
     this.endDelay = 0;
+    this.inFlight = [];
     this.audio.playSfx("ui.confirm");
     this.audio.playMusic(this.musicSlot());
     this.stage.setBiome(biomeForFloor(run.floor, this.house.age));
@@ -796,6 +800,23 @@ export class GameController {
     if (at) this.floats.spawn(at.x, at.y - lift, text, options);
   }
 
+  /**
+   * The sim deals a blow at once; the figures need a beat to swing it. Start the swing now and let
+   * everything the blow causes (numbers, sounds, panes, deaths) land on the contact frame.
+   */
+  private swing(events: CombatEvent[]): void {
+    const blow = events.find((ev) => ev.type === "attack" || ev.type === "block" || ev.type === "boss.special");
+    if (blow && "attackerId" in blow && "targetId" in blow) {
+      this.stage.current.beginAttack(blow.attackerId, blow.targetId, blow.type === "boss.special");
+      this.inFlight.push({ left: CONTACT, events });
+    } else if (this.inFlight.length) {
+      // keep order behind a blow still in the air
+      this.inFlight.push({ left: this.inFlight[this.inFlight.length - 1]!.left, events });
+    } else {
+      this.handleEvents(events);
+    }
+  }
+
   private handleEvents(events: CombatEvent[]): void {
     const stage = this.stage.current;
     let hitPlayed = false;
@@ -917,9 +938,12 @@ export class GameController {
       while (this.accumulator >= STEP && !battle.finished) {
         this.accumulator -= STEP;
         const events = stepBattle(battle, this.house, run, this.rng);
-        if (events.length) this.handleEvents(events);
+        if (events.length) this.swing(events);
       }
-    } else {
+    }
+    for (const beat of this.inFlight) beat.left -= dt;
+    while (this.inFlight.length && this.inFlight[0]!.left <= 0) this.handleEvents(this.inFlight.shift()!.events);
+    if (battle.finished && !this.inFlight.length) {
       this.endDelay -= dt * this.speed;
       if (this.endDelay <= 0) {
         this.finishFight();

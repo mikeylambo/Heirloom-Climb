@@ -15,6 +15,8 @@ export interface Stage {
   playForge(): void;
   syncBattleActors(hero: Combatant, enemies: Combatant[], heroAuraColor?: string): void;
   setBossTelegraph(unitId: string | null): void;
+  /** The swing starts; the blow lands CONTACT seconds later, when playAttackVisual reports it. */
+  beginAttack(attackerId: string, targetId: string, special: boolean): void;
   playAttackVisual(attackerId: string, targetId: string, heavy: boolean, crit: boolean): void;
   playHeal(unitId: string): void;
   /** A pane fired: kick the screen and hold the frame by its own amount. */

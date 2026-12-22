@@ -213,10 +213,12 @@ export interface BotOptions {
   ages?: number;
   /** Lets a measurement adjust the house before each heir. */
   prepare?: (house: House) => void;
+  /** Reports every fight: which heir, the floor, its start floor, sim seconds and whether it was won. */
+  onFight?: (fight: { generation: number; floor: number; startFloor: number; seconds: number; won: boolean; boss: boolean }) => void;
 }
 
 export function playDynasty(seed: number, options: BotOptions = {}): DynastyResult {
-  const { maxGenerations = 16, policy = "smart", only, prepare, ages = 1 } = options;
+  const { maxGenerations = 16, policy = "smart", only, prepare, ages = 1, onFight } = options;
   const rng = new SeededRng(seed);
   const house = createHouse(seed);
   const result: DynastyResult = { won: false, generations: 0, floors: [], fights: 0, fightSeconds: 0, thefts: 0, recoveries: 0, deaths: [], lost: 0, bossKills: 0, heirs: [], agesBroken: [] };
@@ -240,6 +242,7 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
       while (!battle.finished) stepBattle(battle, house, run, rng);
       result.fights += 1;
       result.fightSeconds += battle.elapsed;
+      onFight?.({ generation: result.generations, floor: run.floor, startFloor: run.startFloor ?? 1, seconds: battle.elapsed, won: battle.won, boss: door.role === "boss" });
       if (!battle.won) {
         result.floors.push(run.floor);
         const killer = killerOf(door, battle);

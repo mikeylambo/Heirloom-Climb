@@ -24,6 +24,22 @@ interface PartTexture {
   cy: number;
 }
 
+let halo: THREE.CanvasTexture | null = null;
+function haloTexture(): THREE.CanvasTexture {
+  if (halo) return halo;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, "rgba(4,3,10,0.85)");
+  grad.addColorStop(0.55, "rgba(4,3,10,0.45)");
+  grad.addColorStop(1, "rgba(4,3,10,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  halo = new THREE.CanvasTexture(c);
+  return halo;
+}
+
 interface ActorView {
   actor: Actor;
   root: THREE.Group;
@@ -127,6 +143,8 @@ export class GlassStage implements Stage {
     post.vignetteAmount = 0.55;
     post.grainAmount = 0.02;
     post.saturation = 1.04;
+    // the colour split on a blow was smearing the figures at 2x and 3x; keep a trace of it
+    post.chromaticHit = 0.8;
     this.look.post.composer.passes.splice(2, 0, this.dof);
 
     this.feel = new FeelDirector({
@@ -137,7 +155,7 @@ export class GlassStage implements Stage {
     });
 
     this.hemi = new THREE.HemisphereLight("#4a548f", "#0c0910", 0.8);
-    this.rim = new THREE.DirectionalLight("#8fa8ff", 1.3);
+    this.rim = new THREE.DirectionalLight("#8fa8ff", 2.1);
     this.rim.position.set(-3, 5, -4);
     const key = new THREE.DirectionalLight("#ffe6c4", 1.9);
     key.position.set(4, 6, 8);
@@ -357,6 +375,14 @@ export class GlassStage implements Stage {
       joint.add(mesh);
     });
 
+    // A dim halo behind each figure keeps it off the lit windows (it fades with the figure).
+    const halo = new THREE.Mesh(
+      new THREE.PlaneGeometry(figure.height * 0.95, figure.height * 1.15),
+      new THREE.MeshBasicMaterial({ map: haloTexture(), transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide })
+    );
+    halo.position.set(0, figure.height * 0.5, -30);
+    root.add(halo);
+
     root.scale.set(k * actor.facing, k, k);
     root.position.set(actor.mark.x * this.spread, 0, actor.mark.z);
     const blob = new THREE.Mesh(
@@ -377,6 +403,7 @@ export class GlassStage implements Stage {
         if (o instanceof THREE.Mesh) {
           o.geometry.dispose();
           o.customDepthMaterial?.dispose();
+          if (o.material instanceof THREE.MeshBasicMaterial) o.material.dispose();
         }
       });
       for (const m of view.materials) m.dispose();
@@ -420,6 +447,7 @@ export class GlassStage implements Stage {
     this.reset("battle");
     this.views.set(hero.id, this.mount(Actor.forUnit(hero, HERO_MARK)));
     enemies.forEach((e, i) => this.views.set(e.id, this.mount(Actor.forUnit(e, enemyMark(i, enemies.length)))));
+    for (const view of this.views.values()) view.actor.enter();
   }
 
   setBossTelegraph(unitId: string | null): void {
@@ -464,13 +492,19 @@ export class GlassStage implements Stage {
     }
   }
 
+  beginAttack(attackerId: string, targetId: string, special: boolean): void {
+    if (special && this.telegraph === attackerId) this.setBossTelegraph(null);
+    const target = this.views.get(targetId)?.actor;
+    if (target) this.views.get(attackerId)?.actor.attack(target, special);
+  }
+
   playAttackVisual(attackerId: string, targetId: string, heavy: boolean, crit: boolean): void {
     if (this.telegraph === attackerId) this.setBossTelegraph(null);
     const attacker = this.views.get(attackerId);
     const target = this.views.get(targetId);
     if (!attacker || !target) return;
     const big = crit || heavy;
-    attacker.actor.attack(target.actor);
+    if (!attacker.actor.swinging) attacker.actor.attack(target.actor);
     target.actor.hit(crit ? 1.5 : heavy ? 1.1 : 0.6);
     const at = this.chest(target);
     this.burst(at, this.shardColors(target), big ? 30 : 12, big ? 4.4 : 2.8, big ? 0.12 : 0.08);
@@ -601,6 +635,14 @@ export class GlassStage implements Stage {
     for (const view of this.views.values()) {
       const { actor } = view;
       actor.step(dt);
+      if (actor.landed) {
+        const at = new THREE.Vector3(actor.x * this.spread, 0.15, actor.mark.z + 0.3);
+        this.burst(at, this.shardColors(view), 40, 4.2, 0.11);
+        this.flare.position.copy(at).add(new THREE.Vector3(0, 0.8, 0.6));
+        this.flare.intensity = 16;
+        if (!this.reducedMotion) this.punch = 1;
+        this.feel.impact("hit.heavy", { position: at });
+      }
       const pose = actor.pose(this.elapsed, still);
       for (const [id, joint] of view.joints) {
         const rest = view.rest.get(id)!;

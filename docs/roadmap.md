@@ -183,7 +183,7 @@ Not tested by a person: whether dulling feels fair at Age 2-4; the first thing t
 - **Pacing:** fight speed is remembered and defaults to 2x; the pause after a fight and the forge flash shrink with speed.
 - **Run log** now also notes where the heir began, which heir of its age it was, and the stake.
 - **Pane memory depth:** a pane etched with three bosses (`VETERAN`) fires a tier deeper against any boss.
-- Not done: age-start grind check (how long the re-climb takes a thoughtful player), pace of the early floors.
+- Age-start grind and early-floor pace: measured in the motion pass (`tuning/pace.ts`).
 
 ## M4. Depth for a 15-30 hour game
 
@@ -266,3 +266,17 @@ Mike's call before the next playtest: the cast should look better, then move bet
 - Heirloom rule: the emblem and the fall read the heirloom; the rest is presentation of existing actors.
 - Not tested by a person: whether the new figures read at fight speed on a phone, and whether the longer end-of-fight holds feel slow.
 - Painted alternative: `painted-test-prompts.md` in the project files has prompts for a side-by-side test.
+
+## Motion pass (built, `claude/motion-pass`)
+
+- **Contact frame.** The sim deals a blow at once; the controller now starts the swing and lets everything the blow causes (number, sound, panes,
+  deaths) land `CONTACT` (0.14 s) later, when the lunge arrives. Order is kept behind a blow in the air; the fight's end waits for it.
+- **Footwork and weight.** Every attack: a coil, a step in that plants on contact, a held follow-through, a step back. A light blow flinches, a heavy one
+  staggers back a step, a crit knocks a foe down (a boss only staggers).
+- **Signature attacks:** Oathknight two-handed cleave, Reaver axe then dagger, Hexblade charm then blade, Duelist deep lunge, Templar shield and mace.
+  A boss special is a leaping slam (casters rise and bring both arms down).
+- **Boss entrances:** a boss drops onto its mark when the fight opens, with dust (Ink) or shards (Glass) and a jolt.
+- **Clarity:** a dim halo behind each Glass figure and a stronger rim light keep it off the lit windows; the colour split on hits is a third of the default;
+  attackers stop a little farther off and the Ink hit tint is lighter, so two figures no longer merge.
+- **Pace check:** `tuning/pace.ts` (numbers in `docs/PLAYTEST.md`). Early floors run 2.5 s a fight at 2x; a full re-climb is about 20 fights.
+- Heirloom rule: presentation of existing actors and blows; no new system.
