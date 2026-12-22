@@ -75,12 +75,20 @@ export function stealable(heirloom: Heirloom): number {
 
 export interface Loss {
   theft?: Theft;
+  /** A second pane taken (the vow of the Grasp). */
+  also?: Theft;
   /** Thefts pushed off the end of the list: those panes are gone for good. */
   lost: Theft[];
 }
 
 /** The theft that falls off the list if one more pane is taken. Shown cracked, so it is never a surprise. */
-export const nextLost = (house: House): Theft | undefined => (house.thefts.length >= MAX_THEFTS ? house.thefts[0] : undefined);
+export const nextLost = (house: House): Theft | undefined => (house.thefts.length >= maxThefts(house) ? house.thefts[0] : undefined);
+
+/** How many thefts can be hunted at once. The vow of Short Memory makes it two. */
+export const maxThefts = (house: Pick<House, "vow">): number => ((house.vow ?? 0) >= SHORT_MEMORY_VOW ? MAX_THEFTS - 1 : MAX_THEFTS);
+
+/** The vow that brings Short Memory (kept here, not imported, so the rules below the vows do not import them). */
+export const SHORT_MEMORY_VOW = 6;
 
 /** A killer takes a pane: the one in `slot` if given (a stake), else the newest earned one. */
 export function steal(house: House, foe: FoeId, foeName: string, floor: number, from: string, slot = stealable(house.heirloom)): Loss {
@@ -90,11 +98,12 @@ export function steal(house: House, foe: FoeId, foeName: string, floor: number, 
   const theft: Theft = { pane: pane!, floor, foe, foeName, from };
   house.thefts.push(theft);
   // Only so many thieves can be hunted; the oldest takes its prize for good, and the player is told.
-  const lost = house.thefts.length > MAX_THEFTS ? house.thefts.splice(0, house.thefts.length - MAX_THEFTS) : [];
+  const cap = maxThefts(house);
+  const lost = house.thefts.length > cap ? house.thefts.splice(0, house.thefts.length - cap) : [];
   return { theft, lost };
 }
 
-/** A pane won back comes home one tier deeper. */
-export function recovered(theft: Theft, by: string, generation: number): Pane {
-  return { ...theft.pane, tier: deeper(theft.pane.tier, 1), by, generation };
+/** A pane won back comes home one tier deeper (no deeper under the vow of Plain Return). */
+export function recovered(theft: Theft, by: string, generation: number, deepen = true): Pane {
+  return { ...theft.pane, tier: deepen ? deeper(theft.pane.tier, 1) : theft.pane.tier, by, generation };
 }

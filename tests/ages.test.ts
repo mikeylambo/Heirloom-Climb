@@ -21,7 +21,7 @@ const FULL: [PaneId, Tier, number][] = [["keen", 3, 4], ["barbed", 3, 2], ["leec
 
 describe("ages", () => {
   it("dulls more panes each age, up to a cap, and none in the first", () => {
-    expect([1, 2, 3, 4, 5, 9].map(wornCount)).toEqual([0, 2, 3, 4, 4, 4]);
+    expect([1, 2, 3, 4, 5, 9].map((age) => wornCount(age))).toEqual([0, 2, 3, 4, 4, 4]);
     expect(WORN_CAP).toBeLessThan(5);
   });
 

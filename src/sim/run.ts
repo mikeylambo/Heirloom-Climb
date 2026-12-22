@@ -1,4 +1,5 @@
-import { addBossKills, rehomeThefts, wearOut } from "./ages";
+import { FINAL_AGE, addBossKills, rehomeThefts, wearOut } from "./ages";
+import { VOW, holds, makeWhole } from "./vows";
 import { noteRun } from "./runlog";
 import { BOSS_FLOORS, FOES, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, bossAt, courtAt, isBossFloor } from "./foes";
 import { CLASS_IDS, HEIR_NAMES, heroStats } from "./heroes";
@@ -36,7 +37,7 @@ function newPane(id: PaneId, run: Run, house: House): Pane {
 }
 
 function forgeOffer(house: House, run: Run, rng: SeededRng): Offer {
-  const ids = rng.shuffle(FORGED_IDS.filter((id) => (paneOf(house.heirloom, id)?.tier ?? 0) < MAX_TIER)).slice(0, 3);
+  const ids = rng.shuffle(FORGED_IDS.filter((id) => (paneOf(house.heirloom, id)?.tier ?? 0) < MAX_TIER)).slice(0, holds(house, VOW.leanForge) ? 2 : 3);
   return {
     kind: "forge",
     panes: ids.map((id) => {
@@ -136,12 +137,12 @@ export function winFight(house: House, run: Run, battle: Battle, rng: SeededRng)
     // A slain boss gives back every pane it holds, each one deeper.
     const foe = door.foes[0]!;
     for (const theft of house.thefts.filter((t) => t.foe === foe)) {
-      run.offers.push({ kind: "claim", from: "boss", panes: [recovered(theft, run.heir.name, house.generation)] });
+      run.offers.push({ kind: "claim", from: "boss", panes: [recovered(theft, run.heir.name, house.generation, !holds(house, VOW.plainReturn))] });
     }
     house.thefts = house.thefts.filter((t) => t.foe !== foe);
   } else if (door.theft) {
     house.thefts = house.thefts.filter((t) => !(t.foe === door.theft!.foe && t.floor === door.theft!.floor && t.pane.id === door.theft!.pane.id));
-    run.offers.push({ kind: "claim", from: "thief", panes: [recovered(door.theft, run.heir.name, house.generation)] });
+    run.offers.push({ kind: "claim", from: "thief", panes: [recovered(door.theft, run.heir.name, house.generation, !holds(house, VOW.plainReturn))] });
   }
   if (door.role === "boss") {
     // The pane on the line when the boss falls keeps its name.
@@ -227,19 +228,28 @@ export function die(house: House, run: Run, killer: { foe: FoeId; name: string }
   // A thief that wins again simply keeps hold of what it has and takes more.
   const stake = run === house.run ? stakeOf(house) : undefined;
   const loss = steal(house, killer.foe, killer.name, run.floor, run.heir.name, stake ? slotOf(house.heirloom, stake) : undefined);
+  // The vow of the Grasp: a boss that kills takes a second pane, the one any killer would take.
+  if (loss.theft && holds(house, VOW.grasp) && isBossFloor(run.floor)) {
+    const more = steal(house, killer.foe, killer.name, run.floor, run.heir.name);
+    loss.also = more.theft;
+    loss.lost.push(...more.lost);
+  }
   remember(house, run, killer.name, false);
   return loss;
 }
 
-export function breakCurse(house: House, run: Run): void {
+export function breakCurse(house: House, run: Run): { fused: boolean; kept?: number } {
   remember(house, run, "", true);
   house.age += 1;
+  // The fifth age falling makes the heirloom whole (the first time) and keeps the vow held.
+  const whole = house.age === FINAL_AGE + 1 ? makeWhole(house) : { fused: false };
   // A new age is a new tower: the way has to be found again, the heirloom is tempered afresh,
   // and its oldest deepest glass is dulled.
   house.waypoint = 0;
   house.heirloom.ageBossKills = 0;
-  house.worn = wearOut(house.heirloom, house.age);
+  house.worn = wearOut(house.heirloom, house.age, holds(house, VOW.dust) ? 1 : 0);
   rehomeThefts(house);
+  return whole;
 }
 
 /** Who would claim a pane if the heir fell on this door. */

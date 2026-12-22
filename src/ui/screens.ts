@@ -1,7 +1,8 @@
 import { portraitUrl } from "../art/figures/paint";
 import type { StyleId } from "../stage/types";
 import type { Battle } from "../sim/combat";
-import { FINAL_AGE, VETERAN, isWorn } from "../sim/ages";
+import { VETERAN, isWorn } from "../sim/ages";
+import { NUMERAL, VOW, VOWS, bitter, dullBy, holds, isHallowed, nextVow, roseLit, vowName, vowOf } from "../sim/vows";
 import { FOES, MAX_FLOOR, ROLES, doorName, isBossFloor } from "../sim/foes";
 import { MAX_TIER, nextLost, paneOf, placement } from "../sim/heirloom";
 import { CLASSES, critChance, critMult, curseOdds, heroStats, temper } from "../sim/heroes";
@@ -51,16 +52,20 @@ function record(run: Run | undefined, id: PaneId): string {
   return `<p class="record">This climb: ${text}.</p>`;
 }
 
-function inspectCard(pane: Pane, classId: ClassId | undefined, worn = false, run?: Run): string {
+function inspectCard(pane: Pane, classId: ClassId | undefined, worn = false, run?: Run, house?: House): string {
   const def = PANES[pane.id];
+  const hallowed = house && isHallowed(house, pane.id)
+    ? `<p class="price">Hallowed: it made the heirloom whole.</p><p class="muted">${roseLit(house) ? "The rose is lit: a tier deeper." : holds(house, VOW.darkRose) ? "Under the Dark Rose it stays unlit." : "Set all five again to light the rose."}</p>`
+    : "";
   return `<div class="inspect inspect--${def.kind}">
     <div class="name">${def.name}${pane.tier > 1 ? ` <small>${NUMERALS[pane.tier]}</small>` : ""}</div>
     <p>${def.line}</p>
     ${record(run, pane.id)}
     ${def.price ? `<p class="price">${def.price}</p>` : ""}
-    <p class="muted">${paneDetail(worn ? { ...pane, tier: Math.max(1, pane.tier - 1) as Pane["tier"] } : pane, classId)}</p>
-    ${worn ? `<p class="price">${pane.tier > 1 ? "Dulled: one tier lower." : "Dulled: it does nothing."}</p>` : ""}
+    <p class="muted">${paneDetail(worn ? { ...pane, tier: Math.max(1, pane.tier - (house ? dullBy(house) : 1)) as Pane["tier"] } : pane, classId)}</p>
+    ${worn ? `<p class="price">${pane.tier > (house ? dullBy(house) : 1) ? `Dulled: ${house && dullBy(house) > 1 ? "two tiers" : "one tier"} lower.` : "Dulled: it does nothing."}</p>` : ""}
     ${pane.slain?.length ? `<p class="price">Slew ${pane.slain.map((id) => FOES[id].name).join(", ")}.</p><p class="muted">${pane.slain.length >= VETERAN ? "A tier deeper against any boss." : "A tier deeper against them."}</p>` : ""}
+    ${hallowed}
     ${pane.bonus ? `<p class="muted">+${pane.bonus.amount} ${STAT_NAMES[pane.bonus.stat]}</p>` : ""}
     <p class="muted">${esc(pane.by)}, floor ${pane.floor}</p>
   </div>`;
@@ -70,9 +75,9 @@ function rail(house: House, view: WindowView, classId?: ClassId, card = true): s
   const pane = card && view.selected !== undefined ? house.heirloom.panes[view.selected] : undefined;
   const tempered = temper(house.heirloom);
   return `<aside class="rail">
-    <div class="rail-name"><span class="name">${esc(house.heirloom.name)}</span>${tempered ? `<span class="muted">Tempered ${tempered}</span>` : ""}</div>
-    ${windowHtml(house.heirloom, { ...view, worn: house.worn })}
-    ${pane ? inspectCard(pane, classId, isWorn(house, pane.id), house.run) : ""}
+    <div class="rail-name"><span class="name">${esc(house.heirloom.name)}</span>${tempered ? `<span class="muted">Tempered ${tempered}</span>` : ""}${vowOf(house) ? `<span class="muted">${vowName(vowOf(house))}</span>` : ""}</div>
+    ${windowHtml(house.heirloom, { ...view, worn: house.worn, hallowed: house.rose?.panes, rose: house.rose ? roseLit(house) : undefined, vowsKept: house.vowsKept, dullBy: dullBy(house) })}
+    ${pane ? inspectCard(pane, classId, isWorn(house, pane.id), house.run, house) : ""}
   </aside>`;
 }
 
@@ -133,6 +138,7 @@ export function heirScreen(house: House, heirs: Heir[], style: StyleId, selected
     </header>
     ${house.thefts.length ? `<ul class="thefts">${house.thefts.map((t) => theftLine(t, t === nextLost(house))).join("")}</ul>` : ""}
     ${startPicker(house)}
+    ${vowOffer(house, "")}
     <div class="list">${cards}</div>
   </main>`;
 }
@@ -184,7 +190,7 @@ export function doorScreen(house: House, run: Run, style: StyleId, selected?: nu
       ${stats(values)}
       <div class="odds">
         <span>Crit ${pct(critChance(values.lck))}, ×${critMult(values.lck).toFixed(1)}</span>
-        ${cursed ? `<span class="price">Curses bite ${pct(curseOdds(values.lck, run.heir.classId))}</span>` : ""}
+        ${cursed ? `<span class="price">Curses bite ${pct(bitter(house, curseOdds(values.lck, run.heir.classId)))}</span>` : ""}
       </div>
     </section>
     ${stakePicker(house, run)}
@@ -251,7 +257,7 @@ export function fightHud(house: House, run: Run, view: FightView): string {
       </div>
       <div class="hud-heirloom">
         <div class="fired">${labels}</div>
-        ${windowHtml(house.heirloom, { inert: true, firing, worn: house.worn })}
+        ${windowHtml(house.heirloom, { inert: true, firing, worn: house.worn, hallowed: house.rose?.panes, rose: house.rose ? roseLit(house) : undefined, dullBy: dullBy(house) })}
       </div>
     </div>
   </div>`;
@@ -283,7 +289,7 @@ function offerBody(house: House, run: Run, pane: Pane): string {
     <span class="grow">
       <span class="name">${def.name}${tier > 1 ? ` <small>${NUMERALS[tier]}</small>` : ""}</span>
       <span class="line">${def.line}</span>
-      ${def.price ? `<span class="price">${def.price} ${pct(curseOdds(lck, run.heir.classId))} ${ROLLS[pane.id]}.</span>` : ""}
+      ${def.price ? `<span class="price">${def.price} ${pct(bitter(house, curseOdds(lck, run.heir.classId)))} ${ROLLS[pane.id]}.</span>` : ""}
       ${pane.bonus ? `<span class="bonus">${iconSvg(pane.bonus.stat)}+${pane.bonus.amount} ${STAT_NAMES[pane.bonus.stat]}</span>` : ""}
     </span>`;
 }
@@ -370,7 +376,37 @@ export interface GraveView {
   theft?: Theft;
   /** Stolen panes that fell off the thief list with this death: gone for good. */
   lost?: Theft[];
+  /** A second pane taken by a boss under the vow of the Grasp. */
+  also?: Theft;
+  /** The heirloom became whole with this win, or a vow was kept by it. */
+  fused?: boolean;
+  kept?: number;
   selected?: number;
+}
+
+/** The next vow, offered once the heirloom is whole: a name, its rule, and the button that swears it. */
+function vowOffer(house: House, cls = "btn--primary"): string {
+  const n = nextVow(house);
+  if (!n) return "";
+  const vow = VOWS[n - 1]!;
+  return `<div class="card card--offer card--static card--vow">
+      <span class="gem vow-numeral" aria-hidden="true">${NUMERAL[n]}</span>
+      <span class="grow">
+        <span class="name">${vowName(n)}</span>
+        <span class="line">${vow.line}${n > 1 ? " Earlier vows still hold." : ""}</span>
+      </span>
+    </div>
+    <div class="row">${btn(`Swear vow ${NUMERAL[n]}`, "swear", `btn--big ${cls}`)}</div>`;
+}
+
+/** What the grave says when a curse breaks: whole for the first time, a vow kept, or simply the next age. */
+function wonLines(house: House, view: GraveView): string {
+  if (view.fused) {
+    return `<p class="meta">Its five panes fuse into a rose window. They are hallowed: while all five are set, they fire a tier deeper.</p>
+      <p class="meta">You may swear a vow and climb the five ages again under a harder rule, or play on.</p>`;
+  }
+  if (view.kept) return `<p class="meta">${vowName(view.kept)} is kept, and etched on the frame.</p>`;
+  return `<p class="meta">Age ${house.age}: foes shrug off ${(house.worn ?? []).map((id) => PANES[id].name).join(", ")}.</p>`;
 }
 
 export function graveScreen(house: House, view: GraveView): string {
@@ -395,13 +431,23 @@ export function graveScreen(house: House, view: GraveView): string {
         </span>
       </div>`
     : "";
+  const also = view.also
+    ? `<div class="card card--offer card--static card--thief">
+        <span class="gem">${iconSvg(view.also.pane.id)}</span>
+        <span class="grow">
+          <span class="name">${esc(view.also.foeName)} took ${PANES[view.also.pane.id].name} too</span>
+          <span class="line">The Grasp: win it back on floor ${view.also.floor}.</span>
+        </span>
+      </div>`
+    : "";
   return `${rail(house, { selected: view.selected }, bearer.classId)}
   <main class="column">
-    <header class="head"><h2 class="heading">${bearer.won ? (house.age === FINAL_AGE + 1 ? "The heirloom is whole" : "The curse is broken") : `${esc(bearer.name)} has fallen`}</h2></header>
+    <header class="head"><h2 class="heading">${bearer.won ? (view.fused ? "The heirloom is whole" : view.kept ? "The vow is kept" : "The curse is broken") : `${esc(bearer.name)} has fallen`}</h2></header>
     <p class="meta">${bearer.won ? `${esc(bearer.name)} carried it to the top.` : `Floor ${bearer.floor}, to ${mid(bearer.fellTo)}.`}</p>
-    ${bearer.won ? `<p class="meta">Age ${house.age}: foes shrug off ${(house.worn ?? []).map((id) => PANES[id].name).join(", ")}.</p>` : lost + gone}
+    ${bearer.won ? wonLines(house, view) : lost + also + gone}
+    ${bearer.won ? vowOffer(house) : ""}
     <div class="row">
-      ${btn(bearer.won ? "Next age" : "Next heir", "next-heir", "btn--big btn--primary", "data-default")}
+      ${btn(bearer.won ? (nextVow(house) ? "Play on" : "Next age") : "Next heir", "next-heir", `btn--big ${bearer.won && nextVow(house) ? "" : "btn--primary"}`, "data-default")}
       ${btn("Legend card", "legend")}
     </div>
   </main>`;

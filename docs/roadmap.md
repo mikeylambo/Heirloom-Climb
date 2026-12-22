@@ -343,3 +343,26 @@ stayed the wall of Ages 2-4, so later ages played like Age 2 with dulled glass.
   (4.6%), win 100%. Variety max 42%, min 13%. Balance test unchanged.
 - Sweep with `npx vite-node tuning/ages.ts 60 9000 gravedigger=11,ashen_cantor=13`. The floor-5 Gravedigger is steep: at reach 11 lost
   for good passes 10%, at 12 it is a wall (317 deaths). Miss: in Age 5 the Gravedigger, not the First Bearer, is the top boss killer.
+
+## The endgame: rose window and vows (built, `claude/rose-and-vows`)
+
+Mike's pick (Dec 22) from four options: vows plus a rose window, over vows alone, endless ages, or a new heirloom (which would break
+"one heirloom, never replaced"). The 15-30 hour goal needed a reason to play after Age 5.
+
+- **Rose window.** Breaking the fifth age's curse the first time fuses the window as it stands into a rose (`house.rose`, `src/sim/vows.ts`).
+  Those five panes are hallowed (a gold star on the glass). While all five are set together the rose is lit and they fire a tier deeper;
+  break, lose or have one stolen and it goes dark until the five are back. Heirloom rule: reads the window's history.
+- **Vows.** Once whole, the grave and heir screens offer the next vow. Swearing restarts the tower at Age 1 (way, temper and dulling reset)
+  with the window kept. Breaking the fifth age again keeps the vow, which is etched on the sill. Vows stack, in order:
+  Lean Forge (two forge panes), Bitter Glass (curses bite 30% more often), Dust (one more pane dulled per age), Plain Return (won-back
+  panes no deeper), the High Tower (bosses fight half a floor higher), Short Memory (two thefts held, not three), the Fearless (a staked
+  fear only blunts), the Dark Rose (the rose no longer lights). Every vow threatens the window. "Play on" keeps the old Age 6+ behaviour.
+- **Built but on no vow** (`VOW.grasp`, `VOW.longDark` = 99): the Grasp (a boss that kills takes two panes) pushed lost-for-good to
+  78% at vow 8; the Long Dark (dulled panes two tiers lower) was a wall at vow 8 (median 137 heirs). A High Tower of a whole floor was a
+  wall at vow 5 (median 36, p90 182).
+- Measured (`npx vite-node tuning/vows.ts 16 9000 8`, thoughtful bot, heirs per stage, median / p90): whole 18/30, then vows I-VIII
+  18/26, 17/25, 20/29, 20/35, 24/43, 25/35, 27/95, 45/170. 15 of 16 houses keep all eight (one stalls at VII). A house takes a median of
+  251 heirs in all; at the 4-5 minutes per heir a person spends now, that is roughly 17-21 hours.
+- Misses: lost for good across the ladder is 51% (the 10% goal is for the plain ages; vows are meant to threaten, but this is high).
+  Vows I-II barely move the bot. Vow VIII is a steep last step. A person is slower and less exact than the bot, so expect walls earlier.
+- Run log lines carry `v<n>`. Saves without the new fields load as before.

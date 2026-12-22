@@ -27,6 +27,7 @@ import { runLogText } from "../sim/runlog";
 import { decodeSave, encodeSave } from "../sim/savecode";
 import { advance, breakCurse, choose, createHouse, die, heirCandidates, killerOf, stakePane, startRun, winFight } from "../sim/run";
 import { SAVE_KEY, deserializeHouse, serializeHouse } from "../sim/save";
+import { swearVow, vowName, vowOf } from "../sim/vows";
 import type { CombatEvent, Heir, House, PaneId } from "../sim/types";
 import { PANE_FX } from "../ui/paneFx";
 import { iconSvg } from "../ui/icons";
@@ -338,9 +339,9 @@ export class GameController {
   private climb(note = ""): void {
     const run = this.house.run!;
     if (advance(this.house, run, this.rng)) {
-      breakCurse(this.house, run);
+      const whole = breakCurse(this.house, run);
       this.persist();
-      this.showGrave({ bearer: this.house.fallen.at(-1)! });
+      this.showGrave({ bearer: this.house.fallen.at(-1)!, ...whole });
       this.audio.playSfx("curse.broken");
       return;
     }
@@ -350,10 +351,10 @@ export class GameController {
 
   private fall(killer: ReturnType<typeof killerOf>): void {
     const run = this.house.run!;
-    const { theft, lost } = die(this.house, run, killer);
+    const { theft, also, lost } = die(this.house, run, killer);
     this.persist();
     this.audio.playSfx("combat.hero_death");
-    this.showGrave({ bearer: this.house.fallen.at(-1)!, theft, lost });
+    this.showGrave({ bearer: this.house.fallen.at(-1)!, theft, also, lost });
   }
 
   private showGrave(grave: GraveView): void {
@@ -574,6 +575,14 @@ export class GameController {
       case "next-heir":
         this.audio.playSfx("ui.confirm");
         return this.showHeirs();
+      case "swear":
+        if ((this.screen === "grave" || this.screen === "heir") && swearVow(this.house)) {
+          this.persist();
+          this.audio.playSfx("curse.broken");
+          this.showHeirs();
+          this.showBanner(vowName(vowOf(this.house)), 2.2);
+        }
+        return;
       case "skip": {
         const run = this.house.run;
         if (run && choose(this.house, run, { skip: true })) this.afterChoice();

@@ -15,6 +15,8 @@ Built on `@slu/web-shell` 1.3.0.
 - **Five heirs:** Oathknight, Reaver, Hexblade, Duelist, Templar. Each reads the window in its own way.
 - **Twenty floors, five ages.** Pick a door: each shows who is behind it and what it pays. Breaking the curse starts the next age:
   the deepest panes dull, and a new boss takes a floor. Breaking the fifth makes the heirloom whole.
+- **The endgame.** A whole heirloom fuses its five panes into a rose window: while all five stay set, they fire a tier deeper.
+  Then eight stacking vows, each a harder rule that threatens the window, are kept by climbing the five ages again.
 - **Six screens:** title, heir, door, fight, forge, grave.
 - **Glass HD-2D** look (three.js). The old *Cut ink* style is only a fallback for devices without WebGL; the full version is on `archive/cut-ink`.
 - Keyboard, mouse, gamepad and touch, landscape and portrait.
