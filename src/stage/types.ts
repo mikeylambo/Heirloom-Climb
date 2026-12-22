@@ -1,4 +1,4 @@
-import type { BiomeId, Combatant } from "../sim/types";
+import type { BiomeId, Combatant, PaneId } from "../sim/types";
 
 export type StyleId = "ink" | "glass";
 export type Quality = "low" | "med" | "high";
@@ -19,6 +19,8 @@ export interface Stage {
   beginAttack(attackerId: string, targetId: string, special: boolean): void;
   playAttackVisual(attackerId: string, targetId: string, heavy: boolean, crit: boolean): void;
   playHeal(unitId: string): void;
+  /** A pane fired (or a curse bit): show it on the stage, on the foe in the blow and any others it reaches. */
+  playPane(pane: PaneId, bite: boolean, foeId: string | null, otherFoeIds: string[]): void;
   /** A pane fired: kick the screen and hold the frame by its own amount. */
   paneImpact(trauma: number, hitstopMs: number): void;
   playTitleBurst(): void;

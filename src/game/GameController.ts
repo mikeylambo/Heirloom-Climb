@@ -813,7 +813,10 @@ export class GameController {
     let hitPlayed = false;
     // Panes that fire on the same blow stack upward instead of on top of each other.
     let marks = 0;
+    /** The foe in this blow, struck or striking: where a pane's effect lands. */
+    let foeInBlow: string | undefined;
     for (const ev of events) {
+      if (ev.type === "attack" || ev.type === "block" || ev.type === "boss.special") foeInBlow = ev.attackerId === "hero" ? ev.targetId : ev.attackerId;
       switch (ev.type) {
         case "battle.start":
           if (ev.banner) this.showBanner(ev.banner, 2);
@@ -853,7 +856,9 @@ export class GameController {
           const fx = PANE_FX[ev.pane];
           this.audio.playSfx(`${ev.bite ? "pane.bite" : "pane.fire"}.${ev.pane}`, { volume: 0.7 });
           if (!this.reducedMotion) stage.paneImpact(fx.trauma, fx.hitstopMs);
-          const foe = this.battle?.enemies.find((e) => e.alive)?.id;
+          const foe = foeInBlow ?? this.battle?.enemies.find((e) => e.alive)?.id;
+          const others = (this.battle?.enemies ?? []).filter((e) => e.alive && e.id !== foe).map((e) => e.id);
+          stage.playPane(ev.pane, Boolean(ev.bite), foe ?? null, others);
           this.float(fx.at === "foe" && foe && !ev.bite ? foe : "hero", PANES[ev.pane].name, {
             color: ev.bite ? "#ff425e" : fx.color,
             label: true,

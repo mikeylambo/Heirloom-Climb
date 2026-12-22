@@ -294,3 +294,7 @@ Mike's call before the next playtest: the cast should look better, then move bet
 - **Impact effects.** Each blow lands the way its weapon does (`hitKind` in `rig.ts`): a crescent for blades, a floor ring and dust for maces and clubs,
   a streak through for thrusts, three rakes for claws, splinters for arrows, a burst of the caster's own light for bolts. Crits add a four-point star,
   kills ring out in the fallen one's colour (wider for bosses). The shell's generic white impact burst and most of the hit bloom are off; they hid the figures.
+- **Panes on the stage.** Every pane shows itself in the fight when it fires, in its own colour and shape: Keen a crossing cut, Flurry twin cuts,
+  Cleave a thread and an arc into every other foe, Headsman a bar dropping, Leech a red thread back to the heir, Ward a six-sided shield,
+  Tear a falling drop, Deathless a pale column, and so on. A curse biting closes a red ring on the heir. Heirloom rule: reads the window.
+- **Less glow.** The hit flash on the struck figure, the screen-wide colour flash and the bloom flare were cut again after Mike's look at the preview.

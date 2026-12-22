@@ -194,6 +194,9 @@ export class InkStage implements Stage {
     this.resize(this.width, this.height, window.devicePixelRatio || 1);
   }
 
+  /** The fallback style shows panes through the HUD alone. */
+  playPane(): void {}
+
   paneImpact(trauma: number, hitstopMs: number): void {
     if (trauma > 0 && !this.reducedMotion) this.feel.addTrauma(trauma);
     if (hitstopMs > 0) this.feel.hitstop(hitstopMs);
