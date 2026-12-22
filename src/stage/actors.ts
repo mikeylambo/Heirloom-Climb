@@ -1,5 +1,5 @@
 import { figureFor, type FigureEntry } from "../art/figures/roster";
-import { CLIP_SECONDS, CONTACT, DEATH_HOLD, LANDING, poseFigure, rootPose, type Clip, type Pose, type RootPose } from "../art/figures/rig";
+import { CLIP_SECONDS, CONTACT, DEATH_HOLD, LANDING, poseFigure, rangedKind, rootPose, type Clip, type Pose, type RootPose } from "../art/figures/rig";
 import type { Combatant } from "../sim/types";
 
 /** Where a unit stands, in stage units. One adult hero is ADULT_HEIGHT tall. */
@@ -72,6 +72,10 @@ export class Actor {
   /** The swing starts; the lunge arrives on the contact frame. A boss special is a leaping slam. */
   attack(target: Actor, special = false): void {
     this.play(special ? "special" : "attack");
+    if (this.ranged) {
+      this.lungeTo = 0;
+      return;
+    }
     const reach = 1.85 * (this.entry.scale + target.entry.scale) * 0.5;
     this.lungeTo = target.mark.x - this.facing * reach - this.mark.x;
   }
@@ -97,6 +101,11 @@ export class Actor {
 
   get gone(): boolean {
     return this.fade <= 0;
+  }
+
+  /** Bows and casters shoot from where they stand. */
+  get ranged(): "arrow" | "bolt" | null {
+    return rangedKind(this.entry.figure);
   }
 
   /** A boss drops in from above when the fight opens. */

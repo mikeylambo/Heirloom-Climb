@@ -102,6 +102,9 @@ export interface Run {
   heir: Heir;
   /** The floor this heir began on. Optional for runs saved before it was kept. */
   startFloor?: number;
+  /** How often each pane fired, and bit, on this climb. Read by the forge; optional for old saves. */
+  fired?: Partial<Record<PaneId, number>>;
+  bitten?: Partial<Record<PaneId, number>>;
   floor: number;
   hp: number;
   kills: number;

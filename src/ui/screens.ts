@@ -37,20 +37,26 @@ function stats(values: Stats): string {
   ).join("")}</span>`;
 }
 
-export function styleSwitch(style: StyleId): string {
-  const option = (id: StyleId, label: string) =>
-    btn(label, "set-style", style === id ? "is-on" : "", `data-style-id="${id}" aria-pressed="${style === id}"`);
-  return `<div class="switch" role="group" aria-label="Visual style">${option("ink", "Cut ink")}${option("glass", "Glass HD-2D")}</div>`;
-}
-
 /* ── the heirloom ───────────────────────────────────────────────────────── */
 
 /** Everything about one pane. Only ever shown when it is asked for. */
-function inspectCard(pane: Pane, classId: ClassId | undefined, worn = false): string {
+const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
+
+/** What a pane has done on this climb, so the forge can be decided without guessing. */
+function record(run: Run | undefined, id: PaneId): string {
+  if (!run) return "";
+  const fired = run.fired?.[id] ?? 0;
+  const bit = run.bitten?.[id] ?? 0;
+  const text = fired || bit ? [fired ? `fired ${times(fired)}` : "", bit ? `bit ${times(bit)}` : ""].filter(Boolean).join(", ") : "not fired yet";
+  return `<p class="record">This climb: ${text}.</p>`;
+}
+
+function inspectCard(pane: Pane, classId: ClassId | undefined, worn = false, run?: Run): string {
   const def = PANES[pane.id];
   return `<div class="inspect inspect--${def.kind}">
     <div class="name">${def.name}${pane.tier > 1 ? ` <small>${NUMERALS[pane.tier]}</small>` : ""}</div>
     <p>${def.line}</p>
+    ${record(run, pane.id)}
     ${def.price ? `<p class="price">${def.price}</p>` : ""}
     <p class="muted">${paneDetail(worn ? { ...pane, tier: Math.max(1, pane.tier - 1) as Pane["tier"] } : pane, classId)}</p>
     ${worn ? `<p class="price">${pane.tier > 1 ? "Dulled: one tier lower." : "Dulled: it does nothing."}</p>` : ""}
@@ -66,7 +72,7 @@ function rail(house: House, view: WindowView, classId?: ClassId, card = true): s
   return `<aside class="rail">
     <div class="rail-name"><span class="name">${esc(house.heirloom.name)}</span>${tempered ? `<span class="muted">Tempered ${tempered}</span>` : ""}</div>
     ${windowHtml(house.heirloom, { ...view, worn: house.worn })}
-    ${pane ? inspectCard(pane, classId, isWorn(house, pane.id)) : ""}
+    ${pane ? inspectCard(pane, classId, isWorn(house, pane.id), house.run) : ""}
   </aside>`;
 }
 
@@ -80,7 +86,6 @@ export function titleScreen(hasProgress: boolean, style: StyleId): string {
       ${hasProgress ? btn("New house", "ask-reset") : ""}
       ${btn("Settings", "open-pause")}
     </div>
-    ${styleSwitch(style)}
   </div>`;
 }
 
@@ -233,7 +238,6 @@ export function fightHud(house: House, run: Run, view: FightView): string {
         : "<div></div>"
     }
     <div class="hud-controls">
-      ${btn(view.style === "ink" ? "Glass" : "Ink", "toggle-style", "", 'aria-label="Switch visual style"')}
       ${btn(`${view.speed}×`, "cycle-speed", "", 'aria-label="Fight speed"')}
       ${btn(iconSvg("pause"), "open-pause", "", 'aria-label="Pause"')}
     </div>
@@ -295,6 +299,18 @@ export function forgeScreen(house: House, run: Run, view: ForgeView): string {
   if (mode?.kind === "cleanse") railView.targets = cursed;
   if (mode) railView.selected = mode.slot;
 
+  // Every candidate with its line and its record, so nothing has to be hovered to be compared.
+  const choices = (slots: number[]) => `<div class="list list--compact">${slots
+    .map((slot) => {
+      const pane = panes[slot]!;
+      const def = PANES[pane.id];
+      return `<button type="button" class="card card--offer card--choice ${def.kind === "cursed" ? "card--cursed" : ""}" data-action="pane" data-slot="${slot}">
+        <span class="gem">${iconSvg(pane.id)}</span>
+        <span class="grow"><span class="name">${def.name}${pane.tier > 1 ? ` <small>${NUMERALS[pane.tier]}</small>` : ""}</span><span class="line">${def.line}</span>${record(run, pane.id)}</span>
+      </button>`;
+    })
+    .join("")}</div>`;
+
   let body = "";
   let heading = offer ? offerHeading(offer) : "Set";
 
@@ -303,7 +319,7 @@ export function forgeScreen(house: House, run: Run, view: ForgeView): string {
     const incoming = offer.panes[mode.take]!;
     const doomed = mode.slot !== undefined ? panes[mode.slot] : undefined;
     body = `<div class="card card--offer card--static">${offerBody(house, run, incoming)}</div>
-      ${doomed ? inspectCard(doomed, run.heir.classId) : `<p class="ask">Pick a pane in the window.</p>`}
+      ${doomed ? inspectCard(doomed, run.heir.classId, false, run) : choices(panes.map((_, i) => i))}
       <div class="row">
         ${doomed ? btn(`Break ${PANES[doomed.id].name}`, "confirm-mode", "btn--big btn--danger", "data-default") : ""}
         ${btn("Back", "cancel-mode")}
@@ -311,7 +327,7 @@ export function forgeScreen(house: House, run: Run, view: ForgeView): string {
   } else if (offer && mode?.kind === "cleanse") {
     heading = "Lift a curse";
     const doomed = mode.slot !== undefined ? panes[mode.slot] : undefined;
-    body = `${doomed ? inspectCard(doomed, run.heir.classId) : `<p class="ask">Pick a cursed pane.</p>`}
+    body = `${doomed ? inspectCard(doomed, run.heir.classId, false, run) : choices(cursed)}
       <div class="row">
         ${doomed ? btn(`Lift ${PANES[doomed.id].name}`, "confirm-mode", "btn--big btn--primary", "data-default") : ""}
         ${btn("Back", "cancel-mode")}
@@ -414,7 +430,6 @@ export function pauseModal(opts: {
     ${volume("Sound", "sfx", opts.sfxVol)}
     <div class="setting"><span>Quality</span>${btn(opts.quality, "cycle-quality", "btn--cap")}</div>
     <div class="setting"><span>Reduced motion and flashes</span>${btn(opts.reducedMotion ? "On" : "Off", "toggle-reduced-motion")}</div>
-    <div class="setting"><span>Style</span>${styleSwitch(opts.style)}</div>
     <div class="row row--end">
       ${btn("Run log", "open-log")}
       ${btn("Save code", "open-code")}

@@ -10,7 +10,7 @@ export type Quality = "low" | "med" | "high";
 export interface Stage {
   setBiome(biome: BiomeId): void;
   /** Menus: one heir standing alone. */
-  setShowcaseActor(spriteKey: string, auraColor?: string): void;
+  setShowcaseActor(spriteKey: string, auraColor?: string, fallen?: boolean): void;
   /** The forge strike when a pane is set into the window. */
   playForge(): void;
   syncBattleActors(hero: Combatant, enemies: Combatant[], heroAuraColor?: string): void;

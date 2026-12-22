@@ -74,9 +74,11 @@ export class InkStage implements Stage {
     this.telegraph = null;
   }
 
-  setShowcaseActor(spriteKey: string): void {
+  setShowcaseActor(spriteKey: string, _aura?: string, fallen = false): void {
     this.reset("showcase");
-    this.actors.set("hero", new Actor("hero", spriteKey, { x: 0, z: 0.3 }, 1));
+    const actor = new Actor("hero", spriteKey, { x: 0, z: 0.3 }, 1);
+    this.actors.set("hero", actor);
+    if (fallen) actor.die();
   }
 
   playForge(): void {

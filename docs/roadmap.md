@@ -280,3 +280,14 @@ Mike's call before the next playtest: the cast should look better, then move bet
   attackers stop a little farther off and the Ink hit tint is lighter, so two figures no longer merge.
 - **Pace check:** `tuning/pace.ts` (numbers in `docs/PLAYTEST.md`). Early floors run 2.5 s a fight at 2x; a full re-climb is about 20 fights.
 - Heirloom rule: presentation of existing actors and blows; no new system.
+
+## Playtest 1 fixes (built, on `claude/motion-pass`)
+
+- **Glass is the look.** The Cut ink style (flat cut-paper comic: hard offset shadows, a diagonal stripe, a limited palette) is gone from the menus and HUD.
+  It stays only as the fallback for a device without WebGL. The full two-style version is kept on the `archive/cut-ink` branch for another game.
+  This also ends the style-switch bug where a dead foe stood up and died again.
+- **Damage numbers** climb above any number still readable at the same spot instead of landing on it.
+- **The fallen heir.** The heir goes down where it stands and stays down; the hall drains of colour, the edges close in, the title fades up.
+- **Ranged foes.** Bone archers draw and loose an arrow; casters (the siren, the casting bosses) throw a bolt. They stand their ground. Arrows and bolts land on the contact frame.
+- **Pane record.** Each pane notes how often it fired (or bit) this climb, shown when inspected and on a new list of candidates when breaking one
+  or lifting a curse, so a pane can be judged without hovering the window.

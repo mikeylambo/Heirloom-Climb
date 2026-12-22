@@ -36,7 +36,7 @@ export interface Figure {
   /** Hovers instead of standing. */
   floats: boolean;
   /** Which attack motion suits the silhouette. */
-  swing: "chop" | "thrust" | "claw" | "cast";
+  swing: "chop" | "thrust" | "claw" | "cast" | "shoot";
   /** How it stands between blows. */
   idle?: IdleStyle;
   /** How it dies. */
@@ -95,6 +95,11 @@ export const CLIP_SECONDS: Record<Clip, number> = {
   death: 0
 };
 
+/** Bows loose arrows and casters throw bolts; they stand their ground instead of lunging. */
+export function rangedKind(figure: Figure): "arrow" | "bolt" | null {
+  return figure.swing === "shoot" ? "arrow" : figure.swing === "cast" ? "bolt" : null;
+}
+
 /** Seconds into an attack when the blow lands: the lunge arrives and the target reacts. */
 export const CONTACT = 0.14;
 /** Seconds into a boss entrance when it lands on its mark. */
@@ -141,6 +146,7 @@ export function rootPose(figure: Figure, clip: Clip, t: number, wall: number, st
   }
   switch (clip) {
     case "attack": {
+      if (rangedKind(figure)) return { rot: keys(t, [[0, 0], [0.05, -0.05], [CONTACT, 0.03], [0.56, 0]]), dx: 0, dy: 0 };
       // a hop into the step, a squash as the blow lands, a lean that follows the swing
       const deep = figure.signature === "lunge" ? 18 : 0;
       return {
@@ -401,6 +407,28 @@ function deathPose(figure: Figure, t: number, add: Add): void {
 function attackPose(figure: Figure, t: number, add: Add): void {
   const C = CONTACT;
   const style = figure.signature ?? figure.swing;
+  if (style === "shoot") {
+    // the bow comes up and the string hand draws back to the jaw, then lets go
+    add("armFU", keys(t, [[0, 0], [0.04, -1.55], [0.4, -1.5], [0.56, 0]]));
+    add("armFF", keys(t, [[0, 0], [0.04, -0.1], [0.56, 0]]));
+    add("armBU", keys(t, [[0, 0], [0.04, -1.4], [0.05, -1.1], [0.3, -1.0], [0.56, 0]]));
+    add("armBF", keys(t, [[0, 0], [0.04, -2.2], [0.05, -0.6], [0.56, 0]]));
+    add("torso", keys(t, [[0, 0], [0.04, -0.1], [0.06, -0.04], [0.56, 0]]));
+    add("head", keys(t, [[0, 0], [0.04, 0.1], [0.56, 0]]));
+    add("legFT", keys(t, [[0, 0], [0.04, -0.2], [0.56, 0]]));
+    add("legBT", keys(t, [[0, 0], [0.04, 0.2], [0.56, 0]]));
+    return;
+  }
+  if (style === "cast") {
+    // stand and throw: the free hand thrusts out as the bolt leaves
+    add("armFU", keys(t, [[0, 0], [0.05, -2.3], [0.09, -1.4], [0.3, -1.45], [0.56, 0]]));
+    add("armFF", keys(t, [[0, 0], [0.05, -0.6], [0.09, 0.1], [0.56, 0]]));
+    add("armBU", keys(t, [[0, 0], [0.05, -1.8], [0.09, -1.5], [0.3, -1.3], [0.56, 0]]));
+    add("torso", keys(t, [[0, 0], [0.05, -0.2], [0.09, 0.2], [0.56, 0]]));
+    add("head", keys(t, [[0, 0], [0.05, -0.15], [0.09, 0.1], [0.56, 0]]));
+    add("cape", keys(t, [[0, 0], [0.09, 0.4], [0.56, 0]]));
+    return;
+  }
   // footwork shared by every attack: step in, plant, step back
   add("legFT", keys(t, [[0, 0], [0.05, 0.15], [0.1, -0.6], [C, -0.45], [0.3, -0.4], [0.56, 0]]));
   add("legFS", keys(t, [[0, 0], [0.1, 0.6], [C, 0.35], [0.56, 0]]));
@@ -463,12 +491,6 @@ function attackPose(figure: Figure, t: number, add: Add): void {
       add("armBU", keys(t, [[0, 0], [C, -1.6], [0.24, -0.2], [0.56, 0]]));
       add("torso", keys(t, [[0, 0], [0.05, -0.15], [C, 0.32], [0.56, 0]]));
       add("head", keys(t, [[0, 0], [C, 0.25], [0.56, 0]]));
-      break;
-    case "cast":
-      add("armFU", keys(t, [[0, 0], [0.06, -1.9], [C, -1.4], [0.3, -1.5], [0.56, 0]]));
-      add("armFF", keys(t, [[0, 0], [0.06, -0.6], [C, 0.1], [0.56, 0]]));
-      add("armBU", keys(t, [[0, 0], [0.06, -1.2], [C, -0.7], [0.56, 0]]));
-      add("torso", keys(t, [[0, 0], [0.06, -0.2], [C, 0.18], [0.56, 0]]));
       break;
     default:
       // chop

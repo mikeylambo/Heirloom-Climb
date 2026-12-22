@@ -228,6 +228,8 @@ export class GameController {
       this.floats.clear();
     }
     if (screen !== "door") this.note = "";
+    // A fallen heir dims the hall; a won climb does not.
+    document.documentElement.toggleAttribute("data-mourning", screen === "grave" && !this.grave?.bearer.won);
     this.audio.playMusic(this.musicSlot());
   }
 
@@ -358,7 +360,8 @@ export class GameController {
     this.grave = grave;
     this.go("grave");
     this.stage.setBiome("crypt");
-    this.showHero(grave.bearer.classId);
+    if (grave.bearer.won) this.showHero(grave.bearer.classId);
+    else this.stage.setShowcaseActor(CLASSES[grave.bearer.classId].spriteKey, this.aura(), true);
     this.render();
   }
 
@@ -678,10 +681,6 @@ export class GameController {
         else select();
         return;
       }
-      case "set-style":
-        return this.setStyle(el?.dataset.styleId === "ink" ? "ink" : "glass");
-      case "toggle-style":
-        return this.setStyle(this.stage.style === "ink" ? "glass" : "ink");
       case "cycle-speed":
         this.speed = this.speed === 1 ? 2 : this.speed === 2 ? 3 : 1;
         this.stage.setSpeed(this.speed);
@@ -717,14 +716,6 @@ export class GameController {
   private setReducedMotion(on: boolean): void {
     this.reducedMotion = on;
     this.stage.setAccessibility({ reducedMotion: on, flashes: on ? 0.25 : 1 });
-  }
-
-  private setStyle(style: StyleId): void {
-    this.stage.setStyle(style);
-    this.floats.clear();
-    this.audio.playSfx("ui.cursor");
-    this.renderedKey = "";
-    this.render();
   }
 
   private focusables(): HTMLElement[] {
@@ -853,6 +844,11 @@ export class GameController {
         case "pane": {
           this.firing.delete(ev.pane);
           this.firing.set(ev.pane, { bite: Boolean(ev.bite), left: 0.7 });
+          const run = this.house.run;
+          if (run) {
+            const tally = ev.bite ? (run.bitten ??= {}) : (run.fired ??= {});
+            tally[ev.pane] = (tally[ev.pane] ?? 0) + 1;
+          }
           // Each pane fires its own way: mark, motion, kick and voice, so a silent fight still says which one acted.
           const fx = PANE_FX[ev.pane];
           this.audio.playSfx(`${ev.bite ? "pane.bite" : "pane.fire"}.${ev.pane}`, { volume: 0.7 });

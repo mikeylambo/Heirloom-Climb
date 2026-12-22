@@ -3,7 +3,7 @@ import { createLook, type LookKit } from "@slu/web-shell/look/three";
 import { FeelDirector } from "@slu/web-shell/feel";
 import { applyMotion } from "./motion";
 import { boundsOf, glassGrad, paintPart } from "../art/figures/paint";
-import type { Part, PartId } from "../art/figures/rig";
+import { CONTACT, type Part, type PartId } from "../art/figures/rig";
 import { BIOME_GLASS, windowCanvas } from "../art/glassArt";
 import type { BiomeId, Combatant } from "../sim/types";
 import { Actor, FIGURE_UNIT, HERO_MARK, enemyMark, PORTRAIT_SPREAD } from "./actors";
@@ -49,6 +49,18 @@ interface ActorView {
   /** Set once a fallen foe has burst into shards. */
   shattered?: boolean;
   blob: THREE.Mesh;
+}
+
+/** An arrow or a bolt in the air; it reaches its target on the contact frame. */
+interface Missile {
+  mesh: THREE.Mesh;
+  from: THREE.Vector3;
+  to: THREE.Vector3;
+  age: number;
+  /** Seconds before it leaves the hand, then seconds in the air. */
+  wait: number;
+  flight: number;
+  arc: number;
 }
 
 interface Shard {
@@ -397,6 +409,8 @@ export class GlassStage implements Stage {
   }
 
   private clearActors(): void {
+    for (const m of this.missiles) m.age = Infinity;
+    this.flyMissiles(0);
     for (const view of this.views.values()) {
       this.scene.remove(view.root, view.blob);
       view.root.traverse((o) => {
@@ -427,9 +441,12 @@ export class GlassStage implements Stage {
     this.applyBiome();
   }
 
-  setShowcaseActor(spriteKey: string): void {
+  setShowcaseActor(spriteKey: string, _aura?: string, fallen = false): void {
     this.reset("showcase");
-    this.views.set("hero", this.mount(new Actor("hero", spriteKey, { x: 0, z: 0.5 }, 1)));
+    const view = this.mount(new Actor("hero", spriteKey, { x: 0, z: 0.5 }, 1));
+    this.views.set("hero", view);
+    // the grave: the heir goes down where it stands and stays there
+    if (fallen) view.actor.die();
     this.frame();
   }
 
@@ -494,8 +511,54 @@ export class GlassStage implements Stage {
 
   beginAttack(attackerId: string, targetId: string, special: boolean): void {
     if (special && this.telegraph === attackerId) this.setBossTelegraph(null);
-    const target = this.views.get(targetId)?.actor;
-    if (target) this.views.get(attackerId)?.actor.attack(target, special);
+    const target = this.views.get(targetId);
+    const attacker = this.views.get(attackerId);
+    if (!target || !attacker) return;
+    attacker.actor.attack(target.actor, special);
+    const kind = attacker.actor.ranged;
+    if (kind) this.loose(attacker, target, kind, special);
+  }
+
+  private readonly missiles: Missile[] = [];
+
+  private loose(from: ActorView, to: ActorView, kind: "arrow" | "bolt", big: boolean): void {
+    const start = this.chest(from, kind === "arrow" ? 0.6 : 0.7).add(new THREE.Vector3(from.actor.facing * 0.35, 0, 0));
+    const end = this.chest(to, 0.6);
+    let mesh: THREE.Mesh;
+    if (kind === "arrow") {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.035, 0.035), new THREE.MeshBasicMaterial({ color: new THREE.Color("#f3e6c8").multiplyScalar(1.6) }));
+    } else {
+      const glow = glassGrad("glow", from.actor.entry.tint ?? "hero")[1];
+      mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(big ? 0.32 : 0.2, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(glow).multiplyScalar(2.2) }));
+    }
+    mesh.position.copy(start);
+    mesh.visible = false;
+    this.scene.add(mesh);
+    const wait = kind === "arrow" ? 0.045 : 0.08;
+    this.missiles.push({ mesh, from: start, to: end, age: 0, wait, flight: Math.max(0.04, CONTACT - wait), arc: kind === "arrow" ? 0.25 : 0.1 });
+  }
+
+  private flyMissiles(dt: number): void {
+    for (let i = this.missiles.length - 1; i >= 0; i--) {
+      const m = this.missiles[i]!;
+      m.age += dt;
+      const t = (m.age - m.wait) / m.flight;
+      m.mesh.visible = t >= 0 && t < 1;
+      if (t >= 1) {
+        this.scene.remove(m.mesh);
+        m.mesh.geometry.dispose();
+        (m.mesh.material as THREE.Material).dispose();
+        this.missiles.splice(i, 1);
+        continue;
+      }
+      if (t < 0) continue;
+      const p = m.from.clone().lerp(m.to, t);
+      p.y += Math.sin(Math.PI * t) * m.arc;
+      const dir = m.to.clone().sub(m.from);
+      m.mesh.rotation.z = Math.atan2(dir.y + Math.cos(Math.PI * t) * m.arc * Math.PI, dir.x);
+      m.mesh.rotation.x += dt * 14;
+      m.mesh.position.copy(p);
+    }
   }
 
   playAttackVisual(attackerId: string, targetId: string, heavy: boolean, crit: boolean): void {
@@ -632,6 +695,7 @@ export class GlassStage implements Stage {
     this.punch = Math.max(0, this.punch - dt * 4);
     this.flare.intensity *= Math.exp(-14 * dt);
 
+    this.flyMissiles(dt);
     for (const view of this.views.values()) {
       const { actor } = view;
       actor.step(dt);

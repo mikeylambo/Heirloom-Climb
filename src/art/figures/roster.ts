@@ -820,7 +820,7 @@ const BUILDERS: Record<string, () => FigureEntry> = {
   "hero.templar": () => entry(acts(humanoid({ head: "greathelm", torso: "tabard", skirt: "long", cape: "full", arms: "armour", legs: "armour", weapon: "mace", offhand: "shield", pauldron: true, swing: "chop", bulk: 1.1 }), "stately", "fall", "smite"), "hero", 1.02),
 
   "enemy.skeleton": () => entry(acts(humanoid(skeleton), "rattle"), "bone", 0.96),
-  "enemy.bone_archer": () => entry(acts(humanoid({ ...skeleton, head: "hood", cape: "rags", weapon: "bow", swing: "thrust" }), "rattle"), "bone", 0.94),
+  "enemy.bone_archer": () => entry(acts(humanoid({ ...skeleton, head: "hood", cape: "rags", weapon: "bow", swing: "shoot" }), "rattle"), "bone", 0.94),
   "enemy.drowned_skeleton": () => entry(acts(humanoid({ ...skeleton, cape: "rags", weapon: "curved" }), "rattle"), "drowned", 0.98),
   "enemy.ghoul": () => entry(acts(humanoid(ghoul), "feral"), "rot", 0.9),
   "enemy.plague_ghoul": () => entry(acts(humanoid({ ...ghoul, cape: "rags", bulk: 1.15 }), "feral"), "rot", 0.96),
