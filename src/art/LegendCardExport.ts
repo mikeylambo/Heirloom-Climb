@@ -2,6 +2,36 @@ import { CLASSES, temper } from "../sim/heroes";
 import { PANES } from "../sim/panes";
 import type { House } from "../sim/types";
 import { paintHeirloomWindow } from "./glassArt";
+import { NUMERAL, isHallowed, roseLit } from "../sim/vows";
+
+/** The rose over the window's arch: eight petals, gold and violet when lit, slate when dark. */
+function paintRose(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, lit: boolean): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = "#17152a";
+  ctx.strokeStyle = "#05040a";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  for (let i = 0; i < 8; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI) / 4);
+    ctx.fillStyle = lit ? (i % 2 ? "#8a4ad0" : "#e0a53a") : "#3a3550";
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.5, r * 0.19, r * 0.42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fillStyle = lit ? "#fffdf0" : "#4a4466";
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.23, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
 
 const BODY = "'Archivo', system-ui, sans-serif";
 const NAME = "'Grenze Gotisch', Georgia, serif";
@@ -28,6 +58,14 @@ export function renderLegendCardCanvas(house: House): HTMLCanvasElement {
   ctx.lineTo(220, h);
   ctx.fill();
   paintHeirloomWindow(ctx, 26, 56, 200, 300, heirloom);
+  if (house.rose) paintRose(ctx, 126, 50, 30, roseLit(house));
+  if (house.vowsKept) {
+    ctx.fillStyle = "#ffd23f";
+    ctx.font = `700 18px ${NAME}`;
+    ctx.textAlign = "center";
+    ctx.fillText(NUMERAL.slice(1, house.vowsKept + 1).join("  "), 126, 392);
+    ctx.textAlign = "left";
+  }
 
   const left = 304;
   const width = w - left - 28;
@@ -42,14 +80,22 @@ export function renderLegendCardCanvas(house: House): HTMLCanvasElement {
   line(heirloom.name, `700 44px ${NAME}`, "#f6f3ea", 28);
   const tempered = temper(heirloom);
   line(
-    [count(heirloom.kills, "kill"), count(heirloom.bossKills, "boss", "es"), tempered ? `tempered ${tempered}` : ""].filter(Boolean).join(", "),
+    [
+      count(heirloom.kills, "kill"),
+      count(heirloom.bossKills, "boss", "es"),
+      tempered ? `tempered ${tempered}` : "",
+      house.rose ? "whole" : "",
+      house.vowsKept ? `${count(house.vowsKept, "vow")} kept` : ""
+    ]
+      .filter(Boolean)
+      .join(", "),
     `700 15px ${BODY}`,
     "#b9b4d6",
     36
   );
 
   for (const pane of [...heirloom.panes].reverse()) {
-    line(`${PANES[pane.id].name}${pane.tier > 1 ? ` ${"I".repeat(pane.tier)}` : ""}`, `700 22px ${NAME}`, "#ffd23f", 17);
+    line(`${isHallowed(house, pane.id) ? "✦ " : ""}${PANES[pane.id].name}${pane.tier > 1 ? ` ${"I".repeat(pane.tier)}` : ""}`, `700 22px ${NAME}`, "#ffd23f", 17);
     line(`${pane.by}, floor ${pane.floor}`, `500 13px ${BODY}`, "#b9b4d6", 24);
   }
   if (!heirloom.panes.length) line("The window is empty.", `500 15px ${BODY}`, "#b9b4d6", 24);

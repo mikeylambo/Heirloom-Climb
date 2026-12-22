@@ -2,26 +2,28 @@
 
 Build: the newest `claude/*` branch's Vercel preview (link in its PR). Locally: `npm ci && npm run dev`, then open the printed address.
 
-## Play this (about 30-45 min)
-1. **A fresh house.** Open the build in a private window so the first heir starts on floor 1.
-2. **Each class once:** Oathknight, Reaver, Hexblade, Duelist, Templar. Get at least one of them to the first boss (floor 5).
-3. **Lose one heir on purpose** and send the next one up. Once a boss has fallen, try both starts on the heir screen (floor 1, and past the last boss).
-4. **Try 1x, 2x and 3x** at least once each.
-5. **One session on a phone** if you can, held upright.
+## Play this (about 60-90 min)
+1. **Copy your own save first.** Pause menu, Save code, Copy. Keep it somewhere safe.
+2. **Your own house, Ages 2-4.** The new boss of each age now fights like a boss from higher up the tower. Do they feel like the age's wall?
+   Try the Duelist and Templar at least once each.
+3. **The fusion.** Pause, Save code, paste the "Age 5" code from `playtest-saves.md` in the project files and load it. Climb to the First
+   Bearer on floor 20 and break the curse. Watch the window when the heirloom becomes whole.
+4. **The vows.** Swear Vow I and play its five ages, or load the "Whole" code to start there. Get as far as you can in the time left.
+5. **Paste the run log** (Pause, Run log, Copy) when you're done.
 
 ## What to answer (a sentence each is plenty; screen-record anything odd)
 
-**1. Look.** Do the new figures read at fight size, Can you tell every foe apart at a glance? Does any figure blend into the windows?
+**1. Age walls.** Did the Bellwright, Ashen Cantor and Gravedigger each feel like the age's new question, or just a harder fight? Is the First Bearer a finale or a wall?
 
-**2. Blows.** Does each swing land on the number and the sound, or does one come early? Do heavy blows (stagger) and crits (knocked down) feel different from a light hit? Can you tell the three classes apart by how they swing alone?
+**2. Classes.** Did you ever pick the Templar or Hexblade because you wanted to, not to test them? What would make you pick one?
 
-**3. Bosses.** Does the drop-in at the start of a boss fight land well, or does it delay the fight? After the wind-up banner, does the leaping slam read as the blow you were warned about?
+**3. The fusion.** Did the heirloom becoming whole feel like a payoff? Did you notice the rose, the gold stars and what "hallowed" means?
 
-**4. Deaths.** Foes topple, skeletons fall apart, spirits rise and thin, bosses kneel. Do they read, and is the pause after the last foe right? Does the heir's fall land, or feel slow at 3x?
+**4. The rose.** Once whole, did you protect the five hallowed panes, or break one for something better? Did losing the rose's light feel like a loss?
 
-**5. Pace.** Are floors 1-4 too quick to watch? How does a whole climb from floor 1 feel the second and third time? See the bot numbers below.
+**5. Vows.** Does each vow feel like a new problem or only a harder one? At which vow did it start to feel like a grind?
 
-**6. The heirloom.** At any point, did you lose track of what is in the window or what a pane did in a fight?
+**6. Losses.** Under the vows about half of stolen panes are lost for good (bot measure). Did that feel fair, or like the window was crumbling?
 
 ## Bot numbers to compare against (`npx vite-node tuning/pace.ts 150`, 2x, thoughtful bot)
 | | Fight median | p90 |
@@ -35,3 +37,7 @@ The menus (doors, forge) are not counted, so a real re-climb probably runs 4-6 m
 
 ## Known gaps (not bugs, don't spend time on them)
 - **Audio** has no new sounds for landings, staggers or knockdowns; they reuse the hit sounds.
+- **Vows I and II** barely slow the bot, because the lit rose makes the window stronger than any Age 5 window. Treat them as a lap of honour.
+
+## Endgame bot numbers (`npx vite-node tuning/vows.ts 16 9000 8`, heirs per stage, median / p90)
+whole 18/30, then Vows I-VIII: 18/26, 17/25, 20/29, 20/35, 24/43, 25/35, 27/95, 45/170. Codes to jump there: `npx vite-node tuning/playtest-saves.ts`.

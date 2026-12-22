@@ -4,8 +4,7 @@ import { createHeirloom, maxThefts, recovered, setPane, steal } from "../src/sim
 import { breakCurse, createHouse, die, generateDoors, startRun } from "../src/sim/run";
 import { SeededRng } from "../src/sim/rng";
 import { deserializeHouse, serializeHouse } from "../src/sim/save";
-import { FINAL_AGE, LONG_DARK_VOW, dulled } from "../src/sim/ages";
-import { SHORT_MEMORY_VOW } from "../src/sim/heirloom";
+import { FINAL_AGE, dulled } from "../src/sim/ages";
 import { VOW, VOWS, bitter, isHallowed, nextVow, roseLit, swearVow } from "../src/sim/vows";
 import type { House, Pane, PaneId, Tier } from "../src/sim/types";
 
@@ -81,11 +80,9 @@ describe("vows", () => {
     expect(bitter({ vow: 1 }, 0.2)).toBe(0.2);
     expect(bitter({ vow: 2 }, 0.2)).toBeCloseTo(0.26);
     // Short Memory.
-    expect(SHORT_MEMORY_VOW).toBe(VOW.shortMemory);
     expect(maxThefts({ vow: VOW.shortMemory - 1 })).toBe(3);
     expect(maxThefts({ vow: VOW.shortMemory })).toBe(2);
     // The Long Dark.
-    expect(LONG_DARK_VOW).toBe(VOW.longDark);
     expect(dulled({ worn: ["keen"], vow: VOW.longDark - 1 }, "keen", 3)).toBe(2);
     expect(dulled({ worn: ["keen"], vow: VOW.longDark }, "keen", 3)).toBe(1);
     expect(dulled({ worn: ["keen"], vow: VOW.longDark }, "keen", 2)).toBe(0);

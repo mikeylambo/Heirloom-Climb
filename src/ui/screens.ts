@@ -440,7 +440,7 @@ export function graveScreen(house: House, view: GraveView): string {
         </span>
       </div>`
     : "";
-  return `${rail(house, { selected: view.selected }, bearer.classId)}
+  return `${rail(house, { selected: view.selected, fusing: view.fused }, bearer.classId)}
   <main class="column">
     <header class="head"><h2 class="heading">${bearer.won ? (view.fused ? "The heirloom is whole" : view.kept ? "The vow is kept" : "The curse is broken") : `${esc(bearer.name)} has fallen`}</h2></header>
     <p class="meta">${bearer.won ? `${esc(bearer.name)} carried it to the top.` : `Floor ${bearer.floor}, to ${mid(bearer.fellTo)}.`}</p>

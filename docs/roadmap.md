@@ -366,3 +366,14 @@ Mike's pick (Dec 22) from four options: vows plus a rose window, over vows alone
 - Misses: lost for good across the ladder is 51% (the 10% goal is for the plain ages; vows are meant to threaten, but this is high).
   Vows I-II barely move the bot. Vow VIII is a steep last step. A person is slower and less exact than the bot, so expect walls earlier.
 - Run log lines carry `v<n>`. Saves without the new fields load as before.
+
+## Endgame polish (built, `claude/endgame-polish`)
+
+- **Fusion moment.** When the heirloom becomes whole, the panes flare one by one from the sill up, then the rose opens, its heart flashes and it
+  starts to glow (CSS, off under reduced motion). The Legend card draws the rose, the kept vows and a star on each hallowed pane.
+- **First Bearer is the Age 5 wall.** Reach 22.5 (was 20). `tuning/boss.ts 60 9000 smart 5`: First Bearer 47 kills in Age 5 (was 11, behind the
+  Gravedigger's 40). Cost: lost for good 10.6% (9.3%), 3-straight 16.7% (15.0%), both a little over their goals.
+- **Vow tuning tried and not kept:** Short Memory off cut lost-for-good under vows from 51% to 44% but made vow VII a wall (median 38);
+  Plain Return off changed little (55%); curses biting 60% more under Bitter Glass left vows I-II unchanged and made VIII a median of 60.
+  The losses come from the length of the ladder, not one vow. Dials live in `src/sim/vowRules.ts`; `tuning/vows.ts` takes `vow.<rule>=99`.
+- **Playtest saves.** `npx vite-node tuning/playtest-saves.ts` prints a whole house ready to swear Vow I and the same house in Age 5.

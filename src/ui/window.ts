@@ -20,6 +20,8 @@ export interface WindowView {
   hallowed?: PaneId[];
   /** The rose above the window: absent before the heirloom is whole, then lit or dark. */
   rose?: boolean;
+  /** The heirloom has just become whole: the panes flare in turn and the rose assembles. */
+  fusing?: boolean;
   /** How many tiers a dulled pane loses (two under the Long Dark). */
   dullBy?: number;
   /** Vows kept, etched along the sill. */
@@ -91,5 +93,5 @@ export function windowHtml(heirloom: Heirloom, view: WindowView = {}): string {
   }).join("");
   const rose = view.rose === undefined ? "" : roseHtml(view.rose);
   const vows = view.vowsKept ? `<div class="vows" aria-label="Vows kept: ${view.vowsKept}">${NUMERALS.slice(0, view.vowsKept).map((n) => `<span>${n}</span>`).join("")}</div>` : "";
-  return `<div class="window ${view.rose === undefined ? "" : "window--whole"}">${slots}<svg class="leading" viewBox="0 0 100 150" preserveAspectRatio="none" aria-hidden="true">${leading}</svg>${rose}</div>${vows}`;
+  return `<div class="window ${view.rose === undefined ? "" : "window--whole"} ${view.fusing ? "window--fusing" : ""}">${slots}<svg class="leading" viewBox="0 0 100 150" preserveAspectRatio="none" aria-hidden="true">${leading}</svg>${rose}</div>${vows}`;
 }

@@ -208,6 +208,20 @@ svg.rose { position: absolute; left: 32%; top: -19%; width: 36%; height: auto; a
 .rose.is-lit .rose-heart { fill: #fffdf0; }
 .rose.is-lit { filter: drop-shadow(0 0 10px rgba(255, 210, 63, 0.55)) drop-shadow(0 0 4px rgba(0, 0, 0, 0.8)); animation: rose-glow 3.2s ease-in-out infinite; }
 @keyframes rose-glow { 50% { filter: drop-shadow(0 0 18px rgba(255, 210, 63, 0.75)) drop-shadow(0 0 4px rgba(0, 0, 0, 0.8)); } }
+/* The heirloom becomes whole: each pane flares from the sill up, then the rose opens and lights. */
+.window--fusing .pane-glass { animation: fuse-flare 0.8s ease-out both; }
+.window--fusing .pane:nth-child(1) .pane-glass { animation-delay: 0.3s; }
+.window--fusing .pane:nth-child(2) .pane-glass { animation-delay: 0.6s; }
+.window--fusing .pane:nth-child(3) .pane-glass { animation-delay: 0.9s; }
+.window--fusing .pane:nth-child(4) .pane-glass { animation-delay: 1.2s; }
+.window--fusing .pane:nth-child(5) .pane-glass { animation-delay: 1.5s; }
+@keyframes fuse-flare { 0% { filter: brightness(1); } 35% { filter: brightness(3) saturate(1.4); } 100% { filter: brightness(1); } }
+.window--fusing .rose-petals { transform-origin: 50px 50px; animation: rose-open 1s cubic-bezier(0.2, 1.4, 0.4, 1) 2s both; }
+.window--fusing .rose-heart { transform-origin: 50px 50px; animation: rose-heart 0.6s ease-out 2.8s both; }
+.window--fusing svg.rose { animation: rose-arrive 0.6s ease-out 1.8s both, rose-glow 3.2s ease-in-out 3.4s infinite; }
+@keyframes rose-open { from { transform: scale(0) rotate(-120deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes rose-heart { from { transform: scale(0); } 60% { transform: scale(1.5); } to { transform: none; } }
+@keyframes rose-arrive { from { opacity: 0; } to { opacity: 1; } }
 .vows { display: flex; justify-content: center; gap: calc(var(--u) * 8); margin-top: calc(var(--u) * 8); font-family: var(--display); font-size: max(13px, calc(var(--u) * 24)); color: var(--gold); letter-spacing: 0.04em; }
 .vows span { padding: 0 calc(var(--u) * 4); border-bottom: 1px solid rgba(255, 210, 63, 0.5); }
 .card--vow { border-left: calc(var(--u) * 10) solid var(--gold); }
