@@ -78,7 +78,7 @@ export class InkStage implements Stage {
     this.reset("showcase");
     const actor = new Actor("hero", spriteKey, { x: 0, z: 0.3 }, 1);
     this.actors.set("hero", actor);
-    if (fallen) actor.die();
+    if (fallen) actor.lieFallen();
   }
 
   playForge(): void {

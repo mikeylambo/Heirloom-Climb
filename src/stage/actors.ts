@@ -87,6 +87,13 @@ export class Actor {
     this.recoil = -this.facing * strength;
   }
 
+  /** Already down: the grave shows the heir as the fight left it, without falling again. */
+  lieFallen(): void {
+    this.die();
+    this.clipTime = 30;
+    this.deadFor = 30;
+  }
+
   die(): void {
     if (this.deadFor >= 0) return;
     this.deadFor = 0;

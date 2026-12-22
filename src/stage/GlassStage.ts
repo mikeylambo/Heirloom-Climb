@@ -469,7 +469,7 @@ export class GlassStage implements Stage {
     const view = this.mount(new Actor("hero", spriteKey, { x: 0, z: 0.5 }, 1));
     this.views.set("hero", view);
     // the grave: the heir goes down where it stands and stays there
-    if (fallen) view.actor.die();
+    if (fallen) view.actor.lieFallen();
     this.frame();
   }
 
