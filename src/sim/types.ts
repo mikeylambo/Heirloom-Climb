@@ -42,6 +42,8 @@ export interface RunNote {
   from?: number;
   nth?: number;
   stake?: PaneId;
+  /** The vow held when this heir climbed. */
+  vow?: number;
 }
 
 export interface Bearer {
@@ -134,6 +136,11 @@ export interface House {
   /** Notes on the last heirs, newest last. Optional for old saves. */
   log?: RunNote[];
   heirloom: Heirloom;
+  /** Set when the fifth age first fell: the five panes that made the heirloom whole. Optional: absent until then. */
+  rose?: { panes: PaneId[]; generation: number };
+  /** The vow being held (1-8), and the highest vow kept. Optional: absent until the first is sworn. */
+  vow?: number;
+  vowsKept?: number;
   thefts: Theft[];
   fallen: Bearer[];
   seed: number;

@@ -2,6 +2,7 @@ import { FOES, bossAt, feared, fearedIn, floorScale, isBossFloor, scaleFloorAt }
 import { CLASSES, PASSIVE, critChance, critMult, curseOdds, heroStats } from "./heroes";
 import { VETERAN, addBossKills, dulled } from "./ages";
 import { paneOf, stealable } from "./heirloom";
+import { VOW, VOW_DIALS, bitter, holds, isHallowed, roseLit } from "./vows";
 import { PANES, POWER, PRICE, SAINT_SHIELD } from "./panes";
 import type { SeededRng } from "./rng";
 import type { CombatEvent, Combatant, Door, House, PaneId, Run, Stats } from "./types";
@@ -42,6 +43,8 @@ function tierOf(house: House, id: PaneId): number {
   // A pane remembers the boss it stood against when that boss fell, and fires a tier deeper against it again.
   // One that has stood against enough of them fires deeper against any boss.
   const run = house.run;
+  // The rose: while the five panes that made the heirloom whole are all set, they fire a tier deeper.
+  if (tier && isHallowed(house, id) && roseLit(house)) tier += 1;
   if (tier && pane?.slain && run && isBossFloor(run.floor) && (pane.slain.length >= VETERAN || pane.slain.includes(bossAt(run.floor, house.age)!))) tier += 1;
   // Staking a dulled pane puts back the tier the age took, but never lights one that went dark.
   return tier && house.run?.stake === id && staked(house) === id ? tier + 1 : tier;
@@ -76,7 +79,7 @@ export function earnedTiers(house: House): number {
 function buildFoe(house: House, door: Door, index: number, floor: number, age: number): Combatant {
   const def = FOES[door.foes[index]!];
   // Only the boss's own door carries its reach; a thief on that floor fights at the floor's strength.
-  const scale = floorScale(door.role === "boss" ? scaleFloorAt(floor, age) : floor, age);
+  const scale = floorScale(door.role === "boss" ? scaleFloorAt(floor, age) + (holds(house, VOW.highTower) ? VOW_DIALS.highTower : 0) : floor, age);
   const thief = door.role === "thief";
   const isBoss = door.role === "boss" && Boolean(def.special);
   const holder = isBoss && house.thefts.some((t) => t.foe === def.id);
@@ -165,7 +168,7 @@ export function createBattle(house: House, run: Run, door: Door, rng: SeededRng)
 
   const deathless = tierOf(house, "deathless");
   // Deathless collects only after it has saved someone: the fight after it rises may start wounded.
-  if (deathless && run.debt && rng.chance(curseOdds(stats.lck, run.heir.classId)) && !saintTakes(battle, events)) {
+  if (deathless && run.debt && rng.chance(bitter(house, curseOdds(stats.lck, run.heir.classId))) && !saintTakes(battle, events)) {
     hero.hp = Math.max(1, hero.hp - Math.round(hero.maxHp * PRICE.deathless(deathless)));
     events.push({ type: "pane", pane: "deathless", bite: true });
   }
@@ -188,7 +191,7 @@ function saintTakes(battle: Battle, events: Events): boolean {
 function heal(battle: Battle, house: House, run: Run, amount: number, rng: SeededRng, events: Events): void {
   const hero = battle.hero;
   if (!hero.alive || amount < 1 || hero.hp >= hero.maxHp) return;
-  if (tierOf(house, "pyre") && rng.chance(curseOdds(battle.stats.lck, run.heir.classId)) && !saintTakes(battle, events)) {
+  if (tierOf(house, "pyre") && rng.chance(bitter(house, curseOdds(battle.stats.lck, run.heir.classId))) && !saintTakes(battle, events)) {
     events.push({ type: "pane", pane: "pyre", bite: true });
     return;
   }
@@ -353,7 +356,7 @@ function strikeHero(
   }
   let dmg = run.heir.classId === "oathknight" ? raw * (1 - PASSIVE.guard) : raw;
   const frenzy = tierOf(house, "frenzy");
-  if (frenzy && rng.chance(curseOdds(battle.stats.lck, run.heir.classId)) && !saintTakes(battle, events)) {
+  if (frenzy && rng.chance(bitter(house, curseOdds(battle.stats.lck, run.heir.classId))) && !saintTakes(battle, events)) {
     dmg *= 1 + PRICE.frenzy(frenzy);
     events.push({ type: "pane", pane: "frenzy", bite: true });
   }
@@ -391,7 +394,7 @@ function heroTurn(battle: Battle, house: House, run: Run, rng: SeededRng, events
     }
   }
   const thirst = tierOf(house, "thirst");
-  if (thirst && battle.hero.alive && battle.enemies.some((e) => e.alive) && rng.chance(curseOdds(battle.stats.lck, run.heir.classId)) && !saintTakes(battle, events)) {
+  if (thirst && battle.hero.alive && battle.enemies.some((e) => e.alive) && rng.chance(bitter(house, curseOdds(battle.stats.lck, run.heir.classId))) && !saintTakes(battle, events)) {
     const bite = Math.max(1, Math.round(battle.hero.maxHp * PRICE.thirst(thirst)));
     events.push({ type: "pane", pane: "thirst", bite: true });
     events.push({ type: "dot", targetId: "hero", damage: bite, kind: "bite" });
@@ -428,7 +431,9 @@ function landSpecial(battle: Battle, house: House, run: Run, foe: Combatant, rng
   const special = foe.special!;
   // The answer is on the door: the pane the boss fears blunts the special, and staked it breaks it.
   const pane = fearedIn(special.fears, house.heirloom.panes, house.run?.stake);
-  const fear = pane ? fearOf(house, pane) : undefined;
+  const read = pane ? fearOf(house, pane) : undefined;
+  // The vow of the Fearless: a staked fear blunts the special like a set one, and no longer breaks it.
+  const fear = read === "staked" && holds(house, VOW.fearless) ? "set" : read;
   if (fear === "staked") {
     events.push({ type: "pane", pane: pane! });
     events.push({ type: "boss.special", attackerId: foe.id, targetId: "hero", name: `${special.name} breaks`, damage: 0 });

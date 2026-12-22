@@ -2,6 +2,8 @@
  * Plays whole dynasties without a screen. "smart" stands in for a thoughtful player; the rest are
  * the lazy habits the design must not reward.
  */
+import { FINAL_AGE } from "./ages";
+import { swearVow } from "./vows";
 import { createBattle, stepBattle } from "./combat";
 import { BOSS_FLOORS, FOES, bossAt, courtAt, fearedIn, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, isBossFloor } from "./foes";
 import { heroStats } from "./heroes";
@@ -195,6 +197,8 @@ export interface DynastyResult {
   deaths: { floor: number; foe: string; age: number }[];
   /** Generation on which each age was broken. */
   agesBroken: number[];
+  /** Generation on which the heirloom became whole, then each vow was kept. */
+  vowsKept: number[];
   /** Stolen panes pushed off the thief list for good. */
   lost: number;
   bossKills: number;
@@ -211,6 +215,8 @@ export interface BotOptions {
   only?: ClassId;
   /** How many ages to break before the dynasty counts as won. Default 1. */
   ages?: number;
+  /** Play past the whole heirloom, swearing each vow in turn, until this many are kept. Overrides `ages`. */
+  vows?: number;
   /** Lets a measurement adjust the house before each heir. */
   prepare?: (house: House) => void;
   /** Reports every fight: which heir, the floor, its start floor, sim seconds and whether it was won. */
@@ -218,10 +224,10 @@ export interface BotOptions {
 }
 
 export function playDynasty(seed: number, options: BotOptions = {}): DynastyResult {
-  const { maxGenerations = 16, policy = "smart", only, prepare, ages = 1, onFight } = options;
+  const { maxGenerations = 16, policy = "smart", only, prepare, ages = 1, vows, onFight } = options;
   const rng = new SeededRng(seed);
   const house = createHouse(seed);
-  const result: DynastyResult = { won: false, generations: 0, floors: [], fights: 0, fightSeconds: 0, thefts: 0, recoveries: 0, deaths: [], lost: 0, bossKills: 0, heirs: [], agesBroken: [] };
+  const result: DynastyResult = { won: false, generations: 0, floors: [], fights: 0, fightSeconds: 0, thefts: 0, recoveries: 0, deaths: [], lost: 0, bossKills: 0, heirs: [], agesBroken: [], vowsKept: [] };
 
   while (result.generations < maxGenerations && !result.won) {
     prepare?.(house);
@@ -249,6 +255,7 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
         result.deaths.push({ floor: run.floor, foe: killer.foe, age: house.age });
         const loss = die(house, run, killer);
         if (loss.theft) result.thefts += 1;
+        if (loss.also) result.thefts += 1;
         result.lost += loss.lost.length;
         break;
       }
@@ -260,11 +267,14 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
       }
       if (advance(house, run, rng)) {
         result.floors.push(run.floor);
-        breakCurse(house, run);
+        const whole = breakCurse(house, run);
         result.agesBroken.push(result.generations);
+        if (whole.fused || whole.kept) result.vowsKept.push(result.generations);
         // The window is recorded when the first age is broken, which is what the variety targets measure.
         result.window ??= { classId: run.heir.classId, panes: house.heirloom.panes.map((p) => p.id) };
-        result.won = house.age > ages;
+        if (vows === undefined) result.won = house.age > ages;
+        else if ((house.vowsKept ?? 0) >= vows && house.rose) result.won = true;
+        else if (house.age > FINAL_AGE) swearVow(house);
         break;
       }
     }
