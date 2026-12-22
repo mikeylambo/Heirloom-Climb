@@ -9,6 +9,7 @@ import { build } from "vite";
 
 const out = "dist-single";
 await build({
+  mode: "single",
   logLevel: "warn",
   build: {
     outDir: out,

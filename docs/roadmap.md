@@ -325,3 +325,21 @@ Mike's pick after the window panes. Both read the window, like the first three.
   (Templar was 6.13 before its numbers were lifted). Free picks: Oathknight 54%, Duelist 22%, Reaver 13%, Hexblade 6%, Templar 5%.
 - `tuning/variety.ts 120 9000 one`: busiest pane 43%, quietest 11%. Kindred lifted to 4% shield per deepened tier (it fell to 4% of windows
   with five classes sharing the forge). Floor-1 curse breaks: Oathknight 39, Duelist 36, Reaver 23, Hexblade 15, Templar 7.
+
+## Age walls (built, `claude/age-walls`)
+
+Found in the Dec 22 assessment (`tuning/boss.ts 60 9000 smart 5`): each age's new boss fought at its own floor's strength, under a window
+built for the whole tower. The Gravedigger (Age 4, floor 5) killed no heirs in 60 houses and the Ashen Cantor (Age 3, floor 10) 4; the Heart
+stayed the wall of Ages 2-4, so later ages played like Age 2 with dulled glass.
+
+- **Reach.** A boss that takes a floor over in a later age fights, with its court, at the strength of a higher floor (`AGE_REACH` in
+  `src/sim/foes.ts`): Bellwright 17, Ashen Cantor 12, Gravedigger 10, First Bearer 20. Thieves on that floor are unchanged.
+  Heirloom rule: the age boss threatens a window that has outgrown the floor.
+- **Templar:** 300 health (was 285) for the early floors. Held to one class it now loses 3.14 heirs per house (Oathknight 3.04).
+  It is still picked 5% of the time in free choice; stat lifts up to the strongest class did not move that (the bot's rollout prefers
+  the Oathknight), so the pick rate is left for a playtest to judge.
+- Measured (`tuning/boss.ts 60 9000 smart 5`; before in brackets): new boss is the top boss killer of its age in Ages 2-4: Bellwright 13
+  (8), Ashen Cantor 19 (4), Gravedigger 36 (0). Median heirs per age 4/3/4/3 (4/3/4/4). 3-straight 15.0% (6.7%), lost for good 9.3%
+  (4.6%), win 100%. Variety max 42%, min 13%. Balance test unchanged.
+- Sweep with `npx vite-node tuning/ages.ts 60 9000 gravedigger=11,ashen_cantor=13`. The floor-5 Gravedigger is steep: at reach 11 lost
+  for good passes 10%, at 12 it is a wall (317 deaths). Miss: in Age 5 the Gravedigger, not the First Bearer, is the top boss killer.

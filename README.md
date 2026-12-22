@@ -12,10 +12,11 @@ Built on `@slu/web-shell` 1.3.0.
 - A full window means breaking a pane to set a new one.
 - **Whatever kills the heir takes a pane** and holds it where they fell. Win it back and it returns a tier deeper.
 - **Four stats:** Attack, Health, Speed, Luck. Luck is better crits and kinder curses, and nothing else.
-- **Three heirs:** Oathknight, Reaver, Hexblade.
-- **Twenty floors.** Pick a door: each shows who is behind it and what it pays. Breaking the curse starts a harder age.
+- **Five heirs:** Oathknight, Reaver, Hexblade, Duelist, Templar. Each reads the window in its own way.
+- **Twenty floors, five ages.** Pick a door: each shows who is behind it and what it pays. Breaking the curse starts the next age:
+  the deepest panes dull, and a new boss takes a floor. Breaking the fifth makes the heirloom whole.
 - **Six screens:** title, heir, door, fight, forge, grave.
-- **Two visual styles**, switchable at any time (or open with `?style=ink` / `?style=glass`): *Cut ink* and *Glass HD-2D*.
+- **Glass HD-2D** look (three.js). The old *Cut ink* style is only a fallback for devices without WebGL; the full version is on `archive/cut-ink`.
 - Keyboard, mouse, gamepad and touch, landscape and portrait.
 
 ## Scripts
@@ -33,7 +34,7 @@ Rules live in `src/sim/` (no DOM, seeded, fixed-step). The game and the headless
 
 Plan: [`docs/roadmap.md`](docs/roadmap.md).
 
-Stances, bloodlines, marriages, renown, rarity, Duelist and Templar, slayer titles, awakenings, House Morrow,
+Stances, bloodlines, marriages, renown, rarity, slayer titles, awakenings, House Morrow,
 poison and the family screens are recorded in [`docs/parked.md`](docs/parked.md): what each did, where its code is,
 and how it could come back. The relic slot and run charms are dropped.
 

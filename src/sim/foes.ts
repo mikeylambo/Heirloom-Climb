@@ -60,15 +60,28 @@ export const FOES: Record<FoeId, FoeDef> = {
   heart_of_crypt: boss("heart_of_crypt", "Heart of the Crypt", 2.96, 1.1, 11, 0.6, { name: "Heartbeat", fears: ["cleave", "cursed"], line: "Heavy blow that heals it. Drowned guard it.", every: 3, mult: 1.6, heal: 0.05 })
 };
 
+/** Tuning dial for `AGE_BOSSES`: the floor each age boss fights at. */
+export const AGE_REACH = { bellwright: 17, ashen_cantor: 12, gravedigger: 10, first_bearer: 20 };
+
 export const BOSS_AT: Record<number, FoeId> = { 5: "ossuary_king", 10: "drowned_abbess", 15: "hollow_father", 20: "heart_of_crypt" };
 
-/** Bosses that take a floor over from the second age on. */
-export const AGE_BOSSES: readonly { age: number; floor: number; boss: FoeId }[] = [
+/**
+ * Bosses that take a floor over from the second age on. Its `AGE_REACH` is the floor whose strength the boss and its court
+ * fight at: a boss that comes down the tower brings the upper tower's weight with it, so each age's new boss is
+ * that age's question rather than a speed bump under a finished window.
+ */
+export const AGE_BOSSES: readonly { age: number; floor: number; boss: keyof typeof AGE_REACH }[] = [
   { age: 2, floor: 15, boss: "bellwright" },
   { age: 3, floor: 10, boss: "ashen_cantor" },
   { age: 4, floor: 5, boss: "gravedigger" },
   { age: 5, floor: 20, boss: "first_bearer" }
 ];
+
+/** The floor a fight on this floor is scaled as: the floor itself, or the reach of an age boss holding it. */
+export function scaleFloorAt(floor: number, age = 1): number {
+  const boss = AGE_BOSSES.filter((b) => b.floor === floor && age >= b.age).pop()?.boss;
+  return Math.max(floor, boss ? AGE_REACH[boss] : floor);
+}
 
 /** Who waits on a boss floor in this age: the newest boss that has taken the floor over, else the tower's own. */
 export const bossAt = (floor: number, age = 1): FoeId | undefined =>
