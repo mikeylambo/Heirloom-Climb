@@ -28,18 +28,8 @@ export const VOWS: readonly VowDef[] = [
   { name: "the Dark Rose", line: "The rose no longer lights." }
 ];
 
-/**
- * The vow number each rule starts at. Vows stack, so a rule holds from its vow onward. `grasp` (a boss that kills
- * takes two panes) and `longDark` (dulled panes two tiers lower) are kept as rules but sit on no vow: measured at
- * vow 8 each was a wall (Grasp pushed lost-for-good to 78%; Long Dark a median of 137 heirs), so 99 leaves them off.
- * The last vow gives up the rose instead: the reward for the whole heirloom is what the final vow asks for.
- */
-export const VOW = { leanForge: 1, bitterGlass: 2, dust: 3, plainReturn: 4, highTower: 5, shortMemory: 6, fearless: 7, darkRose: 8, longDark: 99, grasp: 99 };
-
-/** How much more often curses bite under Bitter Glass. */
-export const BITTER = 1.3;
-/** How many floors higher bosses fight under the High Tower. At a whole floor it was a wall (vow 5 median 36 heirs, p90 182). */
-export const VOW_DIALS = { highTower: 0.5 };
+export { VOW, VOW_DIALS } from "./vowRules";
+import { VOW, VOW_DIALS } from "./vowRules";
 
 export const NUMERAL = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII"] as const;
 
@@ -98,4 +88,4 @@ export const roseLit = (house: Pick<House, "rose" | "heirloom" | "vow">): boolea
 export const dullBy = (house: Pick<House, "vow">): number => (holds(house, VOW.longDark) ? 2 : 1);
 
 /** Curse odds under the vow held. */
-export const bitter = (house: Pick<House, "vow">, odds: number): number => (holds(house, VOW.bitterGlass) ? Math.min(0.95, odds * BITTER) : odds);
+export const bitter = (house: Pick<House, "vow">, odds: number): number => (holds(house, VOW.bitterGlass) ? Math.min(0.95, odds * VOW_DIALS.bitter) : odds);

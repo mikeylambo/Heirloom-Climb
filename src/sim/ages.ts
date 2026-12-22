@@ -1,3 +1,4 @@
+import { VOW } from "./vowRules";
 import { FOES, bossAt, isBossFloor } from "./foes";
 import type { Heirloom, House, PaneId } from "./types";
 
@@ -29,10 +30,7 @@ export const isWorn = (house: Pick<House, "worn">, id: PaneId): boolean => Boole
 
 /** A dulled pane fires one tier lower, and goes dark at tier one. */
 export const dulled = (house: Pick<House, "worn" | "vow">, id: PaneId, tier: number): number =>
-  tier > 0 && isWorn(house, id) ? Math.max(0, tier - ((house.vow ?? 0) >= LONG_DARK_VOW ? 2 : 1)) : tier;
-
-/** The vow of the Long Dark (vows.ts `VOW.longDark`), which dulls two tiers instead of one. On no vow for now. */
-export const LONG_DARK_VOW = 99;
+  tier > 0 && isWorn(house, id) ? Math.max(0, tier - ((house.vow ?? 0) >= VOW.longDark ? 2 : 1)) : tier;
 
 /** Adds boss kills to the heirloom's whole history and to the age it is in. */
 export function addBossKills(heirloom: Heirloom, n: number): void {

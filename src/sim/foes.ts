@@ -61,7 +61,7 @@ export const FOES: Record<FoeId, FoeDef> = {
 };
 
 /** Tuning dial for `AGE_BOSSES`: the floor each age boss fights at. */
-export const AGE_REACH = { bellwright: 17, ashen_cantor: 12, gravedigger: 10, first_bearer: 20 };
+export const AGE_REACH = { bellwright: 17, ashen_cantor: 12, gravedigger: 10, first_bearer: 22.5 };
 
 export const BOSS_AT: Record<number, FoeId> = { 5: "ossuary_king", 10: "drowned_abbess", 15: "hollow_father", 20: "heart_of_crypt" };
 

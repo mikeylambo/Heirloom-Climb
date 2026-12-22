@@ -1,4 +1,5 @@
 import { PANES, WINDOW_SIZE } from "./panes";
+import { VOW } from "./vowRules";
 import type { FoeId, Heirloom, House, Pane, Theft, Tier } from "./types";
 
 export const MAX_TIER = 3;
@@ -85,10 +86,7 @@ export interface Loss {
 export const nextLost = (house: House): Theft | undefined => (house.thefts.length >= maxThefts(house) ? house.thefts[0] : undefined);
 
 /** How many thefts can be hunted at once. The vow of Short Memory makes it two. */
-export const maxThefts = (house: Pick<House, "vow">): number => ((house.vow ?? 0) >= SHORT_MEMORY_VOW ? MAX_THEFTS - 1 : MAX_THEFTS);
-
-/** The vow that brings Short Memory (kept here, not imported, so the rules below the vows do not import them). */
-export const SHORT_MEMORY_VOW = 6;
+export const maxThefts = (house: Pick<House, "vow">): number => ((house.vow ?? 0) >= VOW.shortMemory ? MAX_THEFTS - 1 : MAX_THEFTS);
 
 /** A killer takes a pane: the one in `slot` if given (a stake), else the newest earned one. */
 export function steal(house: House, foe: FoeId, foeName: string, floor: number, from: string, slot = stealable(house.heirloom)): Loss {
