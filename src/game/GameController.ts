@@ -863,11 +863,13 @@ export class GameController {
           stage.playVictoryCelebration();
           this.audio.playSfx("heirloom.title");
           this.showBanner(this.battle?.door.role === "boss" ? "Boss slain" : "Floor cleared", 1.2);
-          this.endDelay = 1.1;
+          // long enough in real time to see the last foe go down, at any fight speed
+          this.endDelay = Math.max(1.1, 0.8 * this.speed);
           break;
         case "battle.lost":
           this.showBanner(`${this.house.run?.heir.name ?? "The heir"} has fallen`, 1.4);
-          this.endDelay = 1.25;
+          // the heir's fall plays out in full at any fight speed
+          this.endDelay = Math.max(1.25, 1.5 * this.speed);
           break;
       }
     }

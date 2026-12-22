@@ -1,0 +1,3 @@
+{
+  "installCommand": "T=\"${GH_SHELL_TOKEN:-$GH_Shell_Token}\"; if [ -n \"$T\" ]; then git config --global url.\"https://x-access-token:$T@github.com/\".insteadOf \"ssh://git@github.com/\"; fi; npm install"
+}

@@ -1,5 +1,5 @@
 import { figureFor, type FigureEntry } from "../art/figures/roster";
-import { CLIP_SECONDS, poseFigure, type Clip, type Pose } from "../art/figures/rig";
+import { CLIP_SECONDS, DEATH_HOLD, poseFigure, rootPose, type Clip, type Pose, type RootPose } from "../art/figures/rig";
 import type { Combatant } from "../sim/types";
 
 /** Where a unit stands, in stage units. One adult hero is ADULT_HEIGHT tall. */
@@ -61,6 +61,8 @@ export class Actor {
   }
 
   play(clip: Clip): void {
+    // once down, nothing gets it up again
+    if (this.deadFor >= 0 && clip !== "death") return;
     this.clip = clip;
     this.clipTime = 0;
   }
@@ -78,7 +80,19 @@ export class Actor {
   }
 
   die(): void {
-    if (this.deadFor < 0) this.deadFor = 0;
+    if (this.deadFor >= 0) return;
+    this.deadFor = 0;
+    this.play("death");
+  }
+
+  /** An heir stays where it fell; a foe lies still a moment, then goes. */
+  get fade(): number {
+    if (this.deadFor < 0 || this.id === "hero") return 1;
+    return Math.max(0, 1 - (this.deadFor - DEATH_HOLD) / 0.35);
+  }
+
+  get gone(): boolean {
+    return this.fade <= 0;
   }
 
   step(dt: number): void {
@@ -100,6 +114,10 @@ export class Actor {
 
   pose(wall: number, still: boolean): Pose {
     return poseFigure(this.entry.figure, this.clip, this.clipTime, wall + this.mark.x * 1.7, still);
+  }
+
+  root(wall: number, still: boolean): RootPose {
+    return rootPose(this.entry.figure, this.clip, this.clipTime, wall + this.mark.x * 1.7, still);
   }
 
   hover(wall: number, still: boolean): number {

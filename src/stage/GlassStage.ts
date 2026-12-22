@@ -30,6 +30,8 @@ interface ActorView {
   joints: Map<PartId, THREE.Group>;
   rest: Map<PartId, THREE.Vector3>;
   materials: THREE.MeshStandardMaterial[];
+  /** Set once a fallen foe has burst into shards. */
+  shattered?: boolean;
   blob: THREE.Mesh;
 }
 
@@ -498,8 +500,8 @@ export class GlassStage implements Stage {
     const view = this.views.get(unitId);
     if (!view) return;
     view.actor.die();
-    const colors = this.shardColors(view);
-    for (const at of [0.2, 0.45, 0.7, 0.92]) this.burst(this.chest(view, at), colors, isBoss ? 34 : 13, isBoss ? 4.6 : 3, isBoss ? 0.16 : 0.12);
+    // the killing blow chips the glass; the figure shatters once it has fallen (see update)
+    this.burst(this.chest(view, 0.55), this.shardColors(view), isBoss ? 16 : 6, isBoss ? 3.4 : 2.4, isBoss ? 0.13 : 0.1);
     if (isBoss || unitId === "hero") this.feel.impact("hit.kill", { position: this.chest(view) });
   }
 
@@ -607,10 +609,21 @@ export class GlassStage implements Stage {
         joint.position.set(rest.x + (pp?.dx ?? 0), rest.y - (pp?.dy ?? 0), 0);
         joint.rotation.z = -(pp?.rot ?? 0);
       }
-      view.root.position.x = actor.x * this.spread;
-      view.root.position.y = actor.hover(this.elapsed, still);
+      const root = actor.root(this.elapsed, still);
+      const k = FIGURE_UNIT * actor.entry.scale;
+      // Figure space is mirrored by facing and has y down; turn and slide the whole figure about its feet.
+      view.root.rotation.z = -root.rot * actor.facing;
+      view.root.position.x = actor.x * this.spread + root.dx * k * actor.facing;
+      view.root.position.y = actor.hover(this.elapsed, still) - root.dy * k;
       view.blob.position.x = actor.x * this.spread;
-      const gone = actor.deadFor > 0.08;
+      // A fallen foe lies still a moment, then shatters into its own glass.
+      if (actor.fade < 1 && !view.shattered) {
+        view.shattered = true;
+        const colors = this.shardColors(view);
+        const big = actor.isBoss;
+        for (const at of [0.15, 0.35, 0.55]) this.burst(this.chest(view, at), colors, big ? 30 : 12, big ? 4.2 : 2.8, big ? 0.15 : 0.11);
+      }
+      const gone = view.shattered;
       view.root.visible = !gone;
       view.blob.visible = !gone;
       for (const m of view.materials) {

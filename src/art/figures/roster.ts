@@ -1,241 +1,349 @@
-import type { Figure, Pane, Part, PartId, Role } from "./rig";
+import type { DeathStyle, Figure, IdleStyle, Pane, Part, PartId, Role } from "./rig";
+
+/**
+ * The cast, drawn as leaded-glass cut-outs. Heroic proportions (about 4.5 heads): big heads with faces, fists,
+ * boots and chunky limbs, so every figure reads at fight size. Parts and pivots match `rig.ts`, so both stages
+ * and every clip animate them unchanged.
+ */
 
 type Pt = [number, number];
 
 const P = (r: Role, ...p: number[]): Pane => ({ r, p });
-const mix = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const Q = (r: Role, ...pts: Pt[]): Pane => ({ r, p: pts.flatMap(([x, y]) => [x, y]) });
 
-/** A tapered limb split lengthwise into a lit and a shaded facet. */
-function limb(a: Pt, b: Pt, wa: number, wb: number, lit: Role, shade: Role): Pane[] {
+/** A limb with a muscle bulge, split lengthwise into a lit (front) and a shaded (back) facet. */
+function limb(a: Pt, b: Pt, wa: number, wm: number, wb: number, lit: Role, shade: Role, bulgeAt = 0.38): Pane[] {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const len = Math.hypot(dx, dy) || 1;
   const nx = dy / len;
   const ny = -dx / len;
-  const a1: Pt = [a[0] + nx * wa, a[1] + ny * wa];
-  const a2: Pt = [a[0] - nx * wa, a[1] - ny * wa];
-  const b1: Pt = [b[0] + nx * wb, b[1] + ny * wb];
-  const b2: Pt = [b[0] - nx * wb, b[1] - ny * wb];
-  return [P(lit, ...a1, ...b1, ...b, ...a), P(shade, ...a, ...b, ...b2, ...a2)];
+  const m: Pt = [a[0] + dx * bulgeAt, a[1] + dy * bulgeAt];
+  const side = (p: Pt, w: number, s: number): Pt => [p[0] + nx * w * s, p[1] + ny * w * s];
+  return [
+    Q(lit, side(a, wa, 1), side(m, wm, 1), side(b, wb, 1), b, m, a),
+    Q(shade, a, m, b, side(b, wb, -1), side(m, wm, -1), side(a, wa, -1))
+  ];
 }
 
-/** Rest-pose joints for an adult of about 7.5 heads. */
-const J = {
-  hip: [0, -202] as Pt,
-  neck: [6, -318] as Pt,
-  shF: [24, -300] as Pt,
-  elF: [38, -240] as Pt,
-  haF: [66, -206] as Pt,
-  shB: [-22, -302] as Pt,
-  elB: [-40, -244] as Pt,
-  haB: [-34, -186] as Pt,
-  hpF: [13, -200] as Pt,
-  knF: [28, -108] as Pt,
-  anF: [36, -14] as Pt,
-  hpB: [-13, -200] as Pt,
-  knB: [-30, -108] as Pt,
-  anB: [-46, -14] as Pt
-};
+/** A chunky octagon: knuckles, knobs, joints, gems. */
+function blob(c: Pt, rx: number, ry: number, role: Role): Pane {
+  const pts: Pt[] = [];
+  for (let i = 0; i < 8; i++) {
+    const t = ((i + 0.5) / 8) * Math.PI * 2;
+    pts.push([c[0] + Math.cos(t) * rx, c[1] + Math.sin(t) * ry]);
+  }
+  return Q(role, ...pts);
+}
 
-/* ── heads (neck at 6,-318) ───────────────────────────────────────────── */
+function shift(panes: Pane[], dx: number, dy: number): Pane[] {
+  return panes.map((pane) => ({ r: pane.r, p: pane.p.map((v, i) => v + (i % 2 === 0 ? dx : dy)) }));
+}
+
+/** Scale about an anchor, then move the anchor. */
+function remap(panes: Pane[], from: Pt, to: Pt, sx: number, sy = sx): Pane[] {
+  return panes.map((pane) => ({
+    r: pane.r,
+    p: pane.p.map((v, i) => (i % 2 === 0 ? to[0] + (v - from[0]) * sx : to[1] + (v - from[1]) * sy))
+  }));
+}
+
+/* ── heads, drawn around the neck at (0, 0) ────────────────────────────── */
 
 const HEADS: Record<string, Pane[]> = {
+  // Oathknight: rounded bascinet, gold eye slit, swept plume
   helm: [
-    P("accent", 4, -372, -10, -392, -40, -388, -58, -366, -34, -372, -18, -360, -8, -346),
-    P("metal", 8, -378, -10, -372, -17, -354, -14, -334, 8, -334),
-    P("metalHi", 8, -378, 24, -372, 31, -352, 8, -350),
-    P("dark", 4, -352, 31, -352, 30, -343, 6, -342),
-    P("metalHi", 6, -342, 30, -343, 22, -320, 8, -314),
-    P("metalLo", -14, -334, 6, -342, 8, -314, -8, -320),
-    P("glow", 17, -349.5, 28, -350, 27, -345.5, 18, -345)
+    Q("accent", [0, -82], [-22, -102], [-58, -98], [-84, -72], [-66, -76], [-50, -64], [-28, -70], [-10, -60]),
+    Q("accentLo", [-28, -70], [-50, -64], [-66, -76], [-76, -52], [-52, -48], [-32, -54]),
+    Q("metal", [0, -88], [-20, -82], [-32, -60], [-32, -28], [-18, -10], [0, -12]),
+    Q("metalHi", [0, -88], [20, -80], [32, -58], [34, -34], [0, -34]),
+    Q("metalHi", [0, -34], [34, -34], [36, -24], [24, -4], [0, -4]),
+    Q("dark", [2, -48], [34, -49], [34, -39], [2, -39]),
+    Q("glow", [18, -47], [32, -47], [31, -41], [19, -41]),
+    Q("metalLo", [18, -24], [30, -23], [27, -16], [18, -16]),
+    Q("accent", [-2, -90], [4, -90], [4, -38], [-2, -38]),
+    Q("metalLo", [-24, -10], [24, -6], [26, 8], [-26, 6])
   ],
+  // Templar: flat-topped great helm with a cross on the brow
   greathelm: [
-    P("metal", -12, -376, 8, -382, 8, -316, -10, -320),
-    P("metalHi", 8, -382, 28, -374, 28, -320, 8, -316),
-    P("dark", -4, -354, 27, -353, 27, -346, -4, -347),
-    P("accent", 12, -378, 18, -377, 18, -322, 12, -321),
-    P("accentLo", -12, -376, 8, -388, 28, -374, 8, -382),
-    P("glow", 20, -352, 27, -352, 27, -348, 20, -348)
+    Q("metal", [-28, -86], [2, -90], [2, -6], [-26, -10]),
+    Q("metalHi", [2, -90], [32, -84], [34, -8], [2, -6]),
+    Q("accentLo", [-30, -90], [2, -96], [34, -88], [32, -82], [2, -88], [-28, -84]),
+    Q("dark", [-6, -58], [34, -58], [34, -48], [-6, -48]),
+    Q("dark", [14, -48], [22, -48], [22, -22], [14, -22]),
+    Q("glow", [20, -56], [32, -56], [32, -50], [20, -50]),
+    Q("accent", [10, -86], [16, -86], [16, -60], [10, -60]),
+    Q("accent", [2, -78], [24, -78], [24, -72], [2, -72]),
+    Q("metalLo", [-26, -10], [30, -8], [30, 6], [-26, 6])
   ],
+  // Hexblade: deep hood, a face lost in shadow, two eyes
   hood: [
-    P("clothLo", 2, -392, -22, -366, -22, -326, -2, -312, 4, -350),
-    P("cloth", 2, -392, 28, -376, 36, -344, 22, -318, 14, -350, 4, -366),
-    P("dark", 4, -366, 24, -356, 26, -330, 14, -318, 0, -322, -2, -350),
-    P("glow", 12, -346, 21, -348, 19, -342),
-    P("accent", -2, -318, 22, -320, 14, -308)
+    Q("clothLo", [-2, -96], [-30, -70], [-34, -24], [-14, 6], [0, -40]),
+    Q("cloth", [-2, -96], [26, -80], [38, -46], [34, -12], [18, 4], [10, -40], [4, -70]),
+    Q("dark", [4, -66], [28, -56], [32, -28], [18, -8], [4, -14], [0, -40]),
+    Q("glow", [16, -44], [27, -46], [26, -40], [17, -39]),
+    Q("glow", [5, -42], [11, -43], [10, -38], [6, -38]),
+    Q("accent", [-6, 2], [22, 2], [8, 14])
   ],
+  // Duelist: wide brim, long feather, a sharp beard
   hat: [
-    P("accent", -6, -372, -30, -400, -62, -396, -40, -390, -24, -370),
-    P("flesh", -6, -358, 18, -358, 24, -340, 14, -322, -4, -328),
-    P("clothLo", -34, -356, 4, -368, 46, -352, 38, -347, 4, -356, -26, -350),
-    P("cloth", -12, -361, -6, -384, 18, -382, 22, -362, 4, -368),
-    P("dark", 6, -350, 22, -349, 21, -343, 8, -343),
-    P("fleshLo", -4, -328, 14, -322, 6, -312)
+    Q("accent", [-6, -74], [-34, -106], [-74, -104], [-46, -94], [-28, -74]),
+    Q("dark", [-16, -66], [-4, -66], [-8, -18], [-20, -30]),
+    Q("fleshLo", [-12, -60], [4, -60], [0, -14], [-8, -12], [-14, -38]),
+    Q("flesh", [4, -64], [24, -64], [32, -40], [28, -22], [14, -6], [0, -14]),
+    Q("dark", [14, -46], [26, -46], [25, -40], [15, -40]),
+    Q("dark", [12, -24], [30, -26], [24, -18], [18, -2], [12, -12]),
+    Q("clothLo", [-40, -60], [4, -74], [54, -58], [44, -52], [4, -62], [-32, -54]),
+    Q("cloth", [-16, -66], [-10, -96], [20, -98], [26, -68], [4, -74]),
+    Q("accent", [-14, -70], [25, -72], [25, -66], [-14, -64])
   ],
+  // Reaver: horned cap over a mane, a braided beard
   wild: [
-    P("leather", -4, -374, -34, -352, -26, -340, -40, -316, -14, -322, -4, -344),
-    P("bone", -6, -362, -28, -384, -22, -404, -16, -384, 4, -374),
-    P("bone", 20, -366, 44, -380, 46, -404, 36, -386, 18, -378),
-    P("metal", -8, -366, 8, -380, 8, -354, -8, -350),
-    P("metalHi", 8, -380, 24, -366, 26, -354, 8, -354),
-    P("flesh", -6, -350, 26, -354, 24, -330, 10, -320, -4, -330),
-    P("dark", 8, -347, 25, -350, 24, -342, 10, -341),
-    P("leather", -4, -330, 24, -330, 12, -304)
+    Q("leather", [-6, -70], [-40, -48], [-34, -20], [-50, 12], [-16, -4], [-6, -30]),
+    Q("bone", [-10, -74], [-34, -92], [-36, -120], [-24, -98], [-2, -84]),
+    Q("bone", [22, -78], [46, -92], [52, -120], [38, -100], [18, -86]),
+    Q("metal", [-14, -60], [-10, -82], [10, -92], [10, -58]),
+    Q("metalHi", [10, -92], [28, -80], [32, -60], [10, -58]),
+    Q("accent", [-14, -62], [32, -60], [32, -54], [-14, -56]),
+    Q("flesh", [-4, -54], [30, -54], [34, -34], [26, -24], [4, -22]),
+    Q("dark", [12, -48], [30, -48], [29, -42], [13, -42]),
+    Q("glow", [22, -47], [28, -47], [27, -43], [23, -43]),
+    Q("leather", [0, -26], [34, -30], [28, -6], [18, 10], [10, -2], [-2, -8]),
+    Q("accent", [16, 0], [24, 0], [22, 8], [16, 8])
   ],
+  // Skeleton: oversized cracked skull, ember eyes, loose jaw
   skull: [
-    P("bone", 6, -374, -10, -366, -14, -346, -6, -334, 8, -336),
-    P("boneLo", 6, -374, 24, -366, 28, -346, 20, -334, 8, -336),
-    P("dark", -4, -354, 8, -350, 5, -340, -3, -342),
-    P("dark", 14, -350, 25, -354, 23, -342, 16, -340),
-    P("glow", 17, -348, 22, -349, 20, -344),
-    P("bone", 0, -332, 22, -332, 18, -318, 6, -316),
-    P("dark", 4, -329, 20, -329, 19, -325, 5, -325)
+    Q("bone", [-2, -92], [-28, -82], [-34, -54], [-22, -30], [-2, -34]),
+    Q("bone", [-2, -92], [24, -84], [38, -60], [36, -40], [-2, -34]),
+    Q("boneLo", [-28, -82], [-2, -92], [-10, -74]),
+    Q("dark", [2, -66], [16, -70], [18, -52], [4, -48]),
+    Q("dark", [22, -68], [36, -64], [34, -50], [22, -52]),
+    blob([11, -59], 3.5, 3.5, "glow"),
+    blob([29, -58], 3, 3, "glow"),
+    Q("dark", [18, -48], [24, -48], [21, -40]),
+    Q("bone", [-6, -36], [36, -40], [34, -30], [-4, -28]),
+    Q("dark", [2, -36], [4, -30], [10, -37], [12, -30], [18, -38], [20, -31], [26, -39], [28, -32], [2, -29]),
+    Q("boneLo", [-8, -26], [32, -26], [26, -12], [-2, -10])
   ],
+  // Ghoul: a jutting, hungry head
   ghoul: [
-    P("flesh", -14, -348, 6, -368, 22, -354, 16, -336, -6, -330),
-    P("fleshLo", 22, -354, 46, -336, 40, -326, 14, -334),
-    P("dark", 10, -334, 40, -326, 34, -316, 8, -322),
-    P("fleshLo", 8, -322, 34, -316, 24, -304, 6, -310),
-    P("bone", 18, -330, 22, -322, 25, -329),
-    P("bone", 28, -328, 31, -320, 34, -326),
-    P("glow", 16, -348, 24, -346, 18, -342),
-    P("fleshLo", -10, -346, -30, -368, -6, -362)
+    Q("fleshLo", [-12, -50], [-34, -76], [-8, -64]),
+    Q("flesh", [-20, -46], [0, -72], [28, -66], [30, -48], [-4, -34]),
+    Q("fleshLo", [28, -66], [56, -48], [52, -34], [24, -40]),
+    Q("dark", [16, -40], [52, -34], [44, -20], [12, -24]),
+    Q("bone", [22, -38], [26, -28], [30, -37]),
+    Q("bone", [34, -36], [38, -26], [42, -35]),
+    Q("fleshLo", [12, -24], [44, -20], [32, -6], [10, -10]),
+    Q("dark", [16, -62], [40, -58], [38, -54], [16, -57]),
+    Q("glow", [24, -56], [34, -56], [31, -50], [25, -50])
   ],
+  // Drowned Abbess: a veil, a pale face, a halo of gold
   veil: [
-    P("clothLo", 6, -396, -22, -372, -34, -296, -8, -318),
-    P("cloth", 6, -396, 28, -374, 40, -300, 20, -322),
-    P("bone", 0, -364, 18, -362, 20, -336, 10, -322, -2, -336),
-    P("dark", 0, -352, 19, -351, 18, -344, 1, -345),
-    P("glow", 12, -350, 17, -349.5, 15, -346),
-    P("accent", -26, -386, 6, -414, 40, -386, 32, -382, 6, -402, -18, -382)
+    Q("accent", [-30, -90], [0, -126], [36, -92], [28, -86], [0, -112], [-22, -84]),
+    Q("clothLo", [0, -96], [-30, -70], [-44, 10], [-14, -8], [-8, -40]),
+    Q("cloth", [0, -96], [28, -76], [44, 6], [24, -8], [22, -60]),
+    Q("bone", [-4, -62], [24, -62], [26, -32], [14, -16], [-2, -28]),
+    Q("accentLo", [-6, -66], [26, -66], [26, -60], [-6, -60]),
+    Q("dark", [0, -50], [25, -50], [25, -42], [0, -42]),
+    Q("glow", [14, -49], [22, -49], [21, -44], [15, -44]),
+    Q("dark", [8, -26], [18, -27], [13, -22])
   ],
+  // Hollow Father, Ashen Cantor: a tall pointed cowl around nothing
   cowl: [
-    P("clothLo", 6, -412, -24, -368, -28, -310, -4, -322, 2, -366),
-    P("cloth", 6, -412, 32, -368, 36, -308, 14, -322, 10, -366),
-    P("dark", 2, -366, 10, -366, 16, -322, 6, -306, -4, -322),
-    P("glow", 6, -350, 13, -343, 6, -336, -1, -343),
-    P("accent", -26, -318, 6, -300, 34, -318, 6, -310)
+    Q("clothLo", [0, -122], [-30, -66], [-34, -4], [-8, -16], [-4, -64]),
+    Q("cloth", [0, -122], [34, -66], [40, -4], [16, -16], [8, -64]),
+    Q("dark", [-4, -64], [12, -68], [26, -36], [14, -8], [-4, -14]),
+    Q("glow", [8, -50], [18, -42], [8, -32], [0, -42]),
+    Q("accent", [-34, -6], [6, 10], [42, -6], [6, 0])
   ],
+  // Ossuary King: a great skull under a five-pointed crown
   crownSkull: [
-    P("accent", -16, -368, -24, -412, -6, -386, 6, -420, 18, -386, 36, -412, 30, -366, 6, -374),
-    P("bone", 6, -374, -12, -364, -14, -344, -4, -334, 8, -336),
-    P("boneLo", 6, -374, 26, -364, 28, -344, 20, -334, 8, -336),
-    P("dark", -4, -356, 8, -350, 4, -340, -4, -342),
-    P("dark", 14, -350, 26, -356, 24, -342, 16, -340),
-    P("glow", -1, -349, 5, -347, 2, -343),
-    P("glow", 17, -348, 23, -350, 20, -344),
-    P("bone", -2, -332, 22, -332, 18, -312, 6, -308),
-    P("dark", 2, -327, 20, -327, 19, -322, 3, -322)
+    Q("accent", [-34, -82], [-40, -134], [-24, -104], [-14, -146], [-2, -106], [12, -156], [20, -106], [34, -144], [40, -102], [52, -130], [46, -80]),
+    Q("accentLo", [-34, -88], [46, -86], [46, -76], [-34, -76]),
+    blob([-14, -120], 4, 5, "glow"),
+    blob([12, -128], 5, 6, "glow"),
+    blob([34, -116], 4, 5, "glow"),
+    Q("bone", [-32, -78], [4, -80], [2, -26], [-22, -30], [-34, -52]),
+    Q("bone", [4, -80], [46, -76], [50, -50], [42, -30], [2, -26]),
+    Q("dark", [2, -66], [20, -68], [22, -48], [4, -46]),
+    Q("dark", [26, -66], [46, -62], [44, -46], [26, -48]),
+    blob([13, -57], 4.5, 4.5, "glow"),
+    blob([36, -55], 4, 4, "glow"),
+    Q("dark", [20, -44], [28, -44], [24, -34]),
+    Q("boneLo", [-14, -30], [42, -32], [34, -8], [-6, -6]),
+    Q("dark", [-2, -30], [2, -22], [10, -30], [14, -22], [22, -31], [26, -22], [34, -31], [36, -24], [-4, -22])
   ],
+  // Barnacle Brute: a drowned diver's helm, one porthole eye
   barnacle: [
-    P("metalLo", -20, -330, -16, -366, 8, -380, 8, -322),
-    P("metal", 8, -380, 30, -366, 32, -330, 8, -322),
-    P("dark", -4, -354, 28, -354, 28, -340, -4, -340),
-    P("glow", 6, -350, 20, -350, 13, -343),
-    P("bone", -16, -366, -26, -378, -10, -382, -4, -372),
-    P("bone", 24, -372, 34, -386, 40, -370, 30, -364)
+    Q("metalLo", [-32, -30], [-28, -72], [2, -92], [2, -2]),
+    Q("metal", [2, -92], [32, -76], [38, -40], [30, -6], [2, -2]),
+    blob([20, -46], 15, 15, "dark"),
+    blob([20, -46], 7, 7, "glow"),
+    blob([-18, -72], 8, 6, "bone"),
+    blob([-26, -40], 6, 6, "bone"),
+    blob([10, -86], 6, 5, "bone"),
+    blob([30, -18], 5, 5, "bone"),
+    Q("accentLo", [-32, -8], [36, -8], [36, 6], [-32, 6])
   ],
+  // Siren: streaming hair, a fin crest
   siren: [
-    P("clothLo", 4, -378, -26, -364, -48, -300, -30, -310, -36, -262, -10, -318, -6, -350),
-    P("cloth", 4, -378, 28, -364, 32, -330, 18, -300, 20, -346),
-    P("flesh", -4, -362, 22, -358, 24, -336, 12, -320, -2, -332),
-    P("dark", 2, -350, 22, -349, 20, -343, 4, -343),
-    P("glow", 14, -348, 20, -348, 17, -344),
-    P("dark", 8, -332, 18, -332, 13, -324),
-    P("accent", -6, -366, 4, -384, 14, -366, 4, -372)
+    Q("accent", [-6, -80], [4, -110], [12, -82], [4, -90]),
+    Q("clothLo", [0, -84], [-30, -72], [-56, -10], [-40, -14], [-50, 30], [-18, -12], [-6, -50]),
+    Q("flesh", [-4, -66], [22, -64], [28, -40], [18, -16], [0, -24]),
+    Q("cloth", [0, -84], [26, -74], [30, -50], [18, -46], [12, -64], [-4, -60]),
+    Q("dark", [10, -50], [26, -50], [25, -43], [11, -43]),
+    Q("glow", [18, -49], [24, -49], [23, -45], [19, -45]),
+    Q("dark", [12, -26], [22, -27], [17, -20])
+  ],
+  // Bellwright: a bronze bell for a helm
+  bell: [
+    Q("accent", [-6, -94], [-4, -110], [12, -110], [14, -94], [8, -94], [8, -104], [0, -104], [0, -94]),
+    Q("accentLo", [-36, -4], [-24, -60], [-14, -88], [4, -96], [4, -4]),
+    Q("accent", [4, -96], [22, -88], [32, -60], [44, -4], [4, -4]),
+    Q("dark", [4, -48], [36, -48], [37, -38], [4, -38]),
+    Q("glow", [20, -47], [33, -47], [33, -41], [20, -41]),
+    Q("accentLo", [-40, -10], [48, -10], [50, 6], [-42, 6])
+  ],
+  // First Bearer: the first heir's helm, under a crown of light
+  crownHelm: [
+    Q("glow", [-26, -84], [-32, -118], [-14, -96], [0, -128], [14, -96], [32, -118], [28, -82], [0, -90]),
+    Q("metal", [0, -88], [-20, -82], [-32, -60], [-32, -28], [-18, -10], [0, -12]),
+    Q("metalHi", [0, -88], [20, -80], [32, -58], [34, -34], [0, -34]),
+    Q("metalHi", [0, -34], [34, -34], [36, -24], [24, -4], [0, -4]),
+    Q("dark", [2, -48], [34, -49], [34, -39], [2, -39]),
+    Q("glow", [8, -47], [32, -47], [31, -41], [9, -41]),
+    Q("accent", [-2, -90], [4, -90], [4, -38], [-2, -38]),
+    Q("metalLo", [-24, -10], [24, -6], [26, 8], [-26, 6])
   ]
 };
 
-/* ── torsos (hip at 0,-202; shoulders around -300) ─────────────────────── */
+/* ── torsos, around the hip at (0,-188); shoulders near -296 ───────────── */
+
+const NECK: Pt = [6, -302];
+
+/** The shared chest: back facet, lit front facet, and the waist. */
+function chest(back: Role, front: Role, low: Role): Pane[] {
+  return [
+    Q(back, [-40, -294], [6, -306], [4, -232], [-20, -210], [-28, -246]),
+    Q(front, [6, -306], [40, -294], [34, -250], [24, -212], [4, -232]),
+    Q(low, [-20, -210], [4, -232], [24, -212], [22, -194], [-20, -194])
+  ];
+}
+
+const belt = (role: Role = "leather", buckle: Role = "accent"): Pane[] => [
+  Q(role, [-24, -206], [26, -208], [25, -192], [-24, -190]),
+  Q(buckle, [-2, -209], [10, -209], [10, -189], [-2, -189])
+];
+
+/** The heirloom, worn by every heir: an arched window of four panes. */
+const EMBLEM: Pane[] = [
+  Q("dark", [-6, -282], [4, -294], [16, -282], [16, -250], [-6, -250]),
+  Q("accent", [-3, -280], [4, -288], [4, -268], [-3, -268]),
+  Q("accent", [5, -288], [13, -280], [13, -268], [5, -268]),
+  Q("accentLo", [-3, -266], [4, -266], [4, -253], [-3, -253]),
+  Q("glow", [5, -266], [13, -266], [13, -253], [5, -253])
+];
+
+function ribcage(lo: Role = "boneLo", hi: Role = "bone"): Pane[] {
+  const out: Pane[] = [Q(lo, [2, -304], [10, -304], [6, -194], [-2, -194])];
+  for (let i = 0; i < 4; i++) {
+    const y = -290 + i * 19;
+    const w = 32 - i * 4;
+    out.push(Q(i % 2 ? lo : hi, [8, y], [8 + w, y + 6], [8 + w - 6, y + 14], [8, y + 8]));
+    out.push(Q(lo, [2, y], [2 - w + 6, y + 4], [2 - w + 10, y + 12], [2, y + 8]));
+  }
+  out.push(Q(hi, [-22, -204], [2, -198], [26, -206], [20, -184], [2, -190], [-16, -182]));
+  return out;
+}
 
 const TORSOS: Record<string, Pane[]> = {
-  plate: [
-    P("metal", -27, -306, 4, -318, 4, -240, -20, -232),
-    P("metalHi", 4, -318, 30, -304, 24, -240, 4, -240),
-    P("metalLo", -20, -232, 4, -240, 24, -240, 17, -206, -16, -206),
-    P("accent", 4, -296, 13, -280, 4, -258, -5, -280),
-    P("accentLo", -17, -214, 18, -214, 17, -204, -16, -204)
-  ],
+  plate: [...chest("metal", "metalHi", "metalLo"), Q("metalLo", [6, -306], [4, -232], [8, -232], [10, -304]), ...belt()],
   tabard: [
-    P("metal", -28, -306, 4, -318, 4, -206, -18, -206),
-    P("metalHi", 4, -318, 31, -304, 19, -206, 4, -206),
-    P("cloth", -14, -310, 22, -310, 18, -206, -12, -206),
-    P("accent", 1, -296, 9, -296, 9, -228, 1, -228),
-    P("accent", -9, -278, 20, -278, 20, -268, -9, -268),
-    P("leather", -18, -214, 19, -214, 18, -202, -17, -202)
+    ...chest("metal", "metalHi", "metalLo"),
+    Q("cloth", [-10, -300], [26, -302], [24, -192], [-8, -192]),
+    Q("accent", [7, -292], [13, -292], [13, -222], [7, -222]),
+    Q("accent", [-4, -272], [24, -272], [24, -264], [-4, -264]),
+    ...belt()
   ],
   leather: [
-    P("leather", -24, -302, 4, -314, 4, -204, -16, -204),
-    P("dark", 4, -314, 26, -300, 17, -204, 4, -204),
-    P("cloth", -24, -302, -14, -306, 18, -226, 14, -212),
-    P("accent", -17, -216, 18, -216, 17, -206, -16, -206),
-    P("accent", 2, -226, 10, -216, 2, -208, -6, -216)
+    ...chest("dark", "leather", "dark"),
+    Q("cloth", [-36, -292], [-24, -298], [30, -214], [18, -206]),
+    blob([22, -284], 3.5, 3.5, "accent"),
+    blob([20, -266], 3.5, 3.5, "accent"),
+    blob([17, -248], 3.5, 3.5, "accent"),
+    ...belt("dark")
   ],
   bare: [
-    P("flesh", -30, -306, 4, -316, 4, -240, -20, -234),
-    P("fleshLo", 4, -316, 34, -304, 24, -240, 4, -240),
-    P("fleshLo", -20, -234, 4, -240, 4, -206, -16, -206),
-    P("flesh", 4, -240, 24, -240, 17, -206, 4, -206),
-    P("leather", -30, -306, -18, -310, 20, -214, 8, -208),
-    P("metal", -34, -316, -6, -326, -8, -296, -36, -290),
-    P("accentLo", -18, -216, 19, -216, 18, -202, -17, -202)
+    ...chest("fleshLo", "flesh", "fleshLo"),
+    Q("fleshLo", [8, -276], [36, -270], [30, -262], [8, -266]),
+    Q("fleshLo", [6, -250], [24, -246], [22, -234], [6, -236]),
+    Q("fleshLo", [6, -228], [22, -226], [20, -214], [6, -214]),
+    Q("leather", [-36, -296], [-24, -302], [30, -214], [18, -206]),
+    Q("metal", [-50, -302], [-10, -316], [-12, -290], [-52, -282]),
+    ...belt("leather", "accentLo")
   ],
-  ribs: [
-    P("boneLo", -4, -314, 8, -314, 6, -206, -2, -206),
-    P("bone", -4, -304, -28, -296, -27, -280, -4, -290),
-    P("bone", 8, -304, 32, -296, 31, -280, 8, -290),
-    P("boneLo", -4, -282, -24, -274, -21, -260, -4, -268),
-    P("boneLo", 8, -282, 28, -274, 25, -260, 8, -268),
-    P("bone", -4, -260, -18, -253, -14, -240, -4, -247),
-    P("bone", 8, -260, 22, -253, 18, -240, 8, -247),
-    P("bone", -20, -214, 2, -206, 22, -214, 14, -196, 2, -202, -12, -196)
-  ],
+  ribs: [...ribcage(), Q("cloth", [-24, -206], [26, -210], [28, -198], [-22, -192])],
   flesh: [
-    P("flesh", -32, -300, -4, -322, 6, -250, -16, -234),
-    P("fleshLo", -4, -322, 30, -306, 20, -250, 6, -250),
-    P("fleshLo", -16, -234, 6, -250, 4, -204, -14, -204),
-    P("flesh", 6, -250, 20, -250, 14, -204, 4, -204),
-    P("dark", -2, -268, 12, -262, 4, -246),
-    P("leather", -16, -216, 16, -216, 18, -198, -18, -198)
+    Q("fleshLo", [-36, -290], [6, -306], [4, -232], [-18, -210], [-24, -246]),
+    Q("flesh", [6, -306], [34, -290], [30, -250], [22, -212], [4, -232]),
+    Q("fleshLo", [-18, -210], [4, -232], [22, -212], [20, -194], [-18, -194]),
+    Q("dark", [8, -282], [30, -276], [29, -272], [8, -278]),
+    Q("dark", [8, -266], [28, -262], [27, -258], [8, -262]),
+    Q("dark", [8, -250], [26, -248], [25, -244], [8, -246]),
+    ...belt("leather", "leather")
   ],
   robe: [
-    P("clothLo", -28, -304, 4, -318, 4, -204, -18, -204),
-    P("cloth", 4, -318, 30, -302, 20, -204, 4, -204),
-    P("accent", -2, -314, 12, -314, 7, -206, 3, -206),
-    P("glow", 5, -276, 13, -264, 5, -250, -3, -264)
+    ...chest("clothLo", "cloth", "clothLo"),
+    Q("accent", [-2, -306], [8, -306], [6, -192], [-4, -192]),
+    Q("accent", [14, -304], [22, -300], [18, -192], [10, -192]),
+    blob([20, -262], 6, 8, "glow"),
+    ...belt("accentLo", "accentLo")
   ],
   hollow: [
-    P("cloth", -32, -304, 4, -320, 4, -298, -18, -266, 4, -232, 4, -204, -18, -204),
-    P("clothLo", 4, -320, 34, -302, 22, -204, 4, -204, 4, -232, 24, -266, 4, -298),
-    P("dark", 4, -298, 24, -266, 4, -232, -18, -266),
-    P("glow", 4, -280, 14, -266, 4, -250, -6, -266),
-    P("accent", -34, -308, 4, -324, 36, -306, 4, -312)
+    ...chest("cloth", "clothLo", "clothLo"),
+    Q("dark", [6, -290], [28, -256], [6, -222], [-16, -256]),
+    blob([6, -256], 7, 10, "glow"),
+    Q("accent", [-44, -298], [6, -314], [46, -298], [6, -304])
   ],
   king: [
-    P("boneLo", -4, -314, 8, -314, 6, -206, -2, -206),
-    P("bone", -4, -304, -28, -296, -27, -278, -4, -290),
-    P("bone", 8, -304, 32, -296, 31, -278, 8, -290),
-    P("boneLo", -4, -280, -24, -270, -20, -254, -4, -264),
-    P("boneLo", 8, -280, 28, -270, 24, -254, 8, -264),
-    P("glow", 2, -276, 12, -260, 2, -240, -8, -260),
-    P("accent", 2, -318, -44, -322, -66, -280, -36, -286, -28, -264, -10, -304),
-    P("accentLo", 2, -318, 46, -322, 70, -280, 40, -286, 32, -264, 14, -304),
-    P("accent", -22, -218, 2, -208, 26, -218, 16, -196, 2, -204, -14, -196)
+    Q("cloth", [-46, -292], [-6, -300], [-10, -196], [-36, -196]),
+    Q("clothLo", [22, -300], [50, -292], [40, -196], [18, -196]),
+    Q("boneLo", [-6, -300], [22, -300], [18, -196], [-10, -196]),
+    Q("bone", [-6, -282], [22, -282], [20, -272], [-6, -272]),
+    Q("bone", [-8, -262], [21, -262], [19, -252], [-8, -252]),
+    Q("bone", [-9, -242], [20, -242], [18, -232], [-9, -232]),
+    blob([7, -222], 9, 11, "glow"),
+    Q("accent", [-62, -300], [8, -318], [72, -300], [60, -272], [34, -286], [8, -292], [-20, -286], [-52, -270]),
+    blob([-40, -292], 9, 8, "bone"),
+    blob([-14, -300], 9, 8, "bone"),
+    blob([30, -300], 9, 8, "bone"),
+    blob([54, -292], 9, 8, "bone"),
+    Q("accentLo", [-36, -204], [40, -204], [40, -192], [-36, -192])
   ],
   brute: [
-    P("metalLo", -56, -308, -8, -338, 0, -232, -34, -218),
-    P("metal", -8, -338, 48, -312, 32, -222, 0, -232),
-    P("leather", -34, -222, 32, -226, 24, -196, -26, -196),
-    P("bone", -44, -300, -30, -312, -24, -294, -38, -286),
-    P("bone", 20, -296, 36, -304, 40, -284, 26, -278),
-    P("bone", -6, -262, 8, -268, 10, -250, -4, -246),
-    P("accent", -28, -218, 28, -220, 26, -206, -24, -206)
+    Q("metalLo", [-56, -298], [-6, -330], [2, -226], [-34, -206]),
+    Q("metal", [-6, -330], [52, -300], [36, -212], [2, -226]),
+    Q("leather", [-34, -212], [36, -216], [28, -188], [-28, -188]),
+    blob([-40, -290], 8, 7, "bone"),
+    blob([28, -292], 9, 8, "bone"),
+    blob([4, -258], 7, 6, "bone"),
+    blob([-20, -240], 6, 6, "bone"),
+    Q("accent", [-30, -206], [32, -208], [30, -194], [-28, -194])
   ]
 };
 
+/* ── cloth, weapons and off hands: redrawn bigger around the new body ───── */
+
+const OLD_HAND: Pt = [66, -206];
+const OLD_OFF: Pt = [-34, -186];
+
+/** Skirts stretch to the new hip and widen with the body. */
+const skirt = (k: string): Pane[] => remap(OLD_SKIRTS[k]!, [0, 0], [0, 0], 1.18, 196 / 208);
+/** Capes hang from the new, lower shoulders and spread wider. */
+const capeOf = (k: string): Pane[] => remap(OLD_CAPES[k]!, [0, 0], [0, 0], 1.22, 304 / 318);
 /* ── hanging cloth below the belt ──────────────────────────────────────── */
 
-const SKIRTS: Record<string, Pane[]> = {
+const OLD_SKIRTS: Record<string, Pane[]> = {
   fauld: [
     P("cloth", -18, -208, 3, -208, 0, -142, -12, -158, -26, -146),
     P("clothLo", 3, -208, 20, -208, 28, -152, 14, -164, 0, -142)
@@ -265,7 +373,7 @@ const SKIRTS: Record<string, Pane[]> = {
 
 /* ── capes ─────────────────────────────────────────────────────────────── */
 
-const CAPES: Record<string, Pane[]> = {
+const OLD_CAPES: Record<string, Pane[]> = {
   full: [
     P("cloth", -8, -312, -34, -296, -74, -150, -92, -34, -56, -62, -42, -170),
     P("clothLo", -8, -312, -42, -170, -56, -62, -34, -22, -14, -150, -4, -240)
@@ -286,7 +394,7 @@ const CAPES: Record<string, Pane[]> = {
 
 /* ── weapons, held at the front hand (66,-206) ─────────────────────────── */
 
-const WEAPONS: Record<string, Pane[]> = {
+const OLD_WEAPONS: Record<string, Pane[]> = {
   greatsword: [
     P("accent", 50, -194, 94, -224, 100, -214, 56, -184),
     P("leather", 54, -226, 66, -232, 76, -210, 64, -204),
@@ -366,7 +474,7 @@ const WEAPONS: Record<string, Pane[]> = {
 
 /* ── off hand ──────────────────────────────────────────────────────────── */
 
-const OFFHANDS: Record<string, Pane[]> = {
+const OLD_OFFHANDS: Record<string, Pane[]> = {
   shield: [
     P("metal", -62, -240, -34, -248, -34, -148, -56, -170, -64, -196),
     P("metalHi", -34, -248, -8, -238, -8, -194, -16, -170, -34, -148),
@@ -384,6 +492,33 @@ const OFFHANDS: Record<string, Pane[]> = {
   none: []
 };
 
+
+// New pieces for the later bosses, drawn in the same frame as the originals.
+OLD_WEAPONS.spade = [
+  P("leather", 54, -236, 64, -240, 100, -110, 90, -106),
+  P("metal", 84, -120, 110, -130, 122, -80, 104, -60, 86, -76),
+  P("metalHi", 98, -126, 110, -130, 122, -80, 108, -88),
+  P("accentLo", 80, -124, 112, -136, 114, -128, 82, -116)
+];
+OLD_WEAPONS.bellhammer = [
+  P("leather", 52, -240, 62, -244, 104, -96, 94, -92),
+  P("accent", 76, -112, 116, -134, 130, -104, 92, -82),
+  P("accentLo", 116, -134, 130, -104, 138, -110, 126, -138),
+  P("accentLo", 70, -110, 80, -114, 94, -84, 86, -80)
+];
+OLD_OFFHANDS.book = [
+  P("accentLo", -60, -206, -12, -212, -10, -166, -58, -162),
+  P("bone", -56, -202, -16, -207, -15, -170, -54, -166),
+  P("dark", -36, -208, -33, -208, -32, -166, -35, -166),
+  P("glow", -50, -194, -40, -195, -40, -186, -50, -185)
+];
+OLD_OFFHANDS.lantern = [
+  P("dark", -38, -186, -30, -186, -30, -168, -38, -168),
+  P("metalLo", -48, -170, -20, -170, -18, -126, -50, -126),
+  P("glow", -43, -164, -25, -164, -24, -132, -44, -132),
+  P("metalLo", -52, -128, -16, -128, -16, -120, -52, -120)
+];
+
 /* ── assembly ──────────────────────────────────────────────────────────── */
 
 type LimbKind = "armour" | "cloth" | "bone" | "flesh" | "leather";
@@ -396,84 +531,206 @@ const LIMB_ROLES: Record<LimbKind, [Role, Role]> = {
   leather: ["leather", "dark"]
 };
 
+/** Limb thickness by kind: [upper arm, forearm, thigh, shin], each [top, bulge, end]. */
+const THICK: Record<LimbKind, [number, number, number][]> = {
+  armour: [[17, 19, 13], [14, 15, 11], [20, 21, 15], [15, 17, 12]],
+  cloth: [[15, 17, 13], [12, 14, 11], [17, 18, 13], [13, 14, 10]],
+  leather: [[14, 16, 11], [11, 13, 9], [17, 18, 12], [13, 14, 10]],
+  flesh: [[15, 18, 11], [12, 14, 9], [18, 20, 12], [13, 15, 9]],
+  bone: [[6, 4.8, 6], [5, 4, 5], [7, 5.6, 7], [6, 4.8, 6]]
+};
+
 interface Spec {
   head: keyof typeof HEADS;
   torso: keyof typeof TORSOS;
-  skirt?: keyof typeof SKIRTS;
-  cape?: keyof typeof CAPES;
+  skirt?: string;
+  cape?: string;
   arms: LimbKind;
   legs?: LimbKind;
-  weapon: keyof typeof WEAPONS;
-  offhand?: keyof typeof OFFHANDS;
+  weapon: string;
+  offhand?: string;
   pauldron?: boolean;
+  /** Heirs wear the heirloom on the chest. */
+  emblem?: boolean;
   swing: Figure["swing"];
   /** Limb thickness multiplier. */
   bulk?: number;
   /** Forward stoop in figure units. */
   hunch?: number;
+  /** Extra stride between the feet, in figure units. */
+  stride?: number;
 }
 
-function shift(panes: Pane[], dx: number, dy: number): Pane[] {
-  return panes.map((pane) => ({ r: pane.r, p: pane.p.map((v, i) => v + (i % 2 === 0 ? dx : dy)) }));
+/** A heavy boot or sabaton, toe forward. */
+function boot(an: Pt, lit: Role, shade: Role, size = 1): Pane[] {
+  const [x, y] = an;
+  const s = size;
+  return [
+    Q(shade, [x - 14 * s, y - 10], [x + 8 * s, y - 14], [x + 14 * s, y + 2], [x - 14 * s, y + 14]),
+    Q(lit, [x + 2 * s, y - 8], [x + 24 * s, y - 2], [x + 40 * s, y + 8], [x + 40 * s, y + 14], [x - 14 * s, y + 14], [x - 8 * s, y + 2])
+  ];
 }
+
+const boneFoot = (an: Pt, role: Role): Pane[] => [
+  Q(role, [an[0] - 8, an[1] - 6], [an[0] + 8, an[1] - 8], [an[0] + 30, an[1] + 8], [an[0] + 30, an[1] + 14], [an[0] - 8, an[1] + 14])
+];
+
+/** A closed fist around a grip, knuckles forward. */
+function fist(at: Pt, lit: Role, shade: Role, size = 1): Pane[] {
+  const [x, y] = at;
+  const s = size;
+  return [
+    Q(shade, [x - 12 * s, y - 12 * s], [x + 6 * s, y - 15 * s], [x + 4 * s, y + 13 * s], [x - 12 * s, y + 10 * s]),
+    Q(lit, [x + 6 * s, y - 15 * s], [x + 15 * s, y - 9 * s], [x + 16 * s, y + 8 * s], [x + 4 * s, y + 13 * s])
+  ];
+}
+
+/** Bony fingers curled around a grip. */
+function boneHand(at: Pt, role: Role = "bone"): Pane[] {
+  const [x, y] = at;
+  return [
+    Q("boneLo", [x - 9, y - 9], [x + 6, y - 11], [x + 5, y + 9], [x - 9, y + 7]),
+    Q(role, [x + 5, y - 11], [x + 15, y - 7], [x + 11, y - 2], [x + 5, y - 3]),
+    Q(role, [x + 5, y - 1], [x + 15, y + 2], [x + 11, y + 7], [x + 5, y + 7]),
+    Q(role, [x - 4, y + 7], [x + 4, y + 9], [x + 1, y + 16], [x - 5, y + 14])
+  ];
+}
+
+function hand(kind: LimbKind, at: Pt, front: boolean, bulk: number): Pane[] {
+  if (kind === "bone") return boneHand(at, front ? "bone" : "boneLo");
+  const [lit, shade] = kind === "armour" ? (front ? ["metalHi", "metal"] : ["metal", "metalLo"]) as [Role, Role] : (front ? ["flesh", "fleshLo"] : ["fleshLo", "fleshLo"]) as [Role, Role];
+  return fist(at, lit, shade, (kind === "armour" ? 1.15 : 1) * Math.sqrt(bulk));
+}
+
+function foot(kind: LimbKind, an: Pt, front: boolean, bulk: number): Pane[] {
+  if (kind === "bone") return boneFoot(an, front ? "bone" : "boneLo");
+  const roles: Record<Exclude<LimbKind, "bone">, [Role, Role]> = {
+    armour: front ? ["metalHi", "metal"] : ["metal", "metalLo"],
+    leather: front ? ["leather", "dark"] : ["dark", "dark"],
+    cloth: front ? ["leather", "dark"] : ["dark", "dark"],
+    flesh: front ? ["flesh", "fleshLo"] : ["fleshLo", "fleshLo"]
+  };
+  const [lit, shade] = roles[kind];
+  return boot(an, lit, shade, (kind === "armour" ? 1.15 : 1.05) * Math.sqrt(bulk));
+}
+
+const PAULDRON: Pane[] = [
+  Q("metalHi", [16, -306], [48, -304], [64, -284], [58, -262], [32, -268], [18, -286]),
+  Q("metal", [32, -268], [58, -262], [60, -250], [36, -254]),
+  Q("accent", [36, -254], [60, -250], [58, -244], [38, -248]),
+  Q("metalLo", [18, -286], [32, -268], [26, -262], [12, -278])
+];
 
 function humanoid(spec: Spec): Figure {
-  const bulk = (spec.bulk ?? 1) * 1.22;
+  const bulk = spec.bulk ?? 1;
   const hunch = spec.hunch ?? 0;
-  const w = (n: number) => n * bulk;
-  const up: Pt = [hunch, hunch * 0.55];
-  const at = (p: Pt): Pt => [p[0] + up[0], p[1] + up[1]];
+  const stride = spec.stride ?? 0;
+  const spread = 1 + (bulk - 1) * 0.55;
+  // Upper body leans forward with the hunch, more the higher it is.
+  const leanAt = (y: number): Pt => {
+    const t = Math.min(1, Math.max(0, (-y - 188) / 118));
+    return [hunch * t, hunch * 0.4 * t];
+  };
+  const lean = (p: Pt): Pt => {
+    const d = leanAt(p[1]);
+    return [p[0] + d[0], p[1] + d[1]];
+  };
+  const bend = (panes: Pane[]): Pane[] =>
+    panes.map((pane) => {
+      const out: number[] = [];
+      for (let i = 0; i < pane.p.length; i += 2) {
+        const [x, y] = lean([4 + (pane.p[i]! - 4) * spread, pane.p[i + 1]!]);
+        out.push(x, y);
+      }
+      return { r: pane.r, p: out };
+    });
+
+  const neck = lean(NECK);
+  const shF = lean([32 * spread, -284]);
+  const shB = lean([-28 * spread, -286]);
+  const elF: Pt = [shF[0] + 16, shF[1] + 62];
+  const haF: Pt = [elF[0] + 18, elF[1] + 44];
+  const elB: Pt = [shB[0] - 16, shB[1] + 62];
+  const haB: Pt = [elB[0] + 8, elB[1] + 54];
+  const hip: Pt = [0, -188];
+  const hpF: Pt = [15 * spread, -184];
+  const hpB: Pt = [-15 * spread, -184];
+  const knF: Pt = [32 + stride * 0.5, -100];
+  const anF: Pt = [38 + stride, -16];
+  const knB: Pt = [-30 - stride * 0.5, -100];
+  const anB: Pt = [-48 - stride, -16];
+
   const [armLit, armShade] = LIMB_ROLES[spec.arms];
+  const at = THICK[spec.arms];
+  const w = (t: [number, number, number]): [number, number, number] => [t[0] * bulk, t[1] * bulk, t[2] * bulk];
   const parts: Part[] = [];
   const add = (id: PartId, parent: PartId | null, pivot: Pt, panes: Pane[]) => parts.push({ id, parent, pivot, panes });
-  const thin = spec.arms === "bone" ? 0.62 : 1;
+  const knob = spec.arms === "bone";
 
-  add("cape", "torso", at([-8, -306]), spec.cape ? shift(CAPES[spec.cape]!, up[0], up[1]) : []);
+  add("cape", "torso", [neck[0] - 14, neck[1] + 6], spec.cape ? shift(capeOf(spec.cape), neck[0] - NECK[0], neck[1] - NECK[1]) : []);
 
-  add("armBU", "torso", at(J.shB), limb(at(J.shB), at(J.elB), w(11) * thin, w(8) * thin, armShade, armShade));
-  add("armBF", "armBU", at(J.elB), [
-    ...limb(at(J.elB), at(J.haB), w(8.5) * thin, w(6.5) * thin, armShade, armShade),
-    ...shift(OFFHANDS[spec.offhand ?? "none"]!, up[0], up[1])
+  const backShade: Role = spec.arms === "armour" ? "metalLo" : armShade;
+  const backLit: Role = spec.arms === "armour" ? "metal" : armShade;
+  add("armBU", "torso", shB, [
+    ...limb(shB, elB, ...w(at[0]!), backLit, backShade),
+    ...(knob ? [blob(shB, 9, 8, "boneLo")] : [])
+  ]);
+  add("armBF", "armBU", elB, [
+    ...limb(elB, haB, ...w(at[1]!), backLit, backShade),
+    ...(knob ? [blob(elB, 6, 6, "boneLo")] : []),
+    ...hand(spec.arms, haB, false, bulk),
+    ...remap(OLD_OFFHANDS[spec.offhand ?? "none"]!, OLD_OFF, haB, 1.15)
   ]);
 
   if (spec.legs) {
-    const [lit, shade] = LIMB_ROLES[spec.legs];
-    const t = spec.legs === "bone" ? 0.55 : 1;
-    const foot = (a: Pt, role: Role): Pane => P(role, a[0] - 8 * t, a[1] - 2, a[0] + 6 * t, a[1] - 4, a[0] + 30, a[1] + 14, a[0] - 10 * t, a[1] + 14);
-    add("legBT", null, J.hpB, limb(J.hpB, J.knB, w(14) * t, w(9) * t, shade, shade));
-    add("legBS", "legBT", J.knB, [...limb(J.knB, J.anB, w(10) * t, w(7) * t, shade, "dark"), foot(J.anB, shade)]);
-    add("legFT", null, J.hpF, limb(J.hpF, J.knF, w(15) * t, w(10) * t, lit, shade));
-    add("legFS", "legFT", J.knF, [
-      ...limb(J.knF, J.anF, w(11) * t, w(7.5) * t, lit, shade),
-      foot(J.anF, shade),
-      P(spec.legs === "armour" ? "accent" : shade, J.knF[0] - 9, J.knF[1], J.knF[0], J.knF[1] - 11, J.knF[0] + 10, J.knF[1], J.knF[0], J.knF[1] + 9)
+    const kind = spec.legs;
+    const [lit, shade] = LIMB_ROLES[kind];
+    const backL: Role = kind === "armour" ? "metal" : shade;
+    const backS: Role = kind === "armour" ? "metalLo" : kind === "bone" ? "boneLo" : "dark";
+    const lt = THICK[kind];
+    const legBulk = kind === "bone" ? 1 : bulk;
+    const lw = (t: [number, number, number]): [number, number, number] => [t[0] * legBulk, t[1] * legBulk, t[2] * legBulk];
+    const kneeRole: Role = kind === "armour" ? "accent" : kind === "bone" ? "bone" : shade;
+    add("legBT", null, hpB, limb(hpB, knB, ...lw(lt[2]!), backL, backS, 0.3));
+    add("legBS", "legBT", knB, [
+      ...limb(knB, anB, ...lw(lt[3]!), backL, backS, 0.3),
+      ...foot(kind, anB, false, legBulk),
+      ...(kind === "armour" || kind === "bone" ? [blob(knB, kind === "bone" ? 9 : 12, kind === "bone" ? 8 : 11, kind === "bone" ? "boneLo" : "metalLo")] : [])
     ]);
+    add("legFT", null, hpF, limb(hpF, knF, ...lw(lt[2]!), lit, shade, 0.3));
+    add("legFS", "legFT", knF, [
+      ...limb(knF, anF, ...lw(lt[3]!), lit, shade, 0.3),
+      ...foot(kind, anF, true, legBulk),
+      ...(kind === "armour" || kind === "bone" ? [blob(knF, kind === "bone" ? 10 : 14, kind === "bone" ? 9 : 13, kneeRole)] : [])
+    ]);
+  } else {
+    add("legBT", null, hpB, []);
+    add("legBS", "legBT", knB, []);
+    add("legFT", null, hpF, []);
+    add("legFS", "legFT", knF, []);
   }
 
-  add("pelvis", null, J.hip, spec.skirt ? SKIRTS[spec.skirt]! : []);
-  add("torso", null, J.hip, shift(TORSOS[spec.torso]!, up[0] * 0.5, up[1] * 0.5));
-  add("head", "torso", at(J.neck), shift(HEADS[spec.head]!, up[0], up[1]));
+  add("pelvis", null, hip, spec.skirt ? remap(skirt(spec.skirt), [0, 0], [0, 0], spread, 1) : []);
+  add("torso", null, hip, bend([...TORSOS[spec.torso]!, ...(spec.emblem ? EMBLEM : [])]));
+  add("head", "torso", neck, shift(HEADS[spec.head]!, neck[0], neck[1]));
 
-  add("weapon", "armFF", at(J.haF), shift(WEAPONS[spec.weapon]!, up[0], up[1]));
+  add("weapon", "armFF", haF, remap(OLD_WEAPONS[spec.weapon]!, OLD_HAND, haF, 1.15));
 
-  const pauldron: Pane[] = spec.pauldron
-    ? shift(
-        [
-          P("metalHi", 6, -318, 34, -314, 44, -292, 24, -280, 10, -292),
-          P("accent", 22, -286, 44, -294, 44, -288, 24, -278)
-        ],
-        up[0],
-        up[1]
-      )
-    : [];
-  add("armFU", "torso", at(J.shF), [...limb(at(J.shF), at(J.elF), w(12) * thin, w(8.5) * thin, armLit, armShade), ...pauldron]);
-  const hand = at(J.haF);
-  add("armFF", "armFU", at(J.elF), [
-    ...limb(at(J.elF), hand, w(9) * thin, w(7) * thin, armLit, armShade),
-    P(armShade, hand[0] - 8, hand[1] - 6, hand[0] + 5, hand[1] - 9, hand[0] + 9, hand[1] + 4, hand[0] - 4, hand[1] + 8)
+  add("armFU", "torso", shF, [
+    ...limb(shF, elF, ...w(at[0]!), armLit, armShade),
+    ...(spec.pauldron ? shift(remap(PAULDRON, [32, -284], [32, -284], spread), shF[0] - 32, shF[1] + 284) : []),
+    ...(knob ? [blob(shF, 10, 9, "bone")] : [])
+  ]);
+  add("armFF", "armFU", elF, [
+    ...limb(elF, haF, ...w(at[1]!), armLit, armShade),
+    ...(spec.arms === "armour" ? [blob(elF, 12, 11, "accent")] : knob ? [blob(elF, 7, 7, "bone")] : []),
+    ...hand(spec.arms, haF, true, bulk)
   ]);
 
-  return { parts, height: spec.legs ? 396 : 410, floats: !spec.legs && spec.skirt !== "gown", swing: spec.swing };
+  // Back to front: the skirt and torso cover the tops of both legs.
+  const order: PartId[] = ["cape", "armBU", "armBF", "legBT", "legBS", "legFT", "legFS", "pelvis", "torso", "head", "weapon", "armFU", "armFF"];
+  parts.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  return { parts, height: spec.legs ? 404 : 416, floats: !spec.legs && spec.skirt !== "gown", swing: spec.swing };
 }
 
 /** The final boss is not a person: a faceted heart in a cage of bone. */
@@ -533,6 +790,7 @@ function heart(): Figure {
   return { parts, height: 430, floats: true, swing: "claw" };
 }
 
+
 export interface FigureEntry {
   figure: Figure;
   /** World size relative to an adult hero. */
@@ -543,38 +801,47 @@ export interface FigureEntry {
 
 const entry = (figure: Figure, tint: FigureEntry["tint"], scale = 1): FigureEntry => ({ figure, tint, scale });
 
-const skeleton: Spec = { head: "skull", torso: "ribs", skirt: "tatters", arms: "bone", legs: "bone", weapon: "bone", swing: "chop" };
-const ghoul: Spec = { head: "ghoul", torso: "flesh", skirt: "tatters", arms: "flesh", legs: "flesh", weapon: "claws", swing: "claw", hunch: 26 };
+/** Give a figure its own way of standing and of dying. */
+const acts = (figure: Figure, idle: IdleStyle, death?: DeathStyle): Figure => ({
+  ...figure,
+  idle,
+  death: death ?? (figure.floats ? "dissolve" : figure.parts.find((p) => p.id === "legFS")?.panes.some((q) => q.r === "bone" || q.r === "boneLo") ? "crumble" : "topple")
+});
+
+const skeleton: Spec = { head: "skull", torso: "ribs", skirt: "tatters", arms: "bone", legs: "bone", weapon: "bone", swing: "chop", hunch: 12 };
+const ghoul: Spec = { head: "ghoul", torso: "flesh", skirt: "tatters", arms: "flesh", legs: "flesh", weapon: "claws", swing: "claw", hunch: 30, stride: 10 };
 
 const BUILDERS: Record<string, () => FigureEntry> = {
-  "hero.oathknight": () => entry(humanoid({ head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "greatsword", pauldron: true, swing: "chop" }), "hero"),
-  "hero.reaver": () => entry(humanoid({ head: "wild", torso: "bare", skirt: "tatters", cape: "rags", arms: "flesh", legs: "leather", weapon: "axe", offhand: "dagger", swing: "chop", bulk: 1.18 }), "hero", 1.04),
-  "hero.hexblade": () => entry(humanoid({ head: "hood", torso: "robe", skirt: "long", cape: "short", arms: "cloth", legs: "leather", weapon: "curved", offhand: "charm", swing: "chop" }), "hero"),
-  "hero.duelist": () => entry(humanoid({ head: "hat", torso: "leather", skirt: "fauld", cape: "short", arms: "cloth", legs: "leather", weapon: "rapier", offhand: "dagger", swing: "thrust", bulk: 0.88 }), "hero"),
-  "hero.templar": () => entry(humanoid({ head: "greathelm", torso: "tabard", skirt: "long", cape: "full", arms: "armour", legs: "armour", weapon: "mace", offhand: "shield", pauldron: true, swing: "chop", bulk: 1.1 }), "hero", 1.02),
+  "hero.oathknight": () => entry(acts(humanoid({ head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "greatsword", pauldron: true, emblem: true, swing: "chop" }), "stately", "fall"), "hero"),
+  "hero.reaver": () => entry(acts(humanoid({ head: "wild", torso: "bare", skirt: "tatters", cape: "rags", arms: "flesh", legs: "leather", weapon: "axe", offhand: "dagger", emblem: true, swing: "chop", bulk: 1.18, stride: 12 }), "heavy", "fall"), "hero", 1.04),
+  "hero.hexblade": () => entry(acts(humanoid({ head: "hood", torso: "robe", skirt: "long", cape: "short", arms: "cloth", legs: "leather", weapon: "curved", offhand: "charm", emblem: true, swing: "chop", hunch: 6 }), "caster", "fall"), "hero"),
+  "hero.duelist": () => entry(acts(humanoid({ head: "hat", torso: "leather", skirt: "fauld", cape: "short", arms: "cloth", legs: "leather", weapon: "rapier", offhand: "dagger", emblem: true, swing: "thrust", bulk: 0.88, stride: 18 }), "nimble", "fall"), "hero"),
+  "hero.templar": () => entry(acts(humanoid({ head: "greathelm", torso: "tabard", skirt: "long", cape: "full", arms: "armour", legs: "armour", weapon: "mace", offhand: "shield", pauldron: true, swing: "chop", bulk: 1.1 }), "stately", "fall"), "hero", 1.02),
 
-  "enemy.skeleton": () => entry(humanoid(skeleton), "bone", 0.96),
-  "enemy.bone_archer": () => entry(humanoid({ ...skeleton, head: "hood", cape: "rags", weapon: "bow", swing: "thrust" }), "bone", 0.94),
-  "enemy.drowned_skeleton": () => entry(humanoid({ ...skeleton, cape: "rags", weapon: "curved" }), "drowned", 0.98),
-  "enemy.ghoul": () => entry(humanoid(ghoul), "rot", 0.9),
-  "enemy.plague_ghoul": () => entry(humanoid({ ...ghoul, cape: "rags", bulk: 1.15 }), "rot", 0.96),
-  "enemy.drowned_ghoul": () => entry(humanoid({ ...ghoul, bulk: 1.25 }), "drowned", 0.96),
-  "enemy.wraith": () => entry(humanoid({ head: "hood", torso: "robe", skirt: "shroud", cape: "rags", arms: "cloth", weapon: "scythe", swing: "chop" }), "spectral", 0.98),
-  "enemy.siren": () => entry(humanoid({ head: "siren", torso: "robe", skirt: "shroud", arms: "flesh", weapon: "claws", swing: "cast", bulk: 0.8 }), "drowned", 0.98),
-  "enemy.bone_knight": () => entry(humanoid({ head: "greathelm", torso: "plate", skirt: "tatters", cape: "rags", arms: "armour", legs: "bone", weapon: "bone", offhand: "shield", pauldron: true, swing: "chop", bulk: 1.15 }), "bone", 1.1),
-  "enemy.barnacle_brute": () => entry(humanoid({ head: "barnacle", torso: "brute", skirt: "tatters", arms: "flesh", legs: "flesh", weapon: "anchor", swing: "chop", bulk: 1.75 }), "drowned", 1.18),
-  "enemy.morrow_rival": () => entry(humanoid({ head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "curved", offhand: "dagger", pauldron: true, swing: "chop" }), "rival", 1.04),
+  "enemy.skeleton": () => entry(acts(humanoid(skeleton), "rattle"), "bone", 0.96),
+  "enemy.bone_archer": () => entry(acts(humanoid({ ...skeleton, head: "hood", cape: "rags", weapon: "bow", swing: "thrust" }), "rattle"), "bone", 0.94),
+  "enemy.drowned_skeleton": () => entry(acts(humanoid({ ...skeleton, cape: "rags", weapon: "curved" }), "rattle"), "drowned", 0.98),
+  "enemy.ghoul": () => entry(acts(humanoid(ghoul), "feral"), "rot", 0.9),
+  "enemy.plague_ghoul": () => entry(acts(humanoid({ ...ghoul, cape: "rags", bulk: 1.15 }), "feral"), "rot", 0.96),
+  "enemy.drowned_ghoul": () => entry(acts(humanoid({ ...ghoul, bulk: 1.25 }), "feral"), "drowned", 0.96),
+  "enemy.wraith": () => entry(acts(humanoid({ head: "hood", torso: "robe", skirt: "shroud", cape: "rags", arms: "cloth", weapon: "scythe", swing: "chop", hunch: 10 }), "drift"), "spectral", 0.98),
+  "enemy.siren": () => entry(acts(humanoid({ head: "siren", torso: "robe", skirt: "shroud", arms: "flesh", weapon: "claws", swing: "cast", bulk: 0.8 }), "drift"), "drowned", 0.98),
+  "enemy.bone_knight": () => entry(acts(humanoid({ head: "greathelm", torso: "plate", skirt: "tatters", cape: "rags", arms: "armour", legs: "bone", weapon: "bone", offhand: "shield", pauldron: true, swing: "chop", bulk: 1.15 }), "heavy", "crumble"), "bone", 1.1),
+  "enemy.barnacle_brute": () => entry(acts(humanoid({ head: "barnacle", torso: "brute", skirt: "tatters", arms: "flesh", legs: "flesh", weapon: "anchor", swing: "chop", bulk: 1.6, hunch: 14, stride: 10 }), "heavy"), "drowned", 1.18),
+  "enemy.morrow_rival": () => entry(acts(humanoid({ head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "curved", offhand: "dagger", pauldron: true, swing: "chop" }), "nimble"), "rival", 1.04),
 
-  "boss.ossuary_king": () => entry(humanoid({ head: "crownSkull", torso: "king", skirt: "long", cape: "mantle", arms: "bone", legs: "bone", weapon: "sceptre", swing: "cast", bulk: 1.3 }), "royal", 1.34),
-  "boss.drowned_abbess": () => entry(humanoid({ head: "veil", torso: "robe", skirt: "gown", cape: "full", arms: "cloth", weapon: "censer", swing: "cast" }), "drowned", 1.36),
-  "boss.hollow_father": () => entry(humanoid({ head: "cowl", torso: "hollow", skirt: "gown", cape: "mantle", arms: "cloth", weapon: "sceptre", offhand: "charm", swing: "cast", bulk: 1.2 }), "spectral", 1.42),
-  // Age 2. A bell-ringer built from existing parts: a great helm for the bell, a mace for the clapper.
-  "boss.bellwright": () => entry(humanoid({ head: "greathelm", torso: "robe", skirt: "gown", cape: "mantle", arms: "armour", legs: "armour", weapon: "mace", swing: "chop", bulk: 1.35 }), "royal", 1.4),
-  // Ages 3 to 5, all from existing parts: a hooded cantor with a scythe, a gravedigger in a wide hat, and the first bearer in the heirs' own plate.
-  "boss.ashen_cantor": () => entry(humanoid({ head: "cowl", torso: "robe", skirt: "shroud", cape: "rags", arms: "cloth", weapon: "scythe", offhand: "charm", swing: "cast", bulk: 1.25 }), "rot", 1.4),
-  "boss.gravedigger": () => entry(humanoid({ head: "hat", torso: "leather", skirt: "tatters", arms: "flesh", legs: "flesh", weapon: "axe", swing: "chop", bulk: 1.4 }), "rot", 1.3),
-  "boss.first_bearer": () => entry(humanoid({ head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "greatsword", pauldron: true, swing: "chop", bulk: 1.3 }), "spectral", 1.45),
-  "boss.heart_of_crypt": () => entry(heart(), "royal", 1.34)
+  "boss.ossuary_king": () => entry(acts(humanoid({ head: "crownSkull", torso: "king", skirt: "gown", cape: "mantle", arms: "bone", weapon: "sceptre", swing: "cast", bulk: 1.3 }), "regal", "kneel"), "royal", 1.34),
+  "boss.drowned_abbess": () => entry(acts(humanoid({ head: "veil", torso: "robe", skirt: "gown", cape: "full", arms: "cloth", weapon: "censer", swing: "cast" }), "regal", "kneel"), "drowned", 1.36),
+  "boss.hollow_father": () => entry(acts(humanoid({ head: "cowl", torso: "hollow", skirt: "gown", cape: "mantle", arms: "cloth", weapon: "sceptre", offhand: "charm", swing: "cast", bulk: 1.2 }), "drift", "kneel"), "spectral", 1.42),
+  // Age 2: a bell-ringer with a bronze bell for a helm and a hammer to ring it.
+  "boss.bellwright": () => entry(acts(humanoid({ head: "bell", torso: "robe", skirt: "gown", cape: "mantle", arms: "armour", weapon: "bellhammer", swing: "chop", bulk: 1.35 }), "heavy", "kneel"), "royal", 1.4),
+  // Age 3: a cantor in ash, censer swinging, hymnal open.
+  "boss.ashen_cantor": () => entry(acts(humanoid({ head: "cowl", torso: "robe", skirt: "shroud", cape: "rags", arms: "cloth", weapon: "censer", offhand: "book", swing: "cast", bulk: 1.25, hunch: 10 }), "caster", "kneel"), "rot", 1.4),
+  // Age 4: a gravedigger with spade and lantern.
+  "boss.gravedigger": () => entry(acts(humanoid({ head: "hat", torso: "leather", skirt: "tatters", arms: "flesh", legs: "leather", weapon: "spade", offhand: "lantern", swing: "chop", bulk: 1.4, hunch: 18, stride: 8 }), "heavy", "kneel"), "rot", 1.3),
+  // Age 5: the first heir, crowned in light, still wearing the heirloom.
+  "boss.first_bearer": () => entry(acts(humanoid({ head: "crownHelm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "greatsword", pauldron: true, emblem: true, swing: "chop", bulk: 1.3 }), "regal", "kneel"), "spectral", 1.45),
+  "boss.heart_of_crypt": () => entry(acts(heart(), "drift", "dissolve"), "royal", 1.34)
 };
 
 const cache = new Map<string, FigureEntry>();
