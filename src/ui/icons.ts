@@ -9,6 +9,12 @@ const PATHS: Record<string, string> = {
   firstblood: "M14 1L4 13h6l-2 10 12-14h-7z",
   // An executioner's axe on a slanted haft, so it cannot read as a letter.
   headsman: "M2 20.500l12-12 1.500 1.500-12 12zM12 4.500c3-3.500 8.500-3 10.500 1.500 1.500 3.500-.500 8-4 9.500.500-2.500-.500-5-2.500-7s-4.500-3-7-2.500z",
+  // an empty arched frame
+  young: "M12 2c4.400 0 8 3.600 8 8v12H4V10c0-4.400 3.600-8 8-8zm0 3a5 5 0 0 0-5 5v9h10v-9a5 5 0 0 0-5-5z",
+  // three panes stacked, each deeper than the last
+  kindred: "M12 1l5 5-5 5-5-5zm-6 8l5 5-5 5-5-5zm12 0l5 5-5 5-5-5zM12 17l3 3-3 3-3-3z",
+  // a halo above a lead came
+  saint: "M12 1c5 0 9 1.800 9 4s-4 4-9 4-9-1.800-9-4 4-4 9-4zm0 2.200c-3.800 0-6.500 1-6.500 1.800S8.200 6.800 12 6.800s6.500-1 6.500-1.800S15.800 3.200 12 3.200zM10 11h4v12h-4z",
   flurry: "M3 4l8 8-8 8v-5l3-3-3-3zm9 0l9 8-9 8v-5l4-3-4-3z",
   crown: "M3 17l1-11 5 5 3-8 3 8 5-5 1 11zm0 2h18v3H3z",
   tear: "M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zm0 4c2.500 4 4.500 6 4.500 8.500a4.500 4.500 0 0 1-9 0C7.500 11 9.500 9 12 5z",

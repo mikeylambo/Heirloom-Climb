@@ -2,7 +2,7 @@ import { FOES, bossAt, feared, fearedIn, floorScale, isBossFloor } from "./foes"
 import { CLASSES, PASSIVE, critChance, critMult, curseOdds, heroStats } from "./heroes";
 import { VETERAN, addBossKills, dulled } from "./ages";
 import { paneOf, stealable } from "./heirloom";
-import { PANES, POWER, PRICE } from "./panes";
+import { PANES, POWER, PRICE, SAINT_SHIELD } from "./panes";
 import type { SeededRng } from "./rng";
 import type { CombatEvent, Combatant, Door, House, PaneId, Run, Stats } from "./types";
 
@@ -26,6 +26,8 @@ export interface Battle {
   tearUsed: boolean;
   deathlessUsed: boolean;
   struck: Set<string>;
+  /** Curse bites Saint's Lead can still take this fight. */
+  saintLeft: number;
 }
 
 type Events = CombatEvent[];
@@ -134,15 +136,27 @@ export function createBattle(house: House, run: Run, door: Door, rng: SeededRng)
     wardLeft: ward ? POWER.ward(ward, run.heir.classId) : 0,
     tearUsed: false,
     deathlessUsed: false,
+    saintLeft: 0,
     struck: new Set()
   };
   const banner =
     door.role === "boss" ? FOES[door.foes[0]!].name : door.theft ? `${door.theft.foeName} holds ${PANES[door.theft.pane.id].name}` : undefined;
   events.push({ type: "battle.start", banner });
 
+  // Panes that read the window settle what they give before the first blow.
+  const kindred = tierOf(house, "kindred");
+  const deepened = house.heirloom.panes.reduce((n, p) => n + (p.id === "kindred" ? 0 : p.tier - 1), 0);
+  if (kindred && deepened) {
+    hero.shield += Math.round(hero.maxHp * POWER.kindred(kindred) * deepened);
+    events.push({ type: "pane", pane: "kindred" });
+  }
+  const saint = tierOf(house, "saint");
+  if (saint) battle.saintLeft = POWER.saint(saint);
+  if (tierOf(house, "young") && shallowPanes(house)) events.push({ type: "pane", pane: "young" });
+
   const deathless = tierOf(house, "deathless");
   // Deathless collects only after it has saved someone: the fight after it rises may start wounded.
-  if (deathless && run.debt && rng.chance(curseOdds(stats.lck, run.heir.classId))) {
+  if (deathless && run.debt && rng.chance(curseOdds(stats.lck, run.heir.classId)) && !saintTakes(battle, events)) {
     hero.hp = Math.max(1, hero.hp - Math.round(hero.maxHp * PRICE.deathless(deathless)));
     events.push({ type: "pane", pane: "deathless", bite: true });
   }
@@ -150,10 +164,22 @@ export function createBattle(house: House, run: Run, door: Door, rng: SeededRng)
   return { battle, events };
 }
 
+/** Other panes still at their first tier: Young Glass runs on breadth, Kindred on depth. */
+const shallowPanes = (house: House): number => house.heirloom.panes.filter((p) => p.id !== "young" && p.tier === 1).length;
+
+/** Saint's Lead takes a curse's bite in the heir's place, while it has bites left this fight. */
+function saintTakes(battle: Battle, events: Events): boolean {
+  if (battle.saintLeft <= 0) return false;
+  battle.saintLeft -= 1;
+  battle.hero.shield += Math.round(battle.hero.maxHp * SAINT_SHIELD);
+  events.push({ type: "pane", pane: "saint" });
+  return true;
+}
+
 function heal(battle: Battle, house: House, run: Run, amount: number, rng: SeededRng, events: Events): void {
   const hero = battle.hero;
   if (!hero.alive || amount < 1 || hero.hp >= hero.maxHp) return;
-  if (tierOf(house, "pyre") && rng.chance(curseOdds(battle.stats.lck, run.heir.classId))) {
+  if (tierOf(house, "pyre") && rng.chance(curseOdds(battle.stats.lck, run.heir.classId)) && !saintTakes(battle, events)) {
     events.push({ type: "pane", pane: "pyre", bite: true });
     return;
   }
@@ -209,6 +235,8 @@ function heroSpeed(battle: Battle, house: House, run: Run): number {
   if (frenzy) mult += POWER.frenzy(frenzy);
   const heart = tierOf(house, "heart");
   if (heart) mult += POWER.heart(heart);
+  const young = tierOf(house, "young");
+  if (young) mult += POWER.young(young) * shallowPanes(house);
   return hero.spd * mult;
 }
 
@@ -308,7 +336,7 @@ function strikeHero(
   }
   let dmg = run.heir.classId === "oathknight" ? raw * (1 - PASSIVE.guard) : raw;
   const frenzy = tierOf(house, "frenzy");
-  if (frenzy && rng.chance(curseOdds(battle.stats.lck, run.heir.classId))) {
+  if (frenzy && rng.chance(curseOdds(battle.stats.lck, run.heir.classId)) && !saintTakes(battle, events)) {
     dmg *= 1 + PRICE.frenzy(frenzy);
     events.push({ type: "pane", pane: "frenzy", bite: true });
   }
@@ -346,7 +374,7 @@ function heroTurn(battle: Battle, house: House, run: Run, rng: SeededRng, events
     }
   }
   const thirst = tierOf(house, "thirst");
-  if (thirst && battle.hero.alive && battle.enemies.some((e) => e.alive) && rng.chance(curseOdds(battle.stats.lck, run.heir.classId))) {
+  if (thirst && battle.hero.alive && battle.enemies.some((e) => e.alive) && rng.chance(curseOdds(battle.stats.lck, run.heir.classId)) && !saintTakes(battle, events)) {
     const bite = Math.max(1, Math.round(battle.hero.maxHp * PRICE.thirst(thirst)));
     events.push({ type: "pane", pane: "thirst", bite: true });
     events.push({ type: "dot", targetId: "hero", damage: bite, kind: "bite" });

@@ -893,6 +893,19 @@ export class GlassStage implements Stage {
       case "heart":
         for (let i = 0; i < 2; i++) this.mark(ring(0.4, 0.48), color, heroAt, 0, 0.3, 1.4, 0, false, 0, i * 0.22);
         break;
+      case "young":
+        // the shallow panes show as light frames around the heir
+        for (let i = 0; i < 3; i++) this.mark(ring(0.32, 0.38, 4), color, heroAt.clone().add(new THREE.Vector3((i - 1) * 0.55, 0.9, 0)), Math.PI / 4, 0.45, 0.3, 0, false, 0, i * 0.08);
+        break;
+      case "kindred":
+        // deepened panes lend a shield: stacked plates settle over the heir
+        for (let i = 0; i < 3; i++) this.mark(ring(0.7 - i * 0.12, 0.78 - i * 0.12, 6), color, heroAt, Math.PI / 6, 0.5, 0.1, 0, false, -0.4, i * 0.1);
+        break;
+      case "saint":
+        // a halo comes down and takes the bite
+        this.mark(ring(0.42, 0.5), color, heroAt.clone().add(new THREE.Vector3(0, 1.1, 0)), 0, 0.4, 0.2, 0, false, -1.4);
+        this.mark(ring(0.6, 0.66), "#ff425e", heroAt, 0, 0.3, -0.8, 0, false, 0, 0.12);
+        break;
       case "deathless":
         // a pale column: the heir rises
         this.mark(new THREE.PlaneGeometry(0.9, 3.2), color, feet(hero).add(new THREE.Vector3(0, 1.6, 0.3)), 0, 0.9, 0.2, 0, false, 0.4).userData.peak = 0.4;

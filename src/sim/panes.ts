@@ -23,6 +23,10 @@ export const PANES: Record<PaneId, PaneDef> = {
   firstblood: def("firstblood", "forged", "First Blood", "Your first blow on each foe hits harder."),
   headsman: def("headsman", "forged", "Headsman", "Hits wounded foes far harder."),
   flurry: def("flurry", "forged", "Flurry", "Every third strike lands twice."),
+  // Panes that read the window: they are only as good as what is around them.
+  young: def("young", "forged", "Young Glass", "Faster for every pane not yet deepened."),
+  kindred: def("kindred", "forged", "Kindred", "Deepened panes shield you each fight."),
+  saint: def("saint", "forged", "Saint's Lead", "Takes the first curse bites each fight."),
   crown: def("crown", "earned", "Bone Crown", "Each kill raises a shield."),
   tear: def("tear", "earned", "Abbess's Tear", "Once a fight, recover from near death."),
   hollow: def("hollow", "earned", "Hollow Eye", "Ignore armour. Foes cannot heal."),
@@ -49,6 +53,9 @@ export const POWER = {
   firstblood: (t: number) => 1.05 * depth(t),
   headsman: (t: number) => 0.85 * depth(t),
   flurry: (t: number) => 0.8 * depth(t),
+  young: (t: number) => 0.095 * depth(t),
+  kindred: (t: number) => 0.025 * depth(t),
+  saint: (t: number) => 2 * t,
   crown: (t: number) => 0.5 * depth(t),
   tear: (t: number) => 0.55 * depth(t),
   hollow: (t: number) => 0.15 * depth(t),
@@ -58,6 +65,9 @@ export const POWER = {
   pyre: (t: number) => 0.2 * depth(t),
   deathless: (t: number) => 0.6 * depth(t)
 } as const;
+
+/** Saint's Lead: the share of health each bite it takes turns into a shield. */
+export const SAINT_SHIELD = 0.1;
 
 /** What each curse takes when its price lands. */
 export const PRICE = {
@@ -80,6 +90,9 @@ export function paneDetail(pane: Pane, classId?: ClassId): string {
     case "firstblood": return `First blow +${pct(POWER.firstblood(t))}.`;
     case "headsman": return `+${pct(POWER.headsman(t))} to foes below 40%.`;
     case "flurry": return `Extra strike for ${pct(POWER.flurry(t))}.`;
+    case "young": return `+${pct(POWER.young(t))} speed per other pane still at tier I.`;
+    case "kindred": return `Shield of ${pct(POWER.kindred(t))} health per tier deepened in the other panes.`;
+    case "saint": return `Takes ${POWER.saint(t)} curse bites each fight; each one taken shields ${pct(SAINT_SHIELD)} health.`;
     case "crown": return `Shield of ${pct(POWER.crown(t))} health per kill.`;
     case "tear": return `Below 30%, heals ${pct(POWER.tear(t))}.`;
     case "hollow": return `Also +${pct(POWER.hollow(t))} damage.`;

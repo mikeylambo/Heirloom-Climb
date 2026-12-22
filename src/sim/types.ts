@@ -7,6 +7,7 @@ export type PaneKind = "forged" | "earned" | "cursed";
 
 export type PaneId =
   | "keen" | "barbed" | "leech" | "ward" | "cleave" | "firstblood" | "headsman" | "flurry"
+  | "young" | "kindred" | "saint"
   | "crown" | "tear" | "hollow" | "heart"
   | "thirst" | "frenzy" | "pyre" | "deathless";
 
