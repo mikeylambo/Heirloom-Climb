@@ -373,6 +373,10 @@ svg.leading { position: absolute; inset: 0; width: 100%; height: 100%; overflow:
 .fx-rise { --fx: fx-rise; } .fx-fall { --fx: fx-fall; } .fx-blink { --fx: fx-blink; } .fx-beat { --fx: fx-beat; }
 .fx-gulp { --fx: fx-gulp; } .fx-shiver { --fx: fx-shiver; } .fx-flare { --fx: fx-flare; } .fx-rise-slow { --fx: fx-rise-slow; }
 .fx-bite { --fx: fx-shiver; }
+.fx-gap { --fx: fx-gap; } .fx-stack { --fx: fx-stack; } .fx-halo { --fx: fx-halo; }
+@keyframes fx-gap { 0% { transform: scale(1.3); opacity: 0; } 50% { transform: scale(0.9); opacity: 1; } 100% { transform: none; } }
+@keyframes fx-stack { 0% { transform: translateY(18px) scaleY(0.4); } 60% { transform: translateY(-4px) scaleY(1.1); } 100% { transform: none; } }
+@keyframes fx-halo { 0% { transform: translateY(-26px) rotate(-20deg); opacity: 0; } 100% { transform: none; opacity: 1; } }
 @keyframes fx-slash { from { transform: translate(-30px, -20px) rotate(-40deg); } to { transform: none; } }
 @keyframes fx-spike { 0% { transform: scale(0.2) rotate(0); } 60% { transform: scale(1.4) rotate(45deg); } 100% { transform: scale(1) rotate(45deg); } }
 @keyframes fx-drip { from { transform: translateY(-24px) scaleY(1.6); } to { transform: none; } }

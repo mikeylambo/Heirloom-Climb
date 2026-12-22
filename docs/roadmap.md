@@ -298,3 +298,16 @@ Mike's call before the next playtest: the cast should look better, then move bet
   Cleave a thread and an arc into every other foe, Headsman a bar dropping, Leech a red thread back to the heir, Ward a six-sided shield,
   Tear a falling drop, Deathless a pale column, and so on. A curse biting closes a red ring on the heir. Heirloom rule: reads the window.
 - **Less glow.** The hit flash on the struck figure, the screen-wide colour flash and the bloom flare were cut again after Mike's look at the preview.
+
+## Panes that read the window (built, `claude/window-panes`)
+
+Second tier of panes from M4: each is only as good as what is around it in the window.
+
+- **Young Glass** (forged): faster for every other pane still at tier I. Breadth.
+- **Kindred** (forged): a shield at the start of each fight, per tier deepened in the other panes. Depth.
+- **Saint's Lead** (forged): takes the first curse bites each fight (2 per tier), and each bite it takes becomes a shield. Reads the curses.
+- Each has its own icon, motion, voice and stage effect, and fires at the start of a fight so the window says what it gave.
+- Measured with `tuning/variety.ts 120 9000 one`: busiest pane 49%, quietest 9% (goal ≤50 / ≥8). Young Glass 13%, Kindred 9%, Saint's Lead 18%.
+- Cost: eleven forged panes now share three forge slots, so each favourite shows up less. `tuning/classes.ts 80`: deaths per house
+  2.86/3.61/3.44 → 3.10/3.88/3.86, median heirs 4/4/4 → 4/5/5. Free picks unchanged (Oathknight ~70%). In floor-1 climbs the Oathknight now
+  breaks the curse 63 times of 120 (was 36). Thoughtful play still wins every house; the balance test passes. Worth a playtest before more tuning.
