@@ -183,7 +183,7 @@ Not tested by a person: whether dulling feels fair at Age 2-4; the first thing t
 - **Pacing:** fight speed is remembered and defaults to 2x; the pause after a fight and the forge flash shrink with speed.
 - **Run log** now also notes where the heir began, which heir of its age it was, and the stake.
 - **Pane memory depth:** a pane etched with three bosses (`VETERAN`) fires a tier deeper against any boss.
-- Not done: age-start grind check (how long the re-climb takes a thoughtful player), pace of the early floors.
+- Age-start grind and early-floor pace: measured in the motion pass (`tuning/pace.ts`).
 
 ## M4. Depth for a 15-30 hour game
 
@@ -266,3 +266,35 @@ Mike's call before the next playtest: the cast should look better, then move bet
 - Heirloom rule: the emblem and the fall read the heirloom; the rest is presentation of existing actors.
 - Not tested by a person: whether the new figures read at fight speed on a phone, and whether the longer end-of-fight holds feel slow.
 - Painted alternative: `painted-test-prompts.md` in the project files has prompts for a side-by-side test.
+
+## Motion pass (built, `claude/motion-pass`)
+
+- **Contact frame.** The sim deals a blow at once; the controller now starts the swing and lets everything the blow causes (number, sound, panes,
+  deaths) land `CONTACT` (0.14 s) later, when the lunge arrives. Order is kept behind a blow in the air; the fight's end waits for it.
+- **Footwork and weight.** Every attack: a coil, a step in that plants on contact, a held follow-through, a step back. A light blow flinches, a heavy one
+  staggers back a step, a crit knocks a foe down (a boss only staggers).
+- **Signature attacks:** Oathknight two-handed cleave, Reaver axe then dagger, Hexblade charm then blade, Duelist deep lunge, Templar shield and mace.
+  A boss special is a leaping slam (casters rise and bring both arms down).
+- **Boss entrances:** a boss drops onto its mark when the fight opens, with dust (Ink) or shards (Glass) and a jolt.
+- **Clarity:** a dim halo behind each Glass figure and a stronger rim light keep it off the lit windows; the colour split on hits is a third of the default;
+  attackers stop a little farther off and the Ink hit tint is lighter, so two figures no longer merge.
+- **Pace check:** `tuning/pace.ts` (numbers in `docs/PLAYTEST.md`). Early floors run 2.5 s a fight at 2x; a full re-climb is about 20 fights.
+- Heirloom rule: presentation of existing actors and blows; no new system.
+
+## Playtest 1 fixes (built, on `claude/motion-pass`)
+
+- **Glass is the look.** The Cut ink style (flat cut-paper comic: hard offset shadows, a diagonal stripe, a limited palette) is gone from the menus and HUD.
+  It stays only as the fallback for a device without WebGL. The full two-style version is kept on the `archive/cut-ink` branch for another game.
+  This also ends the style-switch bug where a dead foe stood up and died again.
+- **Damage numbers** climb above any number still readable at the same spot instead of landing on it.
+- **The fallen heir.** The heir goes down where it stands and stays down; the hall drains of colour, the edges close in, the title fades up.
+- **Ranged foes.** Bone archers draw and loose an arrow; casters (the siren, the casting bosses) throw a bolt. They stand their ground. Arrows and bolts land on the contact frame.
+- **Pane record.** Each pane notes how often it fired (or bit) this climb, shown when inspected and on a new list of candidates when breaking one
+  or lifting a curse, so a pane can be judged without hovering the window.
+- **Impact effects.** Each blow lands the way its weapon does (`hitKind` in `rig.ts`): a crescent for blades, a floor ring and dust for maces and clubs,
+  a streak through for thrusts, three rakes for claws, splinters for arrows, a burst of the caster's own light for bolts. Crits add a four-point star,
+  kills ring out in the fallen one's colour (wider for bosses). The shell's generic white impact burst and most of the hit bloom are off; they hid the figures.
+- **Panes on the stage.** Every pane shows itself in the fight when it fires, in its own colour and shape: Keen a crossing cut, Flurry twin cuts,
+  Cleave a thread and an arc into every other foe, Headsman a bar dropping, Leech a red thread back to the heir, Ward a six-sided shield,
+  Tear a falling drop, Deathless a pale column, and so on. A curse biting closes a red ring on the heir. Heirloom rule: reads the window.
+- **Less glow.** The hit flash on the struck figure, the screen-wide colour flash and the bloom flare were cut again after Mike's look at the preview.

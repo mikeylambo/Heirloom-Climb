@@ -394,3 +394,21 @@ svg.leading { position: absolute; inset: 0; width: 100%; height: 100%; overflow:
 /* The run log is plain text to select and paste. */
 .panel--log { width: min(46rem, 92vw); }
 .log { width: 100%; min-height: 16rem; max-height: 60vh; resize: none; background: var(--black); color: var(--bone); border: 1px solid currentColor; padding: 0.6rem; font: 0.8rem/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow: auto; }
+
+/* the fallen heir: the hall dims, colour drains, the edges close in */
+:root[data-mourning] canvas.stage { filter: saturate(0.35) brightness(0.75); transition: filter 1.6s ease-out; }
+:root[data-mourning] #ui::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse 70% 65% at 50% 58%, rgba(6, 3, 10, 0) 20%, rgba(6, 3, 10, 0.92) 100%), rgba(10, 3, 8, 0.35);
+  animation: mourn-in 1.6s ease-out both;
+}
+:root[data-mourning] .column .heading { color: #e8d9c4; letter-spacing: 0.02em; animation: mourn-title 2.2s ease-out both; }
+:root[data-mourning] .column > :not(.head) { animation: mourn-in 1s 1.1s ease-out both; }
+@keyframes mourn-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mourn-title { 0% { opacity: 0; transform: translateY(8px); filter: blur(6px); } 60% { opacity: 1; filter: none; } 100% { opacity: 1; transform: none; } }
+
+.record { margin: 2px 0 0; font-size: 0.82em; color: var(--gold, #ffd23f); opacity: 0.9; }
+.list--compact { gap: calc(var(--u) * 6); }
+.list--compact .card--choice { padding-block: calc(var(--u) * 4); min-height: 0; }
+.list--compact .card--choice .gem { transform: scale(0.8); }
+.list--compact .card--choice .record { margin: 0; }

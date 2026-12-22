@@ -36,19 +36,27 @@ export interface Figure {
   /** Hovers instead of standing. */
   floats: boolean;
   /** Which attack motion suits the silhouette. */
-  swing: "chop" | "thrust" | "claw" | "cast";
+  swing: "chop" | "thrust" | "claw" | "cast" | "shoot";
+  /** What it holds, so a blow can land the way that weapon lands. */
+  weapon?: string;
   /** How it stands between blows. */
   idle?: IdleStyle;
   /** How it dies. */
   death?: DeathStyle;
+  /** An heir's own attack; foes use `swing`. */
+  signature?: Signature;
 }
+
+/** cleave: a great two-handed arc. combo: axe, then dagger. hex: the charm first, then the blade.
+ * lunge: a deep fencer's lunge. smite: shield forward, mace down. */
+export type Signature = "cleave" | "combo" | "hex" | "lunge" | "smite";
 
 export type IdleStyle = "stately" | "nimble" | "feral" | "rattle" | "heavy" | "drift" | "regal" | "caster";
 /** topple: knees go, falls back. crumble: bones drop apart. dissolve: rises and thins. kneel: drops to a knee and
  * bows (bosses, who are spared the floor). fall: an heir's death, to a knee and then down onto the heirloom. */
 export type DeathStyle = "topple" | "crumble" | "dissolve" | "kneel" | "fall";
 
-export type Clip = "idle" | "attack" | "hit" | "windup" | "victory" | "death";
+export type Clip = "idle" | "attack" | "special" | "hit" | "stagger" | "knockdown" | "entrance" | "windup" | "victory" | "death";
 
 export interface PartPose {
   rot: number;
@@ -78,12 +86,40 @@ function keys(t: number, frames: [number, number][]): number {
 
 export const CLIP_SECONDS: Record<Clip, number> = {
   idle: 0,
-  attack: 0.52,
+  attack: 0.56,
+  special: 0.8,
   hit: 0.34,
+  stagger: 0.5,
+  knockdown: 0.9,
+  entrance: 1.0,
   windup: 0,
   victory: 0,
   death: 0
 };
+
+/** How a blow lands, read from the weapon that dealt it. */
+export type HitKind = "slash" | "crush" | "pierce" | "claw" | "arrow" | "bolt";
+
+const CRUSHERS = new Set(["mace", "bellhammer", "anchor", "spade", "sceptre", "bone", "censer"]);
+
+export function hitKind(figure: Figure): HitKind {
+  if (figure.swing === "shoot") return "arrow";
+  if (figure.swing === "cast") return "bolt";
+  if (figure.swing === "claw" || figure.weapon === "claws") return "claw";
+  if (figure.swing === "thrust" || figure.signature === "lunge" || figure.weapon === "rapier") return "pierce";
+  if (figure.weapon && CRUSHERS.has(figure.weapon)) return "crush";
+  return "slash";
+}
+
+/** Bows loose arrows and casters throw bolts; they stand their ground instead of lunging. */
+export function rangedKind(figure: Figure): "arrow" | "bolt" | null {
+  return figure.swing === "shoot" ? "arrow" : figure.swing === "cast" ? "bolt" : null;
+}
+
+/** Seconds into an attack when the blow lands: the lunge arrives and the target reacts. */
+export const CONTACT = 0.14;
+/** Seconds into a boss entrance when it lands on its mark. */
+export const LANDING = 0.32;
 
 /** Seconds a fallen foe stays on the floor before it goes (an heir stays). */
 export const DEATH_HOLD = 1.15;
@@ -124,6 +160,33 @@ export function rootPose(figure: Figure, clip: Clip, t: number, wall: number, st
       }
     }
   }
+  switch (clip) {
+    case "attack": {
+      if (rangedKind(figure)) return { rot: keys(t, [[0, 0], [0.05, -0.05], [CONTACT, 0.03], [0.56, 0]]), dx: 0, dy: 0 };
+      // a hop into the step, a squash as the blow lands, a lean that follows the swing
+      const deep = figure.signature === "lunge" ? 18 : 0;
+      return {
+        rot: keys(t, [[0, 0], [0.05, -0.04], [CONTACT, 0.07], [0.3, 0.05], [0.56, 0]]),
+        dx: 0,
+        dy: keys(t, [[0, 0], [0.05, 4], [0.1, -10], [CONTACT, 6 + deep], [0.22, 2 + deep], [0.56, 0]])
+      };
+    }
+    case "special":
+      return {
+        rot: keys(t, [[0, 0], [0.07, -0.08], [CONTACT, 0.12], [0.45, 0.06], [0.8, 0]]),
+        dx: 0,
+        dy: figure.swing === "cast" || figure.floats ? keys(t, [[0, 0], [0.07, -18], [CONTACT, 4], [0.8, 0]]) : keys(t, [[0, 0], [0.07, -52], [CONTACT, 12], [0.22, 0], [0.8, 0]])
+      };
+    case "stagger":
+      return { rot: keys(t, [[0, 0], [0.08, -0.12], [0.5, 0]]), dx: keys(t, [[0, 0], [0.1, -16], [0.5, -4]]), dy: 0 };
+    case "knockdown":
+      return about(keys(t, [[0, 0], [0.12, -0.55], [0.2, -0.48], [0.55, -0.5], [0.9, 0]]), keys(t, [[0, 0], [0.12, -26], [0.9, 0]]), keys(t, [[0, 0], [0.12, 34], [0.55, 30], [0.9, 0]]), 0);
+    case "entrance":
+      // drops onto its mark from above and takes the landing in its knees
+      return { rot: 0, dx: 0, dy: keys(t, [[0, -560], [LANDING, 0], [0.38, 14], [0.5, 0]]) };
+    default:
+      break;
+  }
   if (still || clip !== "idle") return { rot: 0, dx: 0, dy: 0 };
   switch (figure.idle) {
     case "nimble":
@@ -161,27 +224,47 @@ export function poseFigure(figure: Figure, clip: Clip, t: number, wall: number, 
   }
 
   if (clip === "attack") {
-    const strikeArm = {
-      chop: keys(t, [[0, 0], [0.16, -2.5], [0.27, -0.55], [0.4, -0.4], [0.52, 0]]),
-      thrust: keys(t, [[0, 0], [0.16, 0.55], [0.26, -1.25], [0.4, -1.1], [0.52, 0]]),
-      claw: keys(t, [[0, 0], [0.16, -2.1], [0.28, -0.3], [0.52, 0]]),
-      cast: keys(t, [[0, 0], [0.2, -1.5], [0.3, -1.9], [0.52, 0]])
-    }[figure.swing];
-    add("armFU", strikeArm);
-    add("armFF", figure.swing === "thrust" ? keys(t, [[0, 0], [0.16, -0.9], [0.26, 0.2], [0.52, 0]]) : strikeArm * 0.2);
-    add("torso", keys(t, [[0, 0], [0.16, -0.12], [0.27, 0.24], [0.52, 0]]));
-    add("head", keys(t, [[0, 0], [0.27, -0.12], [0.52, 0]]));
-    add("armBU", keys(t, [[0, 0], [0.27, 0.9], [0.52, 0]]));
-    add("legFT", keys(t, [[0, 0], [0.24, -0.45], [0.4, -0.35], [0.52, 0]]));
-    add("legFS", keys(t, [[0, 0], [0.24, 0.35], [0.52, 0]]));
-    add("legBT", keys(t, [[0, 0], [0.24, 0.3], [0.52, 0]]));
-    add("cape", keys(t, [[0, 0], [0.24, 0.28], [0.52, 0]]));
+    attackPose(figure, t, add);
+  } else if (clip === "special") {
+    specialPose(figure, t, add);
   } else if (clip === "hit") {
     add("torso", keys(t, [[0, 0], [0.07, -0.3], [0.34, 0]]));
     add("head", keys(t, [[0, 0], [0.09, -0.35], [0.34, 0]]));
     add("armFU", keys(t, [[0, 0], [0.09, 0.55], [0.34, 0]]));
     add("armBU", keys(t, [[0, 0], [0.09, 0.6], [0.34, 0]]));
     add("cape", keys(t, [[0, 0], [0.1, -0.2], [0.34, 0]]));
+  } else if (clip === "stagger") {
+    // a heavy blow: the body folds back and a foot steps back to catch it
+    add("torso", keys(t, [[0, 0], [0.08, -0.45], [0.5, 0]]));
+    add("head", keys(t, [[0, 0], [0.1, -0.5], [0.5, 0]]));
+    add("armFU", keys(t, [[0, 0], [0.1, 0.8], [0.5, 0]]));
+    add("armBU", keys(t, [[0, 0], [0.1, -0.9], [0.5, 0]]));
+    add("legFT", keys(t, [[0, 0], [0.1, 0.35], [0.5, 0]]));
+    add("legBT", keys(t, [[0, 0], [0.1, -0.25], [0.5, 0]]));
+    add("legBS", keys(t, [[0, 0], [0.1, 0.3], [0.5, 0]]));
+    add("cape", keys(t, [[0, 0], [0.1, -0.35], [0.5, 0]]));
+  } else if (clip === "knockdown") {
+    // a critical blow takes the legs out; down on the seat, then back up
+    add("legFT", keys(t, [[0, 0], [0.12, -1.3], [0.55, -1.3], [0.9, 0]]));
+    add("legFS", keys(t, [[0, 0], [0.12, 1.4], [0.55, 1.4], [0.9, 0]]));
+    add("legBT", keys(t, [[0, 0], [0.12, -0.9], [0.55, -0.9], [0.9, 0]]));
+    add("legBS", keys(t, [[0, 0], [0.12, 1.5], [0.55, 1.5], [0.9, 0]]));
+    add("torso", keys(t, [[0, 0], [0.12, 0.35], [0.55, 0.3], [0.9, 0]]));
+    add("head", keys(t, [[0, 0], [0.1, -0.5], [0.3, 0.2], [0.9, 0]]));
+    add("armFU", keys(t, [[0, 0], [0.12, -1.2], [0.55, -0.4], [0.9, 0]]));
+    add("armBU", keys(t, [[0, 0], [0.12, 0.6], [0.55, 0.9], [0.9, 0]]));
+    add("cape", keys(t, [[0, 0], [0.15, 0.6], [0.9, 0]]));
+  } else if (clip === "entrance") {
+    // arms flung out on the way down, knees take the landing, then it rises to full height
+    add("armFU", keys(t, [[0, -1.4], [LANDING, -0.6], [0.45, 0.2], [1.0, 0]]));
+    add("armBU", keys(t, [[0, -1.2], [LANDING, -0.5], [0.45, 0.3], [1.0, 0]]));
+    add("legFT", keys(t, [[0, -0.3], [LANDING, -0.2], [0.4, -0.7], [1.0, 0]]));
+    add("legFS", keys(t, [[0, 0.4], [LANDING, 0.2], [0.4, 1.0], [1.0, 0]]));
+    add("legBT", keys(t, [[0, 0.2], [LANDING, 0.1], [0.4, -0.4], [1.0, 0]]));
+    add("legBS", keys(t, [[0, 0.2], [LANDING, 0.2], [0.4, 0.9], [1.0, 0]]));
+    add("torso", keys(t, [[0, -0.1], [LANDING, 0], [0.4, 0.35], [0.7, 0.1], [1.0, 0]]));
+    add("head", keys(t, [[0, -0.3], [0.4, 0.25], [0.75, -0.15], [1.0, 0]]));
+    add("cape", keys(t, [[0, -0.9], [LANDING, -0.4], [0.5, 0.4], [1.0, 0]]));
   } else if (clip === "windup") {
     const shake = still ? 0 : Math.sin(wall * 38) * 0.035;
     add("armFU", -2.2 + shake);
@@ -331,4 +414,130 @@ function deathPose(figure: Figure, t: number, add: Add): void {
   add("weapon", keys(t, [[0, 0], [0.22, 0.2], [0.4, 1.3], [0.75, 1.3], [1.05, 2.3]]), keys(t, [[0, 0], [0.4, 60]]), keys(t, [[0, 0], [0.4, 80], [0.75, 80], [1.05, 20]]));
   add("armBU", keys(t, [[0, 0], [0.35, -1.0], [1.05, -0.9]]));
   add("armBF", keys(t, [[0, 0], [0.35, -1.75], [1.05, -1.6]]));
+}
+
+/**
+ * One blow in four beats: a snap of anticipation, the strike landing at CONTACT, a held follow-through,
+ * and the recovery. The legs step in with the lunge and plant on contact.
+ */
+function attackPose(figure: Figure, t: number, add: Add): void {
+  const C = CONTACT;
+  const style = figure.signature ?? figure.swing;
+  if (style === "shoot") {
+    // the bow comes up and the string hand draws back to the jaw, then lets go
+    add("armFU", keys(t, [[0, 0], [0.04, -1.55], [0.4, -1.5], [0.56, 0]]));
+    add("armFF", keys(t, [[0, 0], [0.04, -0.1], [0.56, 0]]));
+    add("armBU", keys(t, [[0, 0], [0.04, -1.4], [0.05, -1.1], [0.3, -1.0], [0.56, 0]]));
+    add("armBF", keys(t, [[0, 0], [0.04, -2.2], [0.05, -0.6], [0.56, 0]]));
+    add("torso", keys(t, [[0, 0], [0.04, -0.1], [0.06, -0.04], [0.56, 0]]));
+    add("head", keys(t, [[0, 0], [0.04, 0.1], [0.56, 0]]));
+    add("legFT", keys(t, [[0, 0], [0.04, -0.2], [0.56, 0]]));
+    add("legBT", keys(t, [[0, 0], [0.04, 0.2], [0.56, 0]]));
+    return;
+  }
+  if (style === "cast") {
+    // stand and throw: the free hand thrusts out as the bolt leaves
+    add("armFU", keys(t, [[0, 0], [0.05, -2.3], [0.09, -1.4], [0.3, -1.45], [0.56, 0]]));
+    add("armFF", keys(t, [[0, 0], [0.05, -0.6], [0.09, 0.1], [0.56, 0]]));
+    add("armBU", keys(t, [[0, 0], [0.05, -1.8], [0.09, -1.5], [0.3, -1.3], [0.56, 0]]));
+    add("torso", keys(t, [[0, 0], [0.05, -0.2], [0.09, 0.2], [0.56, 0]]));
+    add("head", keys(t, [[0, 0], [0.05, -0.15], [0.09, 0.1], [0.56, 0]]));
+    add("cape", keys(t, [[0, 0], [0.09, 0.4], [0.56, 0]]));
+    return;
+  }
+  // footwork shared by every attack: step in, plant, step back
+  add("legFT", keys(t, [[0, 0], [0.05, 0.15], [0.1, -0.6], [C, -0.45], [0.3, -0.4], [0.56, 0]]));
+  add("legFS", keys(t, [[0, 0], [0.1, 0.6], [C, 0.35], [0.56, 0]]));
+  add("legBT", keys(t, [[0, 0], [0.05, -0.15], [C, 0.35], [0.3, 0.3], [0.56, 0]]));
+  add("legBS", keys(t, [[0, 0], [0.1, 0.4], [C, 0.15], [0.56, 0]]));
+  add("cape", keys(t, [[0, 0], [0.06, -0.15], [C, 0.4], [0.35, 0.25], [0.56, 0]]));
+  add("head", keys(t, [[0, 0], [0.05, -0.08], [C, 0.06], [0.56, 0]]));
+  switch (style) {
+    case "cleave":
+      add("armFU", keys(t, [[0, 0], [0.06, -2.9], [C, -1.25], [0.3, -0.25], [0.56, 0]]));
+      add("armFF", keys(t, [[0, 0], [0.06, -0.5], [C, 0.1], [0.56, 0]]));
+      add("armBU", keys(t, [[0, 0], [0.06, -2.4], [C, -1.1], [0.3, -0.1], [0.56, 0]]));
+      add("armBF", keys(t, [[0, 0], [0.06, -0.8], [C, -0.2], [0.56, 0]]));
+      add("torso", keys(t, [[0, 0], [0.06, -0.25], [C, 0.38], [0.3, 0.32], [0.56, 0]]));
+      break;
+    case "combo":
+      add("armFU", keys(t, [[0, 0], [0.06, -2.6], [C, -1.3], [0.3, -0.45], [0.56, 0]]));
+      add("armFF", keys(t, [[0, 0], [0.06, -0.4], [C, 0.1], [0.56, 0]]));
+      // the dagger follows a beat later
+      add("armBU", keys(t, [[0, 0], [C, 0.6], [0.22, -1.5], [0.3, -1.3], [0.56, 0]]));
+      add("armBF", keys(t, [[0, 0], [C, -0.6], [0.22, 0.2], [0.56, 0]]));
+      add("torso", keys(t, [[0, 0], [0.06, -0.15], [C, 0.3], [0.22, 0.12], [0.56, 0]]));
+      break;
+    case "hex":
+      // the charm is thrust out first and the blade follows through it
+      add("armBU", keys(t, [[0, 0], [0.05, -1.7], [C, -1.5], [0.3, -0.8], [0.56, 0]]));
+      add("armBF", keys(t, [[0, 0], [0.05, -0.9], [C, -0.6], [0.56, 0]]));
+      add("armFU", keys(t, [[0, 0], [0.06, -2.2], [C, -1.6], [0.2, -0.3], [0.32, -0.25], [0.56, 0]]));
+      add("armFF", keys(t, [[0, 0], [0.06, -0.6], [0.2, 0.2], [0.56, 0]]));
+      add("torso", keys(t, [[0, 0], [0.06, -0.1], [0.2, 0.28], [0.56, 0]]));
+      break;
+    case "lunge":
+      add("armFU", keys(t, [[0, 0], [0.05, 0.5], [C, -1.45], [0.3, -1.35], [0.56, 0]]));
+      add("armFF", keys(t, [[0, 0], [0.05, -1.0], [C, 0.25], [0.56, 0]]));
+      add("armBU", keys(t, [[0, 0], [0.05, -0.5], [C, 1.0], [0.3, 0.9], [0.56, 0]]));
+      add("torso", keys(t, [[0, 0], [0.05, -0.1], [C, 0.32], [0.3, 0.3], [0.56, 0]]));
+      // a deep front knee and a long back leg
+      add("legFT", keys(t, [[0, 0], [C, -0.55], [0.3, -0.55], [0.56, 0]]));
+      add("legFS", keys(t, [[0, 0], [C, 0.45], [0.3, 0.45], [0.56, 0]]));
+      add("legBT", keys(t, [[0, 0], [C, 0.4], [0.3, 0.4], [0.56, 0]]));
+      add("legBS", keys(t, [[0, 0], [C, -0.1], [0.56, 0]]));
+      break;
+    case "smite":
+      add("armFU", keys(t, [[0, 0], [0.06, -2.8], [C, -1.25], [0.3, -0.4], [0.56, 0]]));
+      add("armFF", keys(t, [[0, 0], [0.06, -0.6], [C, 0.15], [0.56, 0]]));
+      // the shield drives forward to meet the blow
+      add("armBU", keys(t, [[0, 0], [0.06, -0.3], [C, -1.1], [0.3, -1.0], [0.56, 0]]));
+      add("armBF", keys(t, [[0, 0], [C, -0.5], [0.56, 0]]));
+      add("torso", keys(t, [[0, 0], [0.06, -0.2], [C, 0.3], [0.56, 0]]));
+      break;
+    case "thrust":
+      add("armFU", keys(t, [[0, 0], [0.05, 0.55], [C, -1.25], [0.3, -1.1], [0.56, 0]]));
+      add("armFF", keys(t, [[0, 0], [0.05, -0.9], [C, 0.2], [0.56, 0]]));
+      add("armBU", keys(t, [[0, 0], [C, 0.8], [0.56, 0]]));
+      add("torso", keys(t, [[0, 0], [0.05, -0.12], [C, 0.24], [0.56, 0]]));
+      break;
+    case "claw":
+      add("armFU", keys(t, [[0, 0], [0.05, -2.2], [C, -1.2], [0.3, -0.3], [0.56, 0]]));
+      add("armFF", keys(t, [[0, 0], [0.05, -0.5], [C, 0.2], [0.56, 0]]));
+      add("armBU", keys(t, [[0, 0], [C, -1.6], [0.24, -0.2], [0.56, 0]]));
+      add("torso", keys(t, [[0, 0], [0.05, -0.15], [C, 0.32], [0.56, 0]]));
+      add("head", keys(t, [[0, 0], [C, 0.25], [0.56, 0]]));
+      break;
+    default:
+      // chop
+      add("armFU", keys(t, [[0, 0], [0.06, -2.5], [C, -1.3], [0.3, -0.45], [0.56, 0]]));
+      add("armFF", keys(t, [[0, 0], [0.06, -0.5], [C, -0.1], [0.56, 0]]));
+      add("armBU", keys(t, [[0, 0], [C, 0.9], [0.56, 0]]));
+      add("torso", keys(t, [[0, 0], [0.06, -0.12], [C, 0.24], [0.56, 0]]));
+      break;
+  }
+}
+
+/** A boss special: it rises with the wind-up already held, then brings everything down at once. */
+function specialPose(figure: Figure, t: number, add: Add): void {
+  if (figure.swing === "cast" || figure.floats) {
+    add("armFU", keys(t, [[0, -2.2], [0.07, -2.8], [CONTACT, -1.5], [0.45, -1.45], [0.8, 0]]));
+    add("armBU", keys(t, [[0, -1.7], [0.07, -2.6], [CONTACT, -1.3], [0.45, -1.2], [0.8, 0]]));
+    add("armFF", keys(t, [[0, 0], [0.07, -0.4], [CONTACT, 0.2], [0.8, 0]]));
+    add("torso", keys(t, [[0, -0.14], [0.07, -0.3], [CONTACT, 0.3], [0.45, 0.22], [0.8, 0]]));
+    add("head", keys(t, [[0, -0.12], [0.07, -0.35], [CONTACT, 0.2], [0.8, 0]]));
+    add("cape", keys(t, [[0, 0.35], [0.07, -0.6], [CONTACT, 0.7], [0.8, 0]]));
+    return;
+  }
+  // a leaping slam
+  add("armFU", keys(t, [[0, -2.2], [0.07, -2.9], [CONTACT, -0.1], [0.45, -0.15], [0.8, 0]]));
+  add("armFF", keys(t, [[0, 0], [0.07, -0.6], [CONTACT, 0.2], [0.8, 0]]));
+  add("armBU", keys(t, [[0, -1.7], [0.07, -2.5], [CONTACT, 0.4], [0.8, 0]]));
+  add("torso", keys(t, [[0, -0.14], [0.07, -0.28], [CONTACT, 0.45], [0.45, 0.35], [0.8, 0]]));
+  add("head", keys(t, [[0, -0.12], [0.07, -0.3], [CONTACT, 0.25], [0.8, 0]]));
+  add("legFT", keys(t, [[0, 0], [0.07, -0.2], [CONTACT, -0.8], [0.45, -0.6], [0.8, 0]]));
+  add("legFS", keys(t, [[0, 0], [0.07, 0.3], [CONTACT, 1.0], [0.45, 0.8], [0.8, 0]]));
+  add("legBT", keys(t, [[0, 0], [0.07, 0.4], [CONTACT, -0.3], [0.8, 0]]));
+  add("legBS", keys(t, [[0, 0], [0.07, 0.5], [CONTACT, 0.8], [0.8, 0]]));
+  add("cape", keys(t, [[0, 0.35], [0.07, -0.7], [CONTACT, 0.8], [0.8, 0]]));
 }

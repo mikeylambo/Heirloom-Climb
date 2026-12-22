@@ -5,14 +5,12 @@ import type { Quality, Stage, StyleId } from "./types";
 
 const STYLE_KEY = "heirloom-climb:style";
 
+/**
+ * Stained glass (HD-2D) is the game's look. Cut ink, the flat cut-paper style, is kept only as the fallback
+ * for a device without WebGL; the full two-style version is archived on the `archive/cut-ink` branch.
+ */
 function readStyle(): StyleId {
-  const asked = new URLSearchParams(window.location.search).get("style") ?? window.location.hash.slice(1);
-  if (asked === "ink" || asked === "glass") return asked;
-  try {
-    return window.localStorage.getItem(STYLE_KEY) === "ink" ? "ink" : "glass";
-  } catch {
-    return "glass";
-  }
+  return "glass";
 }
 
 /**
@@ -89,8 +87,8 @@ export class StageHost {
     build(this.current);
   }
 
-  setShowcaseActor(spriteKey: string, auraColor?: string): void {
-    this.stageScene((s) => s.setShowcaseActor(spriteKey, auraColor));
+  setShowcaseActor(spriteKey: string, auraColor?: string, fallen = false): void {
+    this.stageScene((s) => s.setShowcaseActor(spriteKey, auraColor, fallen));
   }
 
   syncBattleActors(hero: Combatant, enemies: Combatant[], aura?: string): void {

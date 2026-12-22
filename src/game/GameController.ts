@@ -16,6 +16,7 @@ import { renderLegendCardCanvas } from "../art/LegendCardExport";
 import { SemanticAudio } from "../audio/SemanticAudio";
 import { StageHost } from "../stage/StageHost";
 import type { StyleId } from "../stage/types";
+import { CONTACT } from "../art/figures/rig";
 import { STEP, createBattle, stepBattle, type Battle } from "../sim/combat";
 import { biomeForFloor } from "../sim/foes";
 import { paneOf, placement, slotOf, stealable } from "../sim/heirloom";
@@ -108,6 +109,8 @@ export class GameController {
   private banner = "";
   private bannerTimer = 0;
   private endDelay = 0;
+  /** Blows the sim has dealt whose swings are still in the air, oldest first. */
+  private inFlight: { left: number; events: CombatEvent[] }[] = [];
   private accumulator = 0;
 
   private speed: 1 | 2 | 3 = 1;
@@ -225,6 +228,8 @@ export class GameController {
       this.floats.clear();
     }
     if (screen !== "door") this.note = "";
+    // A fallen heir dims the hall; a won climb does not.
+    document.documentElement.toggleAttribute("data-mourning", screen === "grave" && !this.grave?.bearer.won);
     this.audio.playMusic(this.musicSlot());
   }
 
@@ -303,6 +308,7 @@ export class GameController {
     this.battle = battle;
     this.accumulator = 0;
     this.endDelay = 0;
+    this.inFlight = [];
     this.audio.playSfx("ui.confirm");
     this.audio.playMusic(this.musicSlot());
     this.stage.setBiome(biomeForFloor(run.floor, this.house.age));
@@ -354,7 +360,8 @@ export class GameController {
     this.grave = grave;
     this.go("grave");
     this.stage.setBiome("crypt");
-    this.showHero(grave.bearer.classId);
+    if (grave.bearer.won) this.showHero(grave.bearer.classId);
+    else this.stage.setShowcaseActor(CLASSES[grave.bearer.classId].spriteKey, this.aura(), true);
     this.render();
   }
 
@@ -674,10 +681,6 @@ export class GameController {
         else select();
         return;
       }
-      case "set-style":
-        return this.setStyle(el?.dataset.styleId === "ink" ? "ink" : "glass");
-      case "toggle-style":
-        return this.setStyle(this.stage.style === "ink" ? "glass" : "ink");
       case "cycle-speed":
         this.speed = this.speed === 1 ? 2 : this.speed === 2 ? 3 : 1;
         this.stage.setSpeed(this.speed);
@@ -713,14 +716,6 @@ export class GameController {
   private setReducedMotion(on: boolean): void {
     this.reducedMotion = on;
     this.stage.setAccessibility({ reducedMotion: on, flashes: on ? 0.25 : 1 });
-  }
-
-  private setStyle(style: StyleId): void {
-    this.stage.setStyle(style);
-    this.floats.clear();
-    this.audio.playSfx("ui.cursor");
-    this.renderedKey = "";
-    this.render();
   }
 
   private focusables(): HTMLElement[] {
@@ -796,12 +791,32 @@ export class GameController {
     if (at) this.floats.spawn(at.x, at.y - lift, text, options);
   }
 
+  /**
+   * The sim deals a blow at once; the figures need a beat to swing it. Start the swing now and let
+   * everything the blow causes (numbers, sounds, panes, deaths) land on the contact frame.
+   */
+  private swing(events: CombatEvent[]): void {
+    const blow = events.find((ev) => ev.type === "attack" || ev.type === "block" || ev.type === "boss.special");
+    if (blow && "attackerId" in blow && "targetId" in blow) {
+      this.stage.current.beginAttack(blow.attackerId, blow.targetId, blow.type === "boss.special");
+      this.inFlight.push({ left: CONTACT, events });
+    } else if (this.inFlight.length) {
+      // keep order behind a blow still in the air
+      this.inFlight.push({ left: this.inFlight[this.inFlight.length - 1]!.left, events });
+    } else {
+      this.handleEvents(events);
+    }
+  }
+
   private handleEvents(events: CombatEvent[]): void {
     const stage = this.stage.current;
     let hitPlayed = false;
     // Panes that fire on the same blow stack upward instead of on top of each other.
     let marks = 0;
+    /** The foe in this blow, struck or striking: where a pane's effect lands. */
+    let foeInBlow: string | undefined;
     for (const ev of events) {
+      if (ev.type === "attack" || ev.type === "block" || ev.type === "boss.special") foeInBlow = ev.attackerId === "hero" ? ev.targetId : ev.attackerId;
       switch (ev.type) {
         case "battle.start":
           if (ev.banner) this.showBanner(ev.banner, 2);
@@ -832,11 +847,18 @@ export class GameController {
         case "pane": {
           this.firing.delete(ev.pane);
           this.firing.set(ev.pane, { bite: Boolean(ev.bite), left: 0.7 });
+          const run = this.house.run;
+          if (run) {
+            const tally = ev.bite ? (run.bitten ??= {}) : (run.fired ??= {});
+            tally[ev.pane] = (tally[ev.pane] ?? 0) + 1;
+          }
           // Each pane fires its own way: mark, motion, kick and voice, so a silent fight still says which one acted.
           const fx = PANE_FX[ev.pane];
           this.audio.playSfx(`${ev.bite ? "pane.bite" : "pane.fire"}.${ev.pane}`, { volume: 0.7 });
           if (!this.reducedMotion) stage.paneImpact(fx.trauma, fx.hitstopMs);
-          const foe = this.battle?.enemies.find((e) => e.alive)?.id;
+          const foe = foeInBlow ?? this.battle?.enemies.find((e) => e.alive)?.id;
+          const others = (this.battle?.enemies ?? []).filter((e) => e.alive && e.id !== foe).map((e) => e.id);
+          stage.playPane(ev.pane, Boolean(ev.bite), foe ?? null, others);
           this.float(fx.at === "foe" && foe && !ev.bite ? foe : "hero", PANES[ev.pane].name, {
             color: ev.bite ? "#ff425e" : fx.color,
             label: true,
@@ -917,9 +939,12 @@ export class GameController {
       while (this.accumulator >= STEP && !battle.finished) {
         this.accumulator -= STEP;
         const events = stepBattle(battle, this.house, run, this.rng);
-        if (events.length) this.handleEvents(events);
+        if (events.length) this.swing(events);
       }
-    } else {
+    }
+    for (const beat of this.inFlight) beat.left -= dt;
+    while (this.inFlight.length && this.inFlight[0]!.left <= 0) this.handleEvents(this.inFlight.shift()!.events);
+    if (battle.finished && !this.inFlight.length) {
       this.endDelay -= dt * this.speed;
       if (this.endDelay <= 0) {
         this.finishFight();

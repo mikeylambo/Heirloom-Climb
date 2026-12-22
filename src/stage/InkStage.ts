@@ -74,9 +74,11 @@ export class InkStage implements Stage {
     this.telegraph = null;
   }
 
-  setShowcaseActor(spriteKey: string): void {
+  setShowcaseActor(spriteKey: string, _aura?: string, fallen = false): void {
     this.reset("showcase");
-    this.actors.set("hero", new Actor("hero", spriteKey, { x: 0, z: 0.3 }, 1));
+    const actor = new Actor("hero", spriteKey, { x: 0, z: 0.3 }, 1);
+    this.actors.set("hero", actor);
+    if (fallen) actor.lieFallen();
   }
 
   playForge(): void {
@@ -91,6 +93,7 @@ export class InkStage implements Stage {
     this.reset("battle");
     this.actors.set(hero.id, Actor.forUnit(hero, HERO_MARK));
     enemies.forEach((e, i) => this.actors.set(e.id, Actor.forUnit(e, enemyMark(i, enemies.length))));
+    for (const a of this.actors.values()) a.enter();
   }
 
   setBossTelegraph(unitId: string | null): void {
@@ -99,12 +102,27 @@ export class InkStage implements Stage {
     if (unitId) this.actors.get(unitId)?.play("windup");
   }
 
+  beginAttack(attackerId: string, targetId: string, special: boolean): void {
+    if (special && this.telegraph === attackerId) this.setBossTelegraph(null);
+    const target = this.actors.get(targetId);
+    if (target) this.actors.get(attackerId)?.attack(target, special);
+  }
+
+  /** A boss hits the floor: dust out to both sides and the room jolts. */
+  private land(actor: Actor): void {
+    const p = this.place(actor.x, actor.mark.z);
+    const u = this.unit() * p.scale;
+    this.spray(p.x, p.y - u * 0.2, 34, [INK.bone, INK.black, INK.gold], u * 3.2);
+    if (!this.reducedMotion) this.punch = 1;
+    this.feel.impact("hit.heavy");
+  }
+
   playAttackVisual(attackerId: string, targetId: string, heavy: boolean, crit: boolean): void {
     if (this.telegraph === attackerId) this.setBossTelegraph(null);
     const attacker = this.actors.get(attackerId);
     const target = this.actors.get(targetId);
     if (!attacker || !target) return;
-    attacker.attack(target);
+    if (!attacker.swinging) attacker.attack(target);
     target.hit(crit ? 1.5 : heavy ? 1.1 : 0.6);
     const p = this.place(target.x, target.mark.z);
     const u = this.unit() * p.scale;
@@ -176,6 +194,9 @@ export class InkStage implements Stage {
     this.resize(this.width, this.height, window.devicePixelRatio || 1);
   }
 
+  /** The fallback style shows panes through the HUD alone. */
+  playPane(): void {}
+
   paneImpact(trauma: number, hitstopMs: number): void {
     if (trauma > 0 && !this.reducedMotion) this.feel.addTrauma(trauma);
     if (hitstopMs > 0) this.feel.hitstop(hitstopMs);
@@ -245,7 +266,10 @@ export class InkStage implements Stage {
     this.punch = Math.max(0, this.punch - dt * 5);
     this.speedLines = Math.max(0, this.speedLines - dt * 3.2);
     this.burst = Math.max(0, this.burst - dt * 1.4);
-    for (const a of this.actors.values()) a.step(dt);
+    for (const a of this.actors.values()) {
+      a.step(dt);
+      if (a.landed) this.land(a);
+    }
 
     const g = this.ctx;
     const { width: w, height: h } = this;
@@ -356,7 +380,7 @@ export class InkStage implements Stage {
       paintFigure(g, figure, "ink", tint ?? "hero", pose);
       // A brief tint, not a white-out: big figures filled solid strobe on every hit.
       if (actor.flash > 0.65 && this.flashes > 0.5 && actor.deadFor < 0) {
-        g.globalAlpha = actor.entry.scale > 1.3 ? 0.25 : 0.5;
+        g.globalAlpha = actor.entry.scale > 1.3 ? 0.2 : 0.35;
         paintFigure(g, figure, "ink", tint ?? "hero", pose, { flat: INK.bone });
       }
       g.restore();

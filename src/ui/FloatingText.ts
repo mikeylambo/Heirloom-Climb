@@ -5,6 +5,8 @@ interface FloatingItem {
   vy: number;
   age: number;
   life: number;
+  w: number;
+  h: number;
 }
 
 /** Projects crisp floating FF combat numbers, status tags, and title bursts above 3D sprites. */
@@ -34,18 +36,29 @@ export class FloatingTextLayer {
     }
     el.appendChild(inner);
     el.style.color = options.color ?? "#ffffff";
-    const jitterX = (Math.random() - 0.5) * 26;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    this.root.appendChild(el);
+    const box = el.getBoundingClientRect();
     const item: FloatingItem = {
       el,
-      x: x + jitterX,
+      x,
       y,
       vy: options.label ? -38 : -54,
       age: 0,
-      life: options.life ?? (options.crit ? 1.05 : 0.85)
+      life: options.life ?? (options.crit ? 1.05 : 0.85),
+      w: box.width || 60,
+      h: box.height || 40
     };
-    el.style.left = `${item.x}px`;
+    // Never on top of another: climb above whatever is still readable at this spot.
+    for (let tries = 0; tries < 8; tries++) {
+      const under = this.items.find(
+        (it) => it.age < it.life * 0.75 && Math.abs(it.x - item.x) < (it.w + item.w) * 0.45 && Math.abs(it.y - item.y) < (it.h + item.h) * 0.5
+      );
+      if (!under) break;
+      item.y = under.y - (under.h + item.h) * 0.5 - 2;
+    }
     el.style.top = `${item.y}px`;
-    this.root.appendChild(el);
     this.items.push(item);
   }
 
