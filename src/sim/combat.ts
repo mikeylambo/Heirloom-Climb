@@ -26,6 +26,8 @@ export interface Battle {
   tearUsed: boolean;
   deathlessUsed: boolean;
   struck: Set<string>;
+  /** Blows foes have aimed at the heir this fight, warded or not (the Duelist parries every few). */
+  blowsAimed: number;
   /** Curse bites Saint's Lead can still take this fight. */
   saintLeft: number;
 }
@@ -64,6 +66,11 @@ export const stakesCurse = (floor: number, id: PaneId, age = 1): boolean => {
 
 export function curseTiers(house: House): number {
   return house.heirloom.panes.reduce((sum, p) => sum + (PANES[p.id].kind === "cursed" ? p.tier : 0), 0);
+}
+
+/** Tiers of earned panes: relics of bosses the house has felled (the Templar's strength). */
+export function earnedTiers(house: House): number {
+  return house.heirloom.panes.reduce((sum, p) => sum + (PANES[p.id].kind === "earned" ? p.tier : 0), 0);
 }
 
 function buildFoe(house: House, door: Door, index: number, floor: number, age: number): Combatant {
@@ -137,6 +144,7 @@ export function createBattle(house: House, run: Run, door: Door, rng: SeededRng)
     tearUsed: false,
     deathlessUsed: false,
     saintLeft: 0,
+    blowsAimed: 0,
     struck: new Set()
   };
   const banner =
@@ -218,6 +226,7 @@ function attackPower(battle: Battle, house: House, run: Run): number {
   let mult = 1;
   if (run.heir.classId === "reaver") mult += (1 - hero.hp / hero.maxHp) * PASSIVE.rageAttack;
   if (run.heir.classId === "hexblade") mult += curseTiers(house) * PASSIVE.conduit;
+  if (run.heir.classId === "templar") mult += earnedTiers(house) * PASSIVE.relic;
   const thirst = tierOf(house, "thirst");
   if (thirst) mult += POWER.thirst(thirst);
   const heart = tierOf(house, "heart");
@@ -264,7 +273,7 @@ function swing(battle: Battle, house: House, run: Run, foe: Combatant, scale: nu
   // Keen opens wounds: its second strike lands only on a foe still above half health.
   if (crit && keen && foe.alive && foe.hp > foe.maxHp * 0.5) {
     events.push({ type: "pane", pane: "keen" });
-    dealt += wound(battle, house, run, foe, raw * POWER.keen(keen), false, events);
+    dealt += wound(battle, house, run, foe, raw * POWER.keen(keen, run.heir.classId), false, events);
   }
 
   const cleave = tierOf(house, "cleave");
@@ -313,7 +322,7 @@ function lose(battle: Battle, house: House, run: Run, amount: number, killer: Co
   if (tear && !battle.tearUsed && hero.hp / hero.maxHp < 0.3) {
     battle.tearUsed = true;
     events.push({ type: "pane", pane: "tear" });
-    heal(battle, house, run, hero.maxHp * POWER.tear(tear), rng, events);
+    heal(battle, house, run, hero.maxHp * POWER.tear(tear, run.heir.classId), rng, events);
   }
 }
 
@@ -332,6 +341,13 @@ function strikeHero(
     battle.wardLeft -= 1;
     events.push({ type: "pane", pane: "ward" });
     events.push({ type: "block", attackerId: foe.id, targetId: "hero" });
+    return 0;
+  }
+  battle.blowsAimed += 1;
+  if (run.heir.classId === "duelist" && battle.blowsAimed % PASSIVE.parryEvery === 0) {
+    // the Duelist turns the blade aside and answers it
+    events.push({ type: "block", attackerId: foe.id, targetId: "hero", parry: true });
+    if (foe.alive) swing(battle, house, run, foe, PASSIVE.riposte, rng, events);
     return 0;
   }
   let dmg = run.heir.classId === "oathknight" ? raw * (1 - PASSIVE.guard) : raw;
@@ -370,7 +386,7 @@ function heroTurn(battle: Battle, house: House, run: Run, rng: SeededRng, events
     const next = target.alive ? target : battle.enemies.find((e) => e.alive);
     if (next) {
       events.push({ type: "pane", pane: "flurry" });
-      swing(battle, house, run, next, POWER.flurry(flurry), rng, events);
+      swing(battle, house, run, next, POWER.flurry(flurry, run.heir.classId), rng, events);
     }
   }
   const thirst = tierOf(house, "thirst");

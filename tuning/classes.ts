@@ -4,12 +4,13 @@
  * 2. Free choice: how often the thoughtful bot picks each class, and how those heirs end.
  */
 import { playDynasty } from "../src/sim/bot";
+import { CLASS_IDS } from "../src/sim/heroes";
 import { isBossFloor } from "../src/sim/foes";
 import type { ClassId } from "../src/sim/types";
 
 const houses = Number(process.argv[2] ?? 120);
 const base = Number(process.argv[3] ?? 9000);
-const classes: ClassId[] = ["oathknight", "reaver", "hexblade"];
+const classes: ClassId[] = CLASS_IDS;
 
 for (const only of classes) {
   const rs = Array.from({ length: houses }, (_, i) => playDynasty(base + i * 37, { only }));
