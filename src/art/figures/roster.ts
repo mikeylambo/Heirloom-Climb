@@ -730,7 +730,7 @@ function humanoid(spec: Spec): Figure {
   // Back to front: the skirt and torso cover the tops of both legs.
   const order: PartId[] = ["cape", "armBU", "armBF", "legBT", "legBS", "legFT", "legFS", "pelvis", "torso", "head", "weapon", "armFU", "armFF"];
   parts.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-  return { parts, height: spec.legs ? 404 : 416, floats: !spec.legs && spec.skirt !== "gown", swing: spec.swing };
+  return { parts, height: spec.legs ? 404 : 416, floats: !spec.legs && spec.skirt !== "gown", swing: spec.swing, weapon: spec.weapon };
 }
 
 /** The final boss is not a person: a faceted heart in a cage of bone. */

@@ -37,6 +37,8 @@ export interface Figure {
   floats: boolean;
   /** Which attack motion suits the silhouette. */
   swing: "chop" | "thrust" | "claw" | "cast" | "shoot";
+  /** What it holds, so a blow can land the way that weapon lands. */
+  weapon?: string;
   /** How it stands between blows. */
   idle?: IdleStyle;
   /** How it dies. */
@@ -94,6 +96,20 @@ export const CLIP_SECONDS: Record<Clip, number> = {
   victory: 0,
   death: 0
 };
+
+/** How a blow lands, read from the weapon that dealt it. */
+export type HitKind = "slash" | "crush" | "pierce" | "claw" | "arrow" | "bolt";
+
+const CRUSHERS = new Set(["mace", "bellhammer", "anchor", "spade", "sceptre", "bone", "censer"]);
+
+export function hitKind(figure: Figure): HitKind {
+  if (figure.swing === "shoot") return "arrow";
+  if (figure.swing === "cast") return "bolt";
+  if (figure.swing === "claw" || figure.weapon === "claws") return "claw";
+  if (figure.swing === "thrust" || figure.signature === "lunge" || figure.weapon === "rapier") return "pierce";
+  if (figure.weapon && CRUSHERS.has(figure.weapon)) return "crush";
+  return "slash";
+}
 
 /** Bows loose arrows and casters throw bolts; they stand their ground instead of lunging. */
 export function rangedKind(figure: Figure): "arrow" | "bolt" | null {

@@ -3,7 +3,7 @@ import { createLook, type LookKit } from "@slu/web-shell/look/three";
 import { FeelDirector } from "@slu/web-shell/feel";
 import { applyMotion } from "./motion";
 import { boundsOf, glassGrad, paintPart } from "../art/figures/paint";
-import { CONTACT, type Part, type PartId } from "../art/figures/rig";
+import { CONTACT, hitKind, type HitKind, type Part, type PartId } from "../art/figures/rig";
 import { BIOME_GLASS, windowCanvas } from "../art/glassArt";
 import type { BiomeId, Combatant } from "../sim/types";
 import { Actor, FIGURE_UNIT, HERO_MARK, enemyMark, PORTRAIT_SPREAD } from "./actors";
@@ -49,6 +49,16 @@ interface ActorView {
   /** Set once a fallen foe has burst into shards. */
   shattered?: boolean;
   blob: THREE.Mesh;
+}
+
+/** A mark a blow leaves in the air: an arc, a streak, a ring. Glows, grows a little, fades. */
+interface Mark {
+  mesh: THREE.Mesh;
+  age: number;
+  life: number;
+  grow: number;
+  /** Slides along x while it lives (a thrust carrying through). */
+  drift: number;
 }
 
 /** An arrow or a bolt in the air; it reaches its target on the contact frame. */
@@ -157,10 +167,15 @@ export class GlassStage implements Stage {
     post.saturation = 1.04;
     // the colour split on a blow was smearing the figures at 2x and 3x; keep a trace of it
     post.chromaticHit = 0.8;
+    // a blow's bloom flare whited out both fighters; the marks carry the impact now
+    post.bloomFlare = 0.3;
     this.look.post.composer.passes.splice(2, 0, this.dof);
 
     this.feel = new FeelDirector({
-      vfx: (id, ctx) => this.look.play(id, ctx),
+      // the shell's generic impact burst is a white sun over the target; each weapon draws its own mark instead
+      vfx: (id, ctx) => {
+        if (id !== "fx.impact.burst") this.look.play(id, ctx);
+      },
       post: (id, amount) => this.look.pulse(id, amount),
       flash: (token, amount) => this.look.post.flashColor(token, amount),
       audio: onAudio
@@ -411,6 +426,8 @@ export class GlassStage implements Stage {
   private clearActors(): void {
     for (const m of this.missiles) m.age = Infinity;
     this.flyMissiles(0);
+    for (const m of this.marks) m.age = Infinity;
+    this.fadeMarks(0);
     for (const view of this.views.values()) {
       this.scene.remove(view.root, view.blob);
       view.root.traverse((o) => {
@@ -570,11 +587,109 @@ export class GlassStage implements Stage {
     if (!attacker.actor.swinging) attacker.actor.attack(target.actor);
     target.actor.hit(crit ? 1.5 : heavy ? 1.1 : 0.6);
     const at = this.chest(target);
-    this.burst(at, this.shardColors(target), big ? 30 : 12, big ? 4.4 : 2.8, big ? 0.12 : 0.08);
+    const kind = hitKind(attacker.actor.entry.figure);
+    this.boltTint = attacker.actor.entry.tint ?? "spectral";
+    this.impact(kind, at, target, attacker.actor.facing, big, crit);
+    this.burst(at, this.shardColors(target), big ? 22 : 9, big ? 4 : 2.6, big ? 0.11 : 0.08);
     this.flare.position.copy(at).add(new THREE.Vector3(0, 0, 0.6));
-    this.flare.intensity = big ? 30 : 14;
-    if (!this.reducedMotion) this.punch = Math.max(this.punch, big ? 1 : 0.35);
-    this.feel.impact(big ? "hit.heavy" : "hit.light", { position: at });
+    // kept low: a white bloom over the target hid the figures it was meant to show
+    this.flare.intensity = big ? 14 : 7;
+    if (!this.reducedMotion) this.punch = Math.max(this.punch, kind === "crush" ? 1 : big ? 0.8 : 0.3);
+    this.feel.impact(big || kind === "crush" ? "hit.heavy" : "hit.light", { position: at });
+  }
+
+  private readonly marks: Mark[] = [];
+
+  private mark(geo: THREE.BufferGeometry, color: string, at: THREE.Vector3, rot: number, life: number, grow: number, drift = 0, flat = false): THREE.Mesh {
+    const mesh = new THREE.Mesh(
+      geo,
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.95), transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+    );
+    mesh.position.copy(at);
+    if (flat) mesh.rotation.x = -Math.PI / 2;
+    mesh.rotation.z = rot;
+    this.scene.add(mesh);
+    this.marks.push({ mesh, age: 0, life, grow, drift });
+    return mesh;
+  }
+
+  /** Each weapon lands its own way, so a fight reads with the sound off. */
+  private impact(kind: HitKind, at: THREE.Vector3, target: ActorView, facing: 1 | -1, big: boolean, crit: boolean): void {
+    const s = (big ? 1.35 : 1) * Math.min(1.3, target.actor.entry.scale);
+    const front = at.clone().add(new THREE.Vector3(0, 0, 0.5));
+    const hot = crit ? "#ffe680" : "#fff4dc";
+    switch (kind) {
+      case "slash": {
+        // a crescent cut through the body, the way the blade travelled
+        const arc = new THREE.RingGeometry(0.75 * s, 0.95 * s, 28, 1, Math.PI * 0.15, Math.PI * 0.7);
+        this.mark(arc, hot, front, facing === 1 ? -0.5 : Math.PI + 0.5, 0.2, 0.35);
+        break;
+      }
+      case "crush": {
+        // the floor takes it: a ring along the ground and a flat burst at the chest
+        const feet = new THREE.Vector3(target.root.position.x, 0.08, target.actor.mark.z + 0.2);
+        this.mark(new THREE.RingGeometry(0.3, 0.45, 32), "#ffd9a0", feet, 0, 0.32, 3.2 * s, 0, true);
+        this.mark(new THREE.RingGeometry(0.3 * s, 0.4 * s, 6), hot, front, Math.random(), 0.16, 1.4);
+        this.burst(feet.clone().add(new THREE.Vector3(0, 0.1, 0)), ["#3a3040", "#8a7c70", "#d9c8a8"], big ? 18 : 10, 2.2, 0.09);
+        break;
+      }
+      case "pierce": {
+        // a streak straight through, carrying on out of the back
+        const streak = new THREE.PlaneGeometry(1.6 * s, 0.07 * s);
+        this.mark(streak, hot, front.clone().add(new THREE.Vector3(facing * 0.3, 0, 0)), 0, 0.16, 0.2, facing * 5);
+        this.mark(new THREE.CircleGeometry(0.16 * s, 12), hot, front, 0, 0.1, 2.2);
+        break;
+      }
+      case "claw": {
+        // three rakes, top to bottom
+        for (let i = -1; i <= 1; i++) {
+          const rake = new THREE.PlaneGeometry(1.1 * s, 0.06 * s);
+          const m = this.mark(rake, "#ffb8a8", front.clone().add(new THREE.Vector3(i * 0.16 * s, i * 0.12 * s, 0)), facing === 1 ? -1.0 : 1.0, 0.18, 0.15);
+          m.position.y -= i * 0.05;
+        }
+        break;
+      }
+      case "arrow": {
+        // splinters and a small hard spark where it went in
+        this.mark(new THREE.CircleGeometry(0.12 * s, 5), hot, front, 0, 0.09, 2.6);
+        this.burst(at, ["#cdb48a", "#f3e6c8", "#6b5a44"], 8, 2.2, 0.05);
+        break;
+      }
+      case "bolt": {
+        // it breaks over the target in its caster's own light
+        const glow = glassGrad("glow", this.boltTint)[1];
+        this.mark(new THREE.CircleGeometry(0.4 * s, 20), glow, front, 0, 0.22, 1.8);
+        this.mark(new THREE.RingGeometry(0.45 * s, 0.55 * s, 28), glow, front, 0, 0.3, 1.6);
+        break;
+      }
+    }
+    if (crit) {
+      // a four-point star: the blow found the gap
+      const star = new THREE.PlaneGeometry(1.8 * s, 0.09 * s);
+      this.mark(star, "#ffe680", front.clone().add(new THREE.Vector3(0, 0, 0.05)), Math.PI / 4, 0.24, 0.5);
+      this.mark(star.clone(), "#ffe680", front.clone().add(new THREE.Vector3(0, 0, 0.05)), -Math.PI / 4, 0.24, 0.5);
+    }
+  }
+
+  private boltTint: NonNullable<ActorView["actor"]["entry"]["tint"]> = "spectral";
+
+  private fadeMarks(dt: number): void {
+    for (let i = this.marks.length - 1; i >= 0; i--) {
+      const m = this.marks[i]!;
+      m.age += dt;
+      const t = m.age / m.life;
+      if (t >= 1) {
+        this.scene.remove(m.mesh);
+        m.mesh.geometry.dispose();
+        (m.mesh.material as THREE.Material).dispose();
+        this.marks.splice(i, 1);
+        continue;
+      }
+      const k = 1 + m.grow * t;
+      m.mesh.scale.set(k, k, k);
+      m.mesh.position.x += m.drift * dt;
+      (m.mesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - t) * (1 - t);
+    }
   }
 
   playHeal(unitId: string): void {
@@ -599,6 +714,11 @@ export class GlassStage implements Stage {
     view.actor.die();
     // the killing blow chips the glass; the figure shatters once it has fallen (see update)
     this.burst(this.chest(view, 0.55), this.shardColors(view), isBoss ? 16 : 6, isBoss ? 3.4 : 2.4, isBoss ? 0.13 : 0.1);
+    // the killing blow rings out in the fallen one's own light
+    const glow = glassGrad("glow", view.actor.entry.tint ?? "hero")[1];
+    const at = this.chest(view, 0.55).add(new THREE.Vector3(0, 0, 0.55));
+    this.mark(new THREE.RingGeometry(0.5, 0.62, 32), glow, at, 0, isBoss ? 0.7 : 0.4, isBoss ? 4 : 2);
+    if (isBoss) this.mark(new THREE.RingGeometry(0.5, 0.58, 32), "#fff4dc", at, 0, 0.9, 6);
     if (isBoss || unitId === "hero") this.feel.impact("hit.kill", { position: this.chest(view) });
   }
 
@@ -696,6 +816,7 @@ export class GlassStage implements Stage {
     this.flare.intensity *= Math.exp(-14 * dt);
 
     this.flyMissiles(dt);
+    this.fadeMarks(dt);
     for (const view of this.views.values()) {
       const { actor } = view;
       actor.step(dt);
@@ -733,7 +854,7 @@ export class GlassStage implements Stage {
       view.root.visible = !gone;
       view.blob.visible = !gone;
       for (const m of view.materials) {
-        m.emissiveIntensity = 0.68 + actor.flash * 1.6 + actor.heal * 0.5;
+        m.emissiveIntensity = 0.68 + actor.flash * 0.7 + actor.heal * 0.5;
         m.emissive.setRGB(1 - actor.heal * 0.5, 1, 1 - actor.heal * 0.35);
       }
     }

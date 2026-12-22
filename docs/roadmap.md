@@ -291,3 +291,6 @@ Mike's call before the next playtest: the cast should look better, then move bet
 - **Ranged foes.** Bone archers draw and loose an arrow; casters (the siren, the casting bosses) throw a bolt. They stand their ground. Arrows and bolts land on the contact frame.
 - **Pane record.** Each pane notes how often it fired (or bit) this climb, shown when inspected and on a new list of candidates when breaking one
   or lifting a curse, so a pane can be judged without hovering the window.
+- **Impact effects.** Each blow lands the way its weapon does (`hitKind` in `rig.ts`): a crescent for blades, a floor ring and dust for maces and clubs,
+  a streak through for thrusts, three rakes for claws, splinters for arrows, a burst of the caster's own light for bolts. Crits add a four-point star,
+  kills ring out in the fallen one's colour (wider for bosses). The shell's generic white impact burst and most of the hit bloom are off; they hid the figures.
