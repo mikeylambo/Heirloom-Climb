@@ -45,19 +45,19 @@ export const depth = (tier: number): number => 1 + (tier - 1) * 0.5;
 
 /** Every pane's numbers live here so the rules and the inspect text cannot drift apart. */
 export const POWER = {
-  keen: (t: number) => 1.8 * depth(t),
+  keen: (t: number, c?: ClassId) => 1.8 * depth(t) * (c === "duelist" ? 1.4 : 1),
   barbed: (t: number, c?: ClassId) => 0.33 * depth(t) * (c === "oathknight" ? 1.6 : 1),
   leech: (t: number, c?: ClassId) => 0.09 * depth(t) * (c === "reaver" ? 1.5 : 1),
   ward: (t: number, c?: ClassId) => 1 + t + (c === "oathknight" ? 1 : 0),
   cleave: (t: number) => 0.38 * depth(t),
   firstblood: (t: number) => 1.05 * depth(t),
   headsman: (t: number) => 0.85 * depth(t),
-  flurry: (t: number) => 0.8 * depth(t),
+  flurry: (t: number, c?: ClassId) => 0.8 * depth(t) * (c === "duelist" ? 1.4 : 1),
   young: (t: number) => 0.095 * depth(t),
-  kindred: (t: number) => 0.025 * depth(t),
+  kindred: (t: number) => 0.04 * depth(t),
   saint: (t: number) => 2 * t,
   crown: (t: number) => 0.5 * depth(t),
-  tear: (t: number) => 0.55 * depth(t),
+  tear: (t: number, c?: ClassId) => 0.55 * depth(t) * (c === "templar" ? 1.5 : 1),
   hollow: (t: number) => 0.15 * depth(t),
   heart: (t: number) => 0.22 * depth(t),
   thirst: (t: number) => 0.5 * depth(t),
@@ -82,19 +82,19 @@ const pct = (v: number) => `${Math.round(v * 100)}%`;
 export function paneDetail(pane: Pane, classId?: ClassId): string {
   const t = pane.tier;
   switch (pane.id) {
-    case "keen": return `Above half health, second strike for ${pct(POWER.keen(t))}.`;
+    case "keen": return `Above half health, second strike for ${pct(POWER.keen(t, classId))}.`;
     case "barbed": return `Returns ${pct(POWER.barbed(t, classId))} of each wound.`;
     case "leech": return `Below 85% health, heals ${pct(POWER.leech(t, classId))} of damage dealt.`;
     case "ward": return `Blocks ${POWER.ward(t, classId)} hits.`;
     case "cleave": return `${pct(POWER.cleave(t))} to every other foe.`;
     case "firstblood": return `First blow +${pct(POWER.firstblood(t))}.`;
     case "headsman": return `+${pct(POWER.headsman(t))} to foes below 40%.`;
-    case "flurry": return `Extra strike for ${pct(POWER.flurry(t))}.`;
+    case "flurry": return `Extra strike for ${pct(POWER.flurry(t, classId))}.`;
     case "young": return `+${pct(POWER.young(t))} speed per other pane still at tier I.`;
     case "kindred": return `Shield of ${pct(POWER.kindred(t))} health per tier deepened in the other panes.`;
     case "saint": return `Takes ${POWER.saint(t)} curse bites each fight; each one taken shields ${pct(SAINT_SHIELD)} health.`;
     case "crown": return `Shield of ${pct(POWER.crown(t))} health per kill.`;
-    case "tear": return `Below 30%, heals ${pct(POWER.tear(t))}.`;
+    case "tear": return `Below 30%, heals ${pct(POWER.tear(t, classId))}.`;
     case "hollow": return `Also +${pct(POWER.hollow(t))} damage.`;
     case "heart": return `+${pct(POWER.heart(t))} attack and speed.`;
     case "thirst": return `+${pct(POWER.thirst(t))} damage. A bite costs ${pct(PRICE.thirst(t))}.`;

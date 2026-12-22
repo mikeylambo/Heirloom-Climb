@@ -2,6 +2,7 @@
  * M2 build variety. Run: npx vite-node tuning/variety.ts [houses=120] [seed=9000]
  * Share of winning windows holding each pane, overall and per class.
  */
+import { CLASS_IDS } from "../src/sim/heroes";
 import { playDynasty } from "../src/sim/bot";
 import { PANES } from "../src/sim/panes";
 import type { ClassId, PaneId } from "../src/sim/types";
@@ -15,7 +16,7 @@ const wins = results.filter((r) => r.window);
 const ids = Object.keys(PANES) as PaneId[];
 const share = (list: typeof wins, id: PaneId) => list.filter((r) => r.window!.panes.includes(id)).length / Math.max(1, list.length);
 console.log(`win ${((100 * wins.length) / houses).toFixed(1)}%  median heirs ${results.map((r) => r.generations).sort((a, b) => a - b)[houses >> 1]}`);
-const classes: ClassId[] = ["oathknight", "reaver", "hexblade"];
+const classes: ClassId[] = CLASS_IDS;
 console.log(`${"pane".padEnd(14)} all   ${classes.map((c) => c.slice(0, 6).padEnd(7)).join("")}`);
 for (const id of ids) {
   const row = classes.map((c) => `${Math.round(100 * share(wins.filter((r) => r.window!.classId === c), id))}%`.padEnd(7)).join("");

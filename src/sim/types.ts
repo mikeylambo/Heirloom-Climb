@@ -1,7 +1,7 @@
 export type StatKey = "atk" | "hp" | "spd" | "lck";
 export type Stats = Record<StatKey, number>;
 
-export type ClassId = "oathknight" | "reaver" | "hexblade";
+export type ClassId = "oathknight" | "reaver" | "hexblade" | "duelist" | "templar";
 export type BiomeId = "crypt" | "catacombs" | "belfry";
 export type PaneKind = "forged" | "earned" | "cursed";
 
@@ -177,7 +177,7 @@ export interface Combatant {
 export type CombatEvent =
   | { type: "battle.start"; banner?: string }
   | { type: "attack"; attackerId: string; targetId: string; damage: number; crit: boolean }
-  | { type: "block"; attackerId: string; targetId: string }
+  | { type: "block"; attackerId: string; targetId: string; parry?: boolean }
   | { type: "heal"; targetId: string; amount: number }
   | { type: "dot"; targetId: string; damage: number; kind: "burn" | "bite" }
   /** A pane did something. `bite` marks a curse collecting its price. */

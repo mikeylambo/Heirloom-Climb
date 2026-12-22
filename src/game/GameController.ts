@@ -834,7 +834,7 @@ export class GameController {
         case "block":
           stage.playAttackVisual(ev.attackerId, ev.targetId, false, false);
           this.audio.playSfx("combat.counter");
-          this.float(ev.targetId, "Blocked", { color: "#6cb6ff", label: true });
+          this.float(ev.targetId, ev.parry ? "Parried" : "Blocked", { color: "#6cb6ff", label: true });
           break;
         case "heal":
           stage.playHeal(ev.targetId);

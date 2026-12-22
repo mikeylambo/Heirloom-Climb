@@ -30,6 +30,20 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     spriteKey: "hero.hexblade",
     line: "Stronger per curse. Curses bite less.",
     base: { atk: 16, hp: 245, spd: 10.5, lck: 10 }
+  },
+  duelist: {
+    id: "duelist",
+    name: "Duelist",
+    spriteKey: "hero.duelist",
+    line: "Parries and ripostes. Keen and Flurry cut deeper.",
+    base: { atk: 15, hp: 200, spd: 11.4, lck: 12 }
+  },
+  templar: {
+    id: "templar",
+    name: "Templar",
+    spriteKey: "hero.templar",
+    line: "Stronger per boss relic. Tear heals more.",
+    base: { atk: 17, hp: 285, spd: 9.8, lck: 5 }
   }
 };
 
@@ -42,7 +56,16 @@ export const PASSIVE = {
   rageAttack: 0.5,
   rageSpeed: 0.3,
   /** Hexblade: attack per cursed tier. */
-  conduit: 0.12
+  conduit: 0.12,
+  /** Duelist: every fourth blow aimed at it is parried and answered at this share of a strike. */
+  parryEvery: 4,
+  riposte: 0.8,
+  /** Duelist: Keen's second strike and Flurry's extra strike are this much stronger. */
+  finesse: 1.4,
+  /** Templar: attack per tier of earned panes, the relics of bosses the house has felled. */
+  relic: 0.18,
+  /** Templar: Abbess's Tear heals this much more. */
+  devotion: 1.5
 };
 
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[];

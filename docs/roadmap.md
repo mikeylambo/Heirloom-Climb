@@ -311,3 +311,17 @@ Second tier of panes from M4: each is only as good as what is around it in the w
 - Cost: eleven forged panes now share three forge slots, so each favourite shows up less. `tuning/classes.ts 80`: deaths per house
   2.86/3.61/3.44 → 3.10/3.88/3.86, median heirs 4/4/4 → 4/5/5. Free picks unchanged (Oathknight ~70%). In floor-1 climbs the Oathknight now
   breaks the curse 63 times of 120 (was 36). Thoughtful play still wins every house; the balance test passes. Worth a playtest before more tuning.
+
+## Duelist and Templar (built, `claude/new-classes`)
+
+Mike's pick after the window panes. Both read the window, like the first three.
+
+- **Duelist** "Parries and ripostes. Keen and Flurry cut deeper." Low health, fast, lucky (15/200/11.4/12). Every fourth blow aimed at it is
+  parried and answered at 80% of a strike ("Parried" floats instead of "Blocked"). Keen and Flurry are ×1.4 in its hands.
+- **Templar** "Stronger per boss relic. Tear heals more." Sturdy and slow (17/285/9.8/5). +18% attack per tier of earned panes (the relics
+  of bosses the house has felled); Abbess's Tear heals ×1.5. Weak early, grows with the house's history.
+- The heir screen offers all five; the cards are tighter so they fit a 16:9 screen.
+- `tuning/classes.ts 80`, held to one class, deaths per house: Oathknight 3.10, Reaver 3.88, Hexblade 3.86, Duelist 3.20, Templar 3.44
+  (Templar was 6.13 before its numbers were lifted). Free picks: Oathknight 54%, Duelist 22%, Reaver 13%, Hexblade 6%, Templar 5%.
+- `tuning/variety.ts 120 9000 one`: busiest pane 43%, quietest 11%. Kindred lifted to 4% shield per deepened tier (it fell to 4% of windows
+  with five classes sharing the forge). Floor-1 curse breaks: Oathknight 39, Duelist 36, Reaver 23, Hexblade 15, Templar 7.
