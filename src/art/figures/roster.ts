@@ -623,6 +623,32 @@ const PAULDRON: Pane[] = [
   Q("metalLo", [18, -286], [32, -268], [26, -262], [12, -278])
 ];
 
+/** A heroic face is painted, not masked: drop the dark eye band and ember eyes that sit on bare skin. */
+function painted(head: Pane[]): Pane[] {
+  const skin = head.filter((p) => p.r === "flesh").map((p) => boundsOfPanes([p]));
+  if (!skin.length) return head;
+  return head.filter((pane) => {
+    if (pane.r !== "dark" && pane.r !== "glow") return true;
+    const b = boundsOfPanes([pane]);
+    if (b.y1 - b.y0 > 8) return true;
+    const cx = (b.x0 + b.x1) / 2;
+    const cy = (b.y0 + b.y1) / 2;
+    return !skin.some((s) => cx > s.x0 && cx < s.x1 && cy > s.y0 && cy < s.y1);
+  });
+}
+
+function boundsOfPanes(panes: Pane[]): { x0: number; y0: number; x1: number; y1: number } {
+  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const pane of panes)
+    for (let i = 0; i < pane.p.length; i += 2) {
+      b.x0 = Math.min(b.x0, pane.p[i]!);
+      b.x1 = Math.max(b.x1, pane.p[i]!);
+      b.y0 = Math.min(b.y0, pane.p[i + 1]!);
+      b.y1 = Math.max(b.y1, pane.p[i + 1]!);
+    }
+  return b;
+}
+
 function humanoid(spec: Spec): Figure {
   const bulk = spec.bulk ?? 1;
   const hunch = spec.hunch ?? 0;
@@ -720,7 +746,7 @@ function humanoid(spec: Spec): Figure {
 
   add("pelvis", null, hip, spec.skirt ? remap(skirt(spec.skirt), [0, 0], [0, 0], spread, 1) : []);
   add("torso", null, hip, bend([...TORSOS[spec.torso]!, ...(spec.emblem ? EMBLEM : [])]));
-  add("head", "torso", neck, shift(remap(HEADS[spec.head]!, [0, 0], [0, 0], spec.heroic ? 0.86 : 1), neck[0], neck[1]));
+  add("head", "torso", neck, shift(remap(spec.heroic ? painted(HEADS[spec.head]!) : HEADS[spec.head]!, [0, 0], [0, 0], spec.heroic ? 0.86 : 1), neck[0], neck[1]));
 
   add("weapon", "armFF", haF, remap(OLD_WEAPONS[spec.weapon]!, OLD_HAND, haF, 1.15));
 
