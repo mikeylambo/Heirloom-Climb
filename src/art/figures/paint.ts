@@ -1,4 +1,5 @@
 import { figureFor, type FigureEntry } from "./roster";
+import { paintedFor, type PaintedImage } from "./painted";
 import { poseFigure, type Figure, type Pane, type Part, type PartId, type Pose, type Role } from "./rig";
 
 export type Material = "ink" | "glass";
@@ -471,9 +472,22 @@ export function paintFigure(
   material: Material,
   tint: Tint,
   pose: Pose,
-  options: { flat?: string } = {}
+  options: { flat?: string; painted?: Map<PartId, PaintedImage> } = {}
 ): void {
   const map = partMap(figure);
+  if (options.painted) {
+    // painted parts: each image turns about its joint; parts the set leaves out are not drawn
+    for (const part of figure.parts) {
+      const img = options.painted.get(part.id);
+      if (!img?.image) continue;
+      ctx.save();
+      applyChain(ctx, map, part, pose);
+      if (options.flat) ctx.filter = "brightness(0)";
+      drawPainted(ctx, part, img);
+      ctx.restore();
+    }
+    return;
+  }
   for (const silhouette of [true, false]) {
     for (const part of figure.parts) {
       ctx.save();
@@ -496,6 +510,13 @@ export function paintFigure(
   }
 }
 
+/** One painted part, its pivot pixel on the part's joint. */
+export function drawPainted(ctx: CanvasRenderingContext2D, part: Part, img: PaintedImage): void {
+  const k = img.unitsPerPx;
+  const im = img.image!;
+  ctx.drawImage(im, part.pivot[0] - img.pivot[0] * k, part.pivot[1] - img.pivot[1] * k, im.naturalWidth * k, im.naturalHeight * k);
+}
+
 /* ── portraits ──────────────────────────────────────────────────────────── */
 
 const portraits = new Map<string, string>();
@@ -516,7 +537,7 @@ export function portraitUrl(spriteKey: string, material: Material): string {
     const k = Math.min(1.7, Math.max(0.9, 124 / (neck[1] - crown)));
     ctx.translate(96 - neck[0] * k - 6, 142 - neck[1] * k);
     ctx.scale(k, k);
-    paintFigure(ctx, figure, material, tint ?? "hero", poseFigure(figure, "idle", 0, 0, true));
+    paintFigure(ctx, figure, material, tint ?? "hero", poseFigure(figure, "idle", 0, 0, true), { painted: paintedFor(spriteKey) });
     url = canvas.toDataURL("image/png");
     portraits.set(key, url);
   }
