@@ -666,6 +666,7 @@ function humanoid(spec: Spec): Figure {
   const parts: Part[] = [];
   const add = (id: PartId, parent: PartId | null, pivot: Pt, panes: Pane[]) => parts.push({ id, parent, pivot, panes });
   const knob = spec.arms === "bone";
+  const held = Boolean(spec.offhand && spec.offhand !== "none" && spec.offhand !== "dagger");
 
   add("cape", "torso", [neck[0] - 14, neck[1] + 6], spec.cape ? shift(capeOf(spec.cape), neck[0] - NECK[0], neck[1] - NECK[1]) : []);
 
@@ -679,8 +680,10 @@ function humanoid(spec: Spec): Figure {
     ...limb(elB, haB, ...w(at[1]!), backLit, backShade),
     ...(knob ? [blob(elB, 6, 6, "boneLo")] : []),
     ...hand(spec.arms, haB, false, bulk),
-    ...remap(OLD_OFFHANDS[spec.offhand ?? "none"]!, OLD_OFF, haB, 1.15)
+    ...(held ? [] : remap(OLD_OFFHANDS[spec.offhand ?? "none"]!, OLD_OFF, haB, 1.15))
   ]);
+  // A shield, charm, book or lantern is held out toward us, in front of the body; a dagger stays tucked behind.
+  add("offhand", "armBF", haB, held ? remap(OLD_OFFHANDS[spec.offhand!]!, OLD_OFF, haB, 1.15) : []);
 
   if (spec.legs) {
     const kind = spec.legs;
@@ -728,7 +731,7 @@ function humanoid(spec: Spec): Figure {
   ]);
 
   // Back to front: the skirt and torso cover the tops of both legs.
-  const order: PartId[] = ["cape", "armBU", "armBF", "legBT", "legBS", "legFT", "legFS", "pelvis", "torso", "head", "weapon", "armFU", "armFF"];
+  const order: PartId[] = ["cape", "armBU", "armBF", "legBT", "legBS", "legFT", "legFS", "pelvis", "torso", "head", "offhand", "weapon", "armFU", "armFF"];
   parts.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   return { parts, height: spec.legs ? 404 : 416, floats: !spec.legs && spec.skirt !== "gown", swing: spec.swing, weapon: spec.weapon };
 }

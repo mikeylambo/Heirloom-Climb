@@ -19,7 +19,7 @@ export interface Pane {
 
 export type PartId =
   | "cape" | "armBU" | "armBF" | "legBT" | "legBS" | "pelvis" | "torso" | "head"
-  | "legFT" | "legFS" | "weapon" | "armFU" | "armFF";
+  | "legFT" | "legFS" | "weapon" | "armFU" | "armFF" | "offhand";
 
 export interface Part {
   id: PartId;
