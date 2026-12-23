@@ -541,6 +541,8 @@ const THICK: Record<LimbKind, [number, number, number][]> = {
 };
 
 interface Spec {
+  /** Heroes: broader shoulders over a narrow waist, a smaller head. */
+  heroic?: boolean;
   head: keyof typeof HEADS;
   torso: keyof typeof TORSOS;
   skirt?: string;
@@ -635,19 +637,22 @@ function humanoid(spec: Spec): Figure {
     const d = leanAt(p[1]);
     return [p[0] + d[0], p[1] + d[1]];
   };
+  // Heroic build: the chest broadens toward the shoulders (a V over the waist) and the head is smaller.
+  const vee = spec.heroic ? 0.16 : 0;
+  const veeAt = (y: number) => 1 + vee * Math.min(1, Math.max(0, (-y - 205) / 80));
   const bend = (panes: Pane[]): Pane[] =>
     panes.map((pane) => {
       const out: number[] = [];
       for (let i = 0; i < pane.p.length; i += 2) {
-        const [x, y] = lean([4 + (pane.p[i]! - 4) * spread, pane.p[i + 1]!]);
+        const [x, y] = lean([4 + (pane.p[i]! - 4) * spread * veeAt(pane.p[i + 1]!), pane.p[i + 1]!]);
         out.push(x, y);
       }
       return { r: pane.r, p: out };
     });
 
   const neck = lean(NECK);
-  const shF = lean([32 * spread, -284]);
-  const shB = lean([-28 * spread, -286]);
+  const shF = lean([4 + 28 * spread * veeAt(-284), -284]);
+  const shB = lean([4 - 32 * spread * veeAt(-286), -286]);
   const elF: Pt = [shF[0] + 16, shF[1] + 62];
   const haF: Pt = [elF[0] + 18, elF[1] + 44];
   const elB: Pt = [shB[0] - 16, shB[1] + 62];
@@ -715,7 +720,7 @@ function humanoid(spec: Spec): Figure {
 
   add("pelvis", null, hip, spec.skirt ? remap(skirt(spec.skirt), [0, 0], [0, 0], spread, 1) : []);
   add("torso", null, hip, bend([...TORSOS[spec.torso]!, ...(spec.emblem ? EMBLEM : [])]));
-  add("head", "torso", neck, shift(HEADS[spec.head]!, neck[0], neck[1]));
+  add("head", "torso", neck, shift(remap(HEADS[spec.head]!, [0, 0], [0, 0], spec.heroic ? 0.86 : 1), neck[0], neck[1]));
 
   add("weapon", "armFF", haF, remap(OLD_WEAPONS[spec.weapon]!, OLD_HAND, haF, 1.15));
 
@@ -816,11 +821,11 @@ const skeleton: Spec = { head: "skull", torso: "ribs", skirt: "tatters", arms: "
 const ghoul: Spec = { head: "ghoul", torso: "flesh", skirt: "tatters", arms: "flesh", legs: "flesh", weapon: "claws", swing: "claw", hunch: 30, stride: 10 };
 
 const BUILDERS: Record<string, () => FigureEntry> = {
-  "hero.oathknight": () => entry(acts(humanoid({ head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "greatsword", pauldron: true, emblem: true, swing: "chop" }), "stately", "fall", "cleave"), "hero"),
-  "hero.reaver": () => entry(acts(humanoid({ head: "wild", torso: "bare", skirt: "tatters", cape: "rags", arms: "flesh", legs: "leather", weapon: "axe", offhand: "dagger", emblem: true, swing: "chop", bulk: 1.18, stride: 12 }), "heavy", "fall", "combo"), "hero", 1.04),
-  "hero.hexblade": () => entry(acts(humanoid({ head: "hood", torso: "robe", skirt: "long", cape: "short", arms: "cloth", legs: "leather", weapon: "curved", offhand: "charm", emblem: true, swing: "chop", hunch: 6 }), "caster", "fall", "hex"), "hero"),
-  "hero.duelist": () => entry(acts(humanoid({ head: "hat", torso: "leather", skirt: "fauld", cape: "short", arms: "cloth", legs: "leather", weapon: "rapier", offhand: "dagger", emblem: true, swing: "thrust", bulk: 0.88, stride: 18 }), "nimble", "fall", "lunge"), "hero"),
-  "hero.templar": () => entry(acts(humanoid({ head: "greathelm", torso: "tabard", skirt: "long", cape: "full", arms: "armour", legs: "armour", weapon: "mace", offhand: "shield", pauldron: true, swing: "chop", bulk: 1.1 }), "stately", "fall", "smite"), "hero", 1.02),
+  "hero.oathknight": () => entry(acts(humanoid({ heroic: true, head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "greatsword", pauldron: true, emblem: true, swing: "chop" }), "stately", "fall", "cleave"), "hero"),
+  "hero.reaver": () => entry(acts(humanoid({ heroic: true, head: "wild", torso: "bare", skirt: "tatters", cape: "rags", arms: "flesh", legs: "leather", weapon: "axe", offhand: "dagger", emblem: true, swing: "chop", bulk: 1.18, stride: 12 }), "heavy", "fall", "combo"), "hero", 1.04),
+  "hero.hexblade": () => entry(acts(humanoid({ heroic: true, head: "hood", torso: "robe", skirt: "long", cape: "short", arms: "cloth", legs: "leather", weapon: "curved", offhand: "charm", emblem: true, swing: "chop", hunch: 6 }), "caster", "fall", "hex"), "hero"),
+  "hero.duelist": () => entry(acts(humanoid({ heroic: true, head: "hat", torso: "leather", skirt: "fauld", cape: "short", arms: "cloth", legs: "leather", weapon: "rapier", offhand: "dagger", emblem: true, swing: "thrust", bulk: 0.88, stride: 18 }), "nimble", "fall", "lunge"), "hero"),
+  "hero.templar": () => entry(acts(humanoid({ heroic: true, head: "greathelm", torso: "tabard", skirt: "long", cape: "full", arms: "armour", legs: "armour", weapon: "mace", offhand: "shield", pauldron: true, swing: "chop", bulk: 1.1 }), "stately", "fall", "smite"), "hero", 1.02),
 
   "enemy.skeleton": () => entry(acts(humanoid(skeleton), "rattle"), "bone", 0.96),
   "enemy.bone_archer": () => entry(acts(humanoid({ ...skeleton, head: "hood", cape: "rags", weapon: "bow", swing: "shoot" }), "rattle"), "bone", 0.94),
