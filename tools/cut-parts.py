@@ -23,6 +23,7 @@ def main() -> None:
     fg = np.abs(a - bg).sum(2) > tol
     fg = np.asarray(Image.fromarray(fg.astype(np.uint8) * 255).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.MaxFilter(5))) > 0
     seen = np.zeros_like(fg)
+    label = np.zeros(fg.shape, dtype=np.int32)
     pieces = []
     h, w = fg.shape
     for y in range(h):
@@ -41,15 +42,26 @@ def main() -> None:
                             q.append((ny, nx))
                 if len(ys) > 400:
                     pieces.append((min(ys), min(xs), max(ys), max(xs)))
-    pieces.sort(key=lambda b: (b[0] // 200, b[1]))
+                    label[np.array(ys), np.array(xs)] = len(pieces)
+    order = sorted(range(len(pieces)), key=lambda i: (pieces[i][0] // 200, pieces[i][1]))
     alpha = Image.fromarray((np.abs(a - bg).sum(2) > tol).astype(np.uint8) * 255).filter(ImageFilter.GaussianBlur(0.7))
-    rgba = img.copy()
+    # despill: no channel may read greener (or bluer, or redder) than the key colour allows at the soft edges
+    key = int(np.argmax(bg))
+    arr = np.asarray(img).copy()
+    others = [c for c in range(3) if c != key]
+    arr[..., key] = np.minimum(arr[..., key], arr[..., others].max(-1))
+    rgba = Image.fromarray(arr)
     rgba.putalpha(alpha)
     import os
 
     os.makedirs(out, exist_ok=True)
-    for i, (y0, x0, y1, x1) in enumerate(pieces, 1):
-        rgba.crop((x0 - 2, y0 - 2, x1 + 3, y1 + 3)).save(f"{out}/piece-{i:02d}.png")
+    # each piece keeps only its own pixels (grown a little for the soft edge), never a neighbour's that share its box
+    for i, idx in enumerate(order, 1):
+        y0, x0, y1, x1 = pieces[idx]
+        own = Image.fromarray((label == idx + 1).astype(np.uint8) * 255).filter(ImageFilter.MaxFilter(5))
+        piece = rgba.copy()
+        piece.putalpha(Image.fromarray(np.minimum(np.asarray(alpha), np.asarray(own))))
+        piece.crop((x0 - 2, y0 - 2, x1 + 3, y1 + 3)).save(f"{out}/piece-{i:02d}.png")
         print(f"piece-{i:02d}.png  {x1 - x0 + 1}x{y1 - y0 + 1} at ({x0},{y0})")
 
 

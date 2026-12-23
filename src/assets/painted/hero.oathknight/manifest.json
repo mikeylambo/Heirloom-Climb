@@ -1,0 +1,96 @@
+{
+ "unitsPerPx": 0.4347826086956522,
+ "parts": {
+  "cape": {
+   "src": "cape.png",
+   "pivot": [
+    306.0,
+    35.0
+   ]
+  },
+  "armBU": {
+   "src": "armBU.png",
+   "pivot": [
+    90.0,
+    55.0
+   ]
+  },
+  "armBF": {
+   "src": "armBF.png",
+   "pivot": [
+    41.0,
+    13.0
+   ]
+  },
+  "legBT": {
+   "src": "legBT.png",
+   "pivot": [
+    101.0,
+    21.0
+   ]
+  },
+  "legBS": {
+   "src": "legBS.png",
+   "pivot": [
+    79.0,
+    54.0
+   ]
+  },
+  "legFT": {
+   "src": "legFT.png",
+   "pivot": [
+    60.0,
+    22.0
+   ]
+  },
+  "legFS": {
+   "src": "legFS.png",
+   "pivot": [
+    55.0,
+    51.0
+   ]
+  },
+  "pelvis": {
+   "src": "pelvis.png",
+   "pivot": [
+    126.0,
+    19.0
+   ]
+  },
+  "torso": {
+   "src": "torso.png",
+   "pivot": [
+    108.0,
+    249.0
+   ]
+  },
+  "head": {
+   "src": "head.png",
+   "pivot": [
+    145.0,
+    211.4
+   ]
+  },
+  "weapon": {
+   "src": "weapon.png",
+   "pivot": [
+    61.0,
+    102.0
+   ]
+  },
+  "armFU": {
+   "src": "armFU.png",
+   "pivot": [
+    78.0,
+    51.0
+   ]
+  },
+  "armFF": {
+   "src": "armFF.png",
+   "pivot": [
+    35.0,
+    18.0
+   ]
+  }
+ }
+}
