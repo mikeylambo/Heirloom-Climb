@@ -38,6 +38,9 @@ const PATHS: Record<string, string> = {
   glazier: "M12 1l9 11-9 11-9-11zm0 4.500L6.700 12 12 18.500 17.300 12zM11 9h2v6h-2z",
   pilgrim: "M10 1h3v22h-3zM13 2.500c3.500 0 6 1.200 7.500 3.500-2.500 0-5 1-7.500 1.500zM5 20l5-1v2l-5 1z",
   shade: "M12 1c2.500 3.200 4.500 5.500 4.500 8.500a4.500 4.500 0 0 1-9 0C7.500 6.500 9.500 4.200 12 1zm0 5.500c-1 1.500-2 2.500-2 3.800a2 2 0 0 0 4 0c0-1.300-1-2.300-2-3.800zM8.500 16h7v6h-7z",
+  // three small lancets side by side: the gallery of windows
+  gallery: "M5 3a3 3 0 0 1 3 3v15H2V6a3 3 0 0 1 3-3zm7 0a3 3 0 0 1 3 3v15H9V6a3 3 0 0 1 3-3zm7 0a3 3 0 0 1 3 3v15h-6V6a3 3 0 0 1 3-3z",
+  etch: "M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3z",
   // controls
   pause: "M6 4h4v16H6zm8 0h4v16h-4z",
   card: "M4 3h16v18H4zm3 4v2h10V7zm0 5v2h7v-2z"

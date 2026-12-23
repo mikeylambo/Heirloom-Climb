@@ -7,6 +7,7 @@ import { heroStats } from "./heroes";
 import { MAX_TIER, slotOf } from "./heirloom";
 import { PANES, WINDOW_SIZE } from "./panes";
 import { SeededRng } from "./rng";
+import { etch, mergedTitles } from "./titles";
 import type { Door, EventId, EventOption, House, Offer, Pane, Run, Tier } from "./types";
 
 export interface EventDef {
@@ -120,9 +121,11 @@ export function homecoming(house: House, run: Run): void {
   if (!lent || run.floor < lent.floor) return;
   house.lent = undefined;
   const pane: Pane = { ...lent.pane, tier: deeper(lent.pane.tier) };
+  etch(pane, "wayfarer");
   const held = house.heirloom.panes.find((p) => p.id === pane.id);
   if (held) {
     held.tier = Math.min(MAX_TIER, held.tier + pane.tier) as Tier;
+    held.titles = mergedTitles(held, pane);
     return;
   }
   if (house.heirloom.panes.length < WINDOW_SIZE) {

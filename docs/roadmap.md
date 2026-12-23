@@ -417,3 +417,8 @@ Rooms without a fight, beside forge, rest and altar (`src/sim/events.ts`). About
 - **The Shade** (reads): the heir who set the oldest glass still in the window answers for it: deepen it in their name, or (if hurt) rest.
 
 Rooms are drawn from their own seed, so a floor's doors and fights are the same with or without one. The balance bot plays them (smart: deepen when the blood can be spared, rest when badly hurt, lend only what the window barely misses); `tests/sim.balance.test.ts` is unchanged and green.
+
+## The dynasty you can look back on (built, `claude/dynasty-gallery`)
+
+- **Gallery.** "The dynasty" (heir screen, and Dynasty in the menu) shows the window as each heir left it, newest first, with name, class, how they ended, age and vow. Run notes now keep the heir's name and each pane's place. The Legend card moved into the gallery on the heir screen.
+- **Etched titles.** The achievements live on the glass (`src/sim/titles.ts`): Avenger (won back from its killer), Wayfarer (came home with the pilgrim), Witness (in the window when an age fell), Old Glass (outlasted five heirs), Bloodied and Storied (fired 100 and 500 times). A titled pane wears a small gilt star; inspect lists each title and how it was earned; a line at the top of the screen announces each new one. Titles merge when two copies deepen together. They change nothing in a fight.

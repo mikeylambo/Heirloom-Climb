@@ -1,5 +1,6 @@
 import { PANES, WINDOW_SIZE } from "./panes";
 import { VOW } from "./vowRules";
+import { mergedTitles } from "./titles";
 import type { FoeId, Heirloom, House, Pane, Theft, Tier } from "./types";
 
 export const MAX_TIER = 3;
@@ -40,7 +41,8 @@ export function setPane(heirloom: Heirloom, pane: Pane, breakSlot?: number): boo
         bonus: pane.bonus ?? held.bonus,
         by: pane.by,
         floor: pane.floor,
-        generation: pane.generation
+        generation: pane.generation,
+        titles: mergedTitles(held, pane)
       };
       return true;
     }

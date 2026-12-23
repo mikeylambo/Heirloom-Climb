@@ -35,11 +35,13 @@ import { FloatingTextLayer } from "../ui/FloatingText";
 import { morph } from "../ui/morph";
 import { lessonFor, lessonHtml, teach, type Lesson } from "../ui/lessons";
 import { emptyTally, readoutHtml, type FightTally } from "../ui/readout";
+import { TITLES, noteFire, titleKeys } from "../sim/titles";
 import {
   confirmModal,
   doorScreen,
   fightHud,
   forgeScreen,
+  galleryModal,
   graveScreen,
   heirScreen,
   codeModal,
@@ -94,6 +96,10 @@ export class GameController {
   private confirm: "reset" | "abandon" | null = null;
   private legend: string | null = null;
   private logOpen = false;
+  private galleryOpen = false;
+  /** Titles already announced, so each etching is told once; and the ones on screen now. */
+  private knownTitles = new Set<string>();
+  private toasts: { text: string; left: number }[] = [];
   private codeOpen = false;
   private codeNote = "";
 
@@ -155,6 +161,7 @@ export class GameController {
     this.speed = savedSpeed === 1 || savedSpeed === 2 || savedSpeed === 3 ? savedSpeed : 2;
     this.lessons = safeStorage().getItem(LESSONS_KEY) !== "off";
     this.stage.setSpeed(this.speed);
+    this.knownTitles = new Set(titleKeys(house));
     this.bindEvents();
     this.showTitle();
     this.startLoop();
@@ -412,6 +419,7 @@ export class GameController {
 
   private resetHouse(): void {
     this.house = createHouse(Date.now() >>> 0);
+    this.knownTitles = new Set();
     this.rng = new SeededRng(this.house.seed);
     this.persist();
     this.audio.playSfx("ui.confirm");
@@ -534,7 +542,8 @@ export class GameController {
   }
 
   private back(): void {
-    if (this.codeOpen) this.codeOpen = false;
+    if (this.galleryOpen) this.galleryOpen = false;
+    else if (this.codeOpen) this.codeOpen = false;
     else if (this.logOpen) this.logOpen = false;
     else if (this.confirm) this.confirm = null;
     else if (this.legend) this.legend = null;
@@ -557,7 +566,7 @@ export class GameController {
       if (this.forgeHold <= 0) this.back();
       return;
     }
-    if (this.paused || this.confirm || this.legend || this.logOpen || this.codeOpen || this.forgeHold > 0) return;
+    if (this.paused || this.confirm || this.legend || this.logOpen || this.codeOpen || this.galleryOpen || this.forgeHold > 0) return;
 
     if ((ev.key === " " || ev.key === "Enter") && (this.screen === "title" || this.screen === "grave")) {
       ev.preventDefault();
@@ -652,6 +661,8 @@ export class GameController {
       case "to-title":
         return this.toTitle();
       case "legend":
+        // The card opens over the gallery's place; closing it returns to the screen.
+        this.galleryOpen = false;
         this.legend = renderLegendCardCanvas(this.house).toDataURL("image/png");
         break;
       case "close-legend":
@@ -659,6 +670,13 @@ export class GameController {
         break;
       case "open-log":
         this.logOpen = true;
+        break;
+      case "open-gallery":
+        this.galleryOpen = true;
+        this.paused = false;
+        break;
+      case "close-gallery":
+        this.galleryOpen = false;
         break;
       case "close-log":
         this.logOpen = false;
@@ -701,6 +719,7 @@ export class GameController {
           /* restricted storage */
         }
         this.house = loaded;
+        this.knownTitles = new Set(titleKeys(loaded));
         this.rng = new SeededRng(this.house.seed);
         this.persist();
         this.codeOpen = false;
@@ -901,6 +920,8 @@ export class GameController {
             const tally = ev.bite ? (run.bitten ??= {}) : (run.fired ??= {});
             tally[ev.pane] = (tally[ev.pane] ?? 0) + 1;
           }
+          const lived = !ev.bite ? paneOf(this.house.heirloom, ev.pane) : undefined;
+          if (lived) noteFire(lived);
           if (this.tally) {
             const book = ev.fear ? this.tally.feared : ev.bite ? this.tally.bit : this.tally.fired;
             book[ev.pane] = (book[ev.pane] ?? 0) + 1;
@@ -964,6 +985,12 @@ export class GameController {
       if (this.forgeHold > 0 && !this.paused) {
         this.forgeHold -= wallDt * this.speed;
         if (this.forgeHold <= 0) this.afterChoice();
+      }
+      if (this.toasts.length) {
+        for (const t of this.toasts) t.left -= wallDt;
+        const before = this.toasts.length;
+        this.toasts = this.toasts.filter((t) => t.left > 0);
+        if (this.toasts.length !== before) this.render();
       }
       if (!this.paused) {
         this.floats.update(presentationDt);
@@ -1099,6 +1126,20 @@ export class GameController {
     return this.lesson;
   }
 
+  /** Announces titles etched since the last look, one short line each, at the top of the screen. */
+  private toastHtml(): string {
+    for (const pane of this.house.heirloom.panes) {
+      for (const title of pane.titles ?? []) {
+        const key = `${pane.id}:${title}`;
+        if (this.knownTitles.has(key)) continue;
+        this.knownTitles.add(key);
+        this.toasts.push({ text: `${PANES[pane.id].name} is etched: ${TITLES[title].name}`, left: 3.2 });
+      }
+    }
+    if (!this.toasts.length) return "";
+    return `<div class="toasts" aria-live="polite">${this.toasts.map((t) => `<p class="toast">${iconSvg("etch")}<span>${t.text}</span></p>`).join("")}</div>`;
+  }
+
   private render(): void {
     const lesson = this.currentLesson();
     let body = this.screenHtml();
@@ -1125,11 +1166,13 @@ export class GameController {
     html += this.confirmHtml();
     if (this.logOpen) html += logModal(runLogText(this.house));
     if (this.codeOpen) html += codeModal(encodeSave(this.house), this.codeNote);
+    if (this.galleryOpen) html += galleryModal(this.house);
+    html += this.toastHtml();
     if (this.legend) html += legendModal(this.legend, this.house.heirloom.name);
 
     // Same moment: patch in place so focus, scroll and half-finished clicks survive.
     const run = this.house.run;
-    const key = [this.screen, this.paused, this.confirm, Boolean(this.legend), this.logOpen, this.codeOpen, this.codeNote, this.mode?.kind, run?.floor, run?.offers.length].join(":");
+    const key = [this.screen, this.paused, this.confirm, Boolean(this.legend), this.logOpen, this.codeOpen, this.galleryOpen, this.codeNote, this.mode?.kind, run?.floor, run?.offers.length].join(":");
     if (key === this.renderedKey) {
       morph(this.uiRoot, html);
     } else {

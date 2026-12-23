@@ -6,12 +6,13 @@ import type { House, RunNote } from "./types";
 export const LOG_CAP = 120;
 
 /** One line per finished heir, written when the heir falls or wins. */
-export function noteRun(house: House, note: Omit<RunNote, "panes" | "temper" | "worn" | "nth" | "vow">): RunNote {
+export function noteRun(house: House, note: Omit<RunNote, "panes" | "temper" | "worn" | "nth" | "vow" | "slots">): RunNote {
   const full: RunNote = {
     ...note,
     nth: (house.log ?? []).filter((n) => n.age === note.age && (n.vow ?? 0) === (house.vow ?? 0)).length + 1,
     ...(house.vow ? { vow: house.vow } : {}),
     panes: house.heirloom.panes.map((p) => `${p.id}${p.tier}${p.slain?.length ? `*${p.slain.length}` : ""}`),
+    slots: house.heirloom.panes.map((p, i) => p.slot ?? i),
     temper: temper(house.heirloom),
     ...(house.worn?.length ? { worn: [...house.worn] } : {})
   };

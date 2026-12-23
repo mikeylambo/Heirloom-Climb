@@ -1,6 +1,7 @@
 import { FINAL_AGE, addBossKills, rehomeThefts, wearOut } from "./ages";
 import { VOW, holds, makeWhole } from "./vows";
 import { noteRun } from "./runlog";
+import { etch, noteCarried } from "./titles";
 import { BOSS_FLOORS, FOES, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, bossAt, courtAt, isBossFloor } from "./foes";
 import { CLASS_IDS, HEIR_NAMES, heroStats } from "./heroes";
 import { createHeirloom, paneOf, placement, recovered, setPane, slotOf, steal, MAX_TIER, type Loss } from "./heirloom";
@@ -140,12 +141,12 @@ export function winFight(house: House, run: Run, battle: Battle, rng: SeededRng)
     // A slain boss gives back every pane it holds, each one deeper.
     const foe = door.foes[0]!;
     for (const theft of house.thefts.filter((t) => t.foe === foe)) {
-      run.offers.push({ kind: "claim", from: "boss", panes: [recovered(theft, run.heir.name, house.generation, !holds(house, VOW.plainReturn))] });
+      run.offers.push({ kind: "claim", from: "boss", panes: [avenged(recovered(theft, run.heir.name, house.generation, !holds(house, VOW.plainReturn)))] });
     }
     house.thefts = house.thefts.filter((t) => t.foe !== foe);
   } else if (door.theft) {
     house.thefts = house.thefts.filter((t) => !(t.foe === door.theft!.foe && t.floor === door.theft!.floor && t.pane.id === door.theft!.pane.id));
-    run.offers.push({ kind: "claim", from: "thief", panes: [recovered(door.theft, run.heir.name, house.generation, !holds(house, VOW.plainReturn))] });
+    run.offers.push({ kind: "claim", from: "thief", panes: [avenged(recovered(door.theft, run.heir.name, house.generation, !holds(house, VOW.plainReturn)))] });
   }
   if (door.role === "boss") {
     // The pane on the line when the boss falls keeps its name.
@@ -179,6 +180,12 @@ export function enterRoom(house: House, run: Run, index: number): boolean {
   run.entered = undefined;
   run.offers = [eventOffer(house, door.event, run)];
   return true;
+}
+
+/** A pane won back from its killer is etched for it. */
+function avenged(pane: Pane): Pane {
+  etch(pane, "avenger");
+  return pane;
 }
 
 export type Choice =
@@ -223,7 +230,8 @@ export function advance(house: House, run: Run, rng: SeededRng): boolean {
 
 function remember(house: House, run: Run, fellTo: string, won: boolean): void {
   house.fallen.push({ name: run.heir.name, classId: run.heir.classId, generation: house.generation, floor: run.floor, fellTo, won });
-  noteRun(house, { generation: house.generation, age: house.age, classId: run.heir.classId, floor: run.floor, fellTo, won, from: run.startFloor, stake: run.stake });
+  noteRun(house, { generation: house.generation, age: house.age, classId: run.heir.classId, floor: run.floor, fellTo, won, from: run.startFloor, stake: run.stake, name: run.heir.name });
+  noteCarried(house);
   house.deepestFloor = Math.max(house.deepestFloor, run.floor);
   house.generation += 1;
   house.run = undefined;
@@ -259,6 +267,8 @@ export function die(house: House, run: Run, killer: { foe: FoeId; name: string }
 }
 
 export function breakCurse(house: House, run: Run): { fused: boolean; kept?: number } {
+  // Every pane in the window saw the age fall.
+  for (const pane of house.heirloom.panes) etch(pane, "witness");
   remember(house, run, "", true);
   house.age += 1;
   // The fifth age falling makes the heirloom whole (the first time) and keeps the vow held.

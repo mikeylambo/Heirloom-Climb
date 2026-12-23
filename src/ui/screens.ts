@@ -9,7 +9,8 @@ import { CLASSES, critChance, critMult, curseOdds, heroStats, temper } from "../
 import { PANES, paneDetail } from "../sim/panes";
 import { STAT_KEYS, stakeOf, stakeable, startChoices } from "../sim/run";
 import { EVENTS, GLAZIER_COST, PILGRIM_FLOORS, shadeOf } from "../sim/events";
-import type { Bearer, ClassId, Door, EventOption, Heir, House, Offer, Pane, PaneId, Run, StatKey, Stats, Theft } from "../sim/types";
+import { TITLES } from "../sim/titles";
+import type { Bearer, ClassId, Door, EventOption, Heir, Heirloom, House, Offer, Pane, PaneId, Run, RunNote, StatKey, Stats, Theft } from "../sim/types";
 import { iconSvg } from "./icons";
 import { windowHtml, type WindowView } from "./window";
 
@@ -67,6 +68,7 @@ function inspectCard(pane: Pane, classId: ClassId | undefined, worn = false, run
     ${worn ? `<p class="price">${pane.tier > (house ? dullBy(house) : 1) ? `Dulled: ${house && dullBy(house) > 1 ? "two tiers" : "one tier"} lower.` : "Dulled: it does nothing."}</p>` : ""}
     ${pane.slain?.length ? `<p class="price">Slew ${pane.slain.map((id) => FOES[id].name).join(", ")}.</p><p class="muted">${pane.slain.length >= VETERAN ? "A tier deeper against any boss." : "A tier deeper against them."}</p>` : ""}
     ${hallowed}
+    ${pane.titles?.length ? `<ul class="etched">${pane.titles.map((t) => `<li>${iconSvg("etch")}<b>${TITLES[t].name}</b> <span class="muted">${TITLES[t].line}</span></li>`).join("")}</ul>` : ""}
     ${pane.bonus ? `<p class="muted">+${pane.bonus.amount} ${STAT_NAMES[pane.bonus.stat]}</p>` : ""}
     <p class="muted">${esc(pane.by)}, floor ${pane.floor}</p>
   </div>`;
@@ -133,7 +135,9 @@ export function heirScreen(house: House, heirs: Heir[], style: StyleId, selected
     <header class="head">
       <h2 class="heading">Choose an heir</h2>
       <div class="row">
-        ${house.heirloom.panes.length || house.fallen.length ? btn(iconSvg("card"), "legend", "", 'aria-label="Legend card"') : ""}
+        ${(house.log ?? []).length
+          ? btn(iconSvg("gallery"), "open-gallery", "", 'aria-label="The dynasty"')
+          : house.heirloom.panes.length ? btn(iconSvg("card"), "legend", "", 'aria-label="Legend card"') : ""}
         ${btn(iconSvg("pause"), "open-pause", "", 'aria-label="Menu"')}
       </div>
     </header>
@@ -539,12 +543,55 @@ export function pauseModal(opts: {
     <div class="setting"><span>First-time lessons</span>${btn(opts.lessons ? "On" : "Off", "toggle-lessons")}</div>
     <div class="setting"><span>Reduced motion and flashes</span>${btn(opts.reducedMotion ? "On" : "Off", "toggle-reduced-motion")}</div>
     <div class="row row--end">
+      ${btn("Dynasty", "open-gallery")}
       ${btn("Run log", "open-log")}
       ${btn("Save code", "open-code")}
       ${btn(opts.onTitle ? "Close" : "Resume", "resume", "btn--primary", "data-default")}
       ${opts.inRun ? btn("Abandon heir", "ask-abandon", "btn--danger") : ""}
       ${opts.onTitle ? "" : btn("Title", "to-title")}
     </div>
+  </div></div>`;
+}
+
+/* ── the dynasty ────────────────────────────────────────────────────────── */
+
+/** A run note's panes back as glass: `keen2*1` is Keen at tier II with one boss etched on it. */
+function notedWindow(note: RunNote): Heirloom {
+  const panes: Pane[] = note.panes.flatMap((token, i) => {
+    const m = /^([a-z]+)(\d)/.exec(token);
+    if (!m || !(m[1]! in PANES)) return [];
+    return [{ id: m[1] as PaneId, tier: Number(m[2]) as Pane["tier"], slot: note.slots?.[i] ?? i, by: "", floor: 0, generation: 0 }];
+  });
+  return { name: "", panes, kills: 0, bossKills: 0 };
+}
+
+/** The window as each heir left it, newest first: the house's history read off its glass. */
+export function galleryModal(house: House): string {
+  const notes = [...(house.log ?? [])].reverse();
+  const names = new Map(house.fallen.map((b) => [b.generation, b.name]));
+  const ages = (house.log ?? []).filter((n) => n.won).length;
+  const cards = notes
+    .map((n) => {
+      const name = n.name ?? names.get(n.generation) ?? `Heir ${n.generation}`;
+      const end = n.won ? `<span class="won">Broke age ${n.age}</span>` : `Fell on floor ${n.floor}${n.fellTo ? `, to ${mid(n.fellTo)}` : ""}`;
+      return `<li class="gallery-card ${n.won ? "is-won" : ""}">
+        ${windowHtml(notedWindow(n), { inert: true })}
+        <span class="name">${esc(name)}</span>
+        <span class="class-name">${CLASSES[n.classId].name}</span>
+        <span class="line">${end}</span>
+        <span class="muted">Age ${n.age}${n.vow ? `, vow ${NUMERAL[n.vow]}` : ""} · Heir ${n.generation}</span>
+      </li>`;
+    })
+    .join("");
+  const etched = house.heirloom.panes.filter((p) => p.titles?.length);
+  const glass = etched.length
+    ? `<p class="meta gallery-etched">${etched.map((p) => `${iconSvg(p.id)} ${PANES[p.id].name}: ${p.titles!.map((t) => TITLES[t].name).join(", ")}`).join(" · ")}</p>`
+    : "";
+  return `<div class="modal"><div class="panel panel--modal panel--gallery" role="dialog" aria-modal="true" aria-label="The dynasty">
+    <header class="head"><h2 class="heading">The dynasty</h2><div class="row">${btn("Legend card", "legend")}${btn("Close", "close-gallery", "btn--primary", "data-default")}</div></header>
+    <p class="meta">${esc(house.heirloom.name)}: ${house.generation - 1} ${house.generation - 1 === 1 ? "heir" : "heirs"}, ${ages} ${ages === 1 ? "age" : "ages"} broken, deepest floor ${house.deepestFloor}.</p>
+    ${glass}
+    <ul class="gallery">${cards || `<li class="muted">No heir has carried it yet.</li>`}</ul>
   </div></div>`;
 }
 

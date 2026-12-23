@@ -25,7 +25,14 @@ export interface Pane {
   generation: number;
   /** Bosses this pane stood on the line against when they fell. It fires a tier deeper against them. */
   slain?: FoeId[];
+  /** Titles etched by what it has lived through. Shown, never counted in a fight. */
+  titles?: TitleId[];
+  /** Times it has fired, for life, and heirs it has outlasted in the window. */
+  fires?: number;
+  carried?: number;
 }
+
+export type TitleId = "avenger" | "wayfarer" | "witness" | "old" | "bloodied" | "storied";
 
 /** A finished heir, kept as a note so a playtest can be read back. `panes` is each pane's id and tier, `*n` for n boss names etched on it. */
 export interface RunNote {
@@ -44,6 +51,9 @@ export interface RunNote {
   stake?: PaneId;
   /** The vow held when this heir climbed. */
   vow?: number;
+  /** The heir's name, and where each pane sat in the window, so the gallery can draw it as they left it. */
+  name?: string;
+  slots?: number[];
 }
 
 export interface Bearer {

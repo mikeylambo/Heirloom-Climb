@@ -619,3 +619,30 @@ svg.leading { position: absolute; inset: 0; width: 100%; height: 100%; overflow:
 .gem--event { color: #f3e6c4; }
 .card--room { min-height: calc(var(--u) * 96); }
 .rail-name .lent { display: inline-flex; align-items: center; gap: 4px; }
+
+/* ── titles etched on the glass ─────────────────────────────────────── */
+.pane-mark .etch { position: absolute; top: -0.18em; right: -0.42em; font-size: 0.42em; color: #fff2c2; filter: drop-shadow(0 0 3px rgba(255, 210, 63, 0.9)); font-style: normal; }
+.etched { list-style: none; margin: calc(var(--u) * 6) 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.etched li { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; }
+.etched svg { color: var(--gold); width: 0.9em; height: 0.9em; }
+.etched b { color: var(--gold); font-family: var(--num); }
+.toasts { position: absolute; left: 50%; top: calc(var(--u) * 16); translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 20; }
+.toast { display: flex; align-items: center; gap: 10px; margin: 0; padding: calc(var(--u) * 8) calc(var(--u) * 22); background: rgba(10, 9, 17, 0.94); border-block: 2px solid var(--gold); font: 700 max(15px, calc(var(--u) * 24)) var(--display); color: #f3e6c4; animation: lesson-in 0.4s ease-out both; white-space: nowrap; }
+.toast svg { color: var(--gold); filter: drop-shadow(0 0 4px var(--gold)); }
+
+/* ── the dynasty: the window as each heir left it ───────────────────── */
+.panel--gallery { width: min(70rem, 94vw); max-height: 92vh; }
+.panel--gallery .head { position: sticky; top: calc(var(--u) * -16); background: inherit; z-index: 1; }
+.gallery { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: calc(var(--u) * 14); }
+.gallery-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 2px; padding: calc(var(--u) * 10) 6px; background: rgba(255, 255, 255, 0.04); border-top: 2px solid rgba(224, 165, 58, 0.35); }
+.gallery-card.is-won { border-top-color: var(--gold); background: rgba(255, 210, 63, 0.07); }
+.gallery-card .window { width: 78px; height: 117px; margin-bottom: 6px; }
+.gallery-card .pane-mark { font-size: 17px; padding: 0; }
+.gallery-card .pips b { width: 3px; height: 3px; }
+.gallery-card .name { font-size: max(16px, calc(var(--u) * 24)); }
+.gallery-card .line { font-size: 13px; }
+.gallery-card .muted { font-size: 12px; }
+.gallery-card .won { color: var(--gold); font-weight: 800; }
+.gallery-etched { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: max(13px, calc(var(--u) * 18)); }
+.gallery-etched svg { color: var(--gold); }
+.etched li .muted { flex-basis: 100%; padding-left: 1.4em; margin-top: -2px; }

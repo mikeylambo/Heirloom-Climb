@@ -68,7 +68,7 @@ export function windowHtml(heirloom: Heirloom, view: WindowView = {}): string {
       view.fresh === slot ? "is-fresh" : ""
     ].join(" ");
     const mark = pane
-      ? `<span class="pane-mark" style="left:${cx}%;top:${(cy / 1.5).toFixed(2)}%">${iconSvg(pane.id)}${pips(pane, Boolean(view.worn?.includes(pane.id)), view)}</span>`
+      ? `<span class="pane-mark" style="left:${cx}%;top:${(cy / 1.5).toFixed(2)}%">${iconSvg(pane.id)}${pips(pane, Boolean(view.worn?.includes(pane.id)), view)}${pane.titles?.length ? `<i class="etch" aria-label="Etched">${iconSvg("etch")}</i>` : ""}</span>`
       : "";
     const pressable = !view.inert && pane;
     const tag = pressable ? "button" : "div";
