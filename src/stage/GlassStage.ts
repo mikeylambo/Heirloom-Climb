@@ -5,6 +5,7 @@ import { applyMotion } from "./motion";
 import { boundsOf, glassGrad, paintPart } from "../art/figures/paint";
 import { PANE_FX } from "../ui/paneFx";
 import type { PaneId } from "../sim/types";
+import { paintedFor, type PaintedImage } from "../art/figures/painted";
 import { CONTACT, hitKind, type HitKind, type Part, type PartId } from "../art/figures/rig";
 import { BIOME_GLASS, windowCanvas } from "../art/glassArt";
 import type { BiomeId, Combatant } from "../sim/types";
@@ -120,6 +121,21 @@ function partTexture(spriteKey: string, tint: Parameters<typeof paintPart>[3], p
     partCache.set(key, found);
   }
   return found;
+}
+
+const paintedTextures = new Map<string, THREE.Texture>();
+
+/** A painted part's image as a texture, made once per image. */
+function paintedTexture(img: PaintedImage): THREE.Texture {
+  let tex = paintedTextures.get(img.url);
+  if (!tex) {
+    tex = new THREE.Texture(img.image!);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    paintedTextures.set(img.url, tex);
+  }
+  return tex;
 }
 
 /** HD-2D: jointed stained-glass figures in a real room, lit through the windows. */
@@ -387,6 +403,31 @@ export class GlassStage implements Stage {
       joint.position.copy(local);
       rest.set(part.id, local);
       (part.parent ? joints.get(part.parent)! : root).add(joint);
+      const painted = paintedFor(actor.spriteKey);
+      if (painted) {
+        const img = painted.get(part.id);
+        if (!img?.image) return;
+        const map = paintedTexture(img);
+        const w = img.image.naturalWidth * img.unitsPerPx;
+        const h = img.image.naturalHeight * img.unitsPerPx;
+        const material = new THREE.MeshStandardMaterial({
+          map,
+          emissive: "#ffffff",
+          emissiveMap: map,
+          emissiveIntensity: 0.6,
+          roughness: 0.5,
+          metalness: 0.1,
+          transparent: true,
+          alphaTest: 0.08,
+          side: THREE.DoubleSide
+        });
+        materials.push(material);
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+        mesh.position.set(w / 2 - img.pivot[0] * img.unitsPerPx, -(h / 2 - img.pivot[1] * img.unitsPerPx), order * 1.6);
+        // No cast shadow: the painted planes' shadow came out as a pale strip under the feet. The blob grounds them.
+        joint.add(mesh);
+        return;
+      }
       if (part.panes.length === 0) return;
 
       const tex = partTexture(actor.spriteKey, tint ?? "hero", part);
@@ -394,7 +435,7 @@ export class GlassStage implements Stage {
         map: tex.map,
         emissive: "#ffffff",
         emissiveMap: tex.map,
-        emissiveIntensity: 0.68,
+        emissiveIntensity: 0.6,
         roughness: 0.42,
         metalness: 0.15,
         alphaTest: 0.5,
@@ -980,7 +1021,7 @@ export class GlassStage implements Stage {
       view.root.visible = !gone;
       view.blob.visible = !gone;
       for (const m of view.materials) {
-        m.emissiveIntensity = 0.68 + actor.flash * 0.3 + actor.heal * 0.4;
+        m.emissiveIntensity = 0.6 + actor.flash * 0.3 + actor.heal * 0.4;
         m.emissive.setRGB(1 - actor.heal * 0.5, 1, 1 - actor.heal * 0.35);
       }
     }

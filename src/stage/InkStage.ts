@@ -1,6 +1,7 @@
 import { FeelDirector } from "@slu/web-shell/feel";
 import { applyMotion } from "./motion";
 import { INK, paintFigure } from "../art/figures/paint";
+import { paintedFor } from "../art/figures/painted";
 import type { BiomeId, Combatant } from "../sim/types";
 import { Actor, FIGURE_UNIT, HERO_MARK, enemyMark, PORTRAIT_SPREAD } from "./actors";
 import type { Quality, Stage } from "./types";
@@ -371,17 +372,17 @@ export class InkStage implements Stage {
       // hard offset shadow: the figure lifted off the page
       place(p.x + u * 0.16, p.y - lift + u * 0.07);
       g.globalAlpha = 0.5 * actor.fade;
-      paintFigure(g, figure, "ink", tint ?? "hero", pose, { flat: INK.black });
+      paintFigure(g, figure, "ink", tint ?? "hero", pose, { flat: INK.black, painted: paintedFor(actor.spriteKey) });
       g.restore();
 
       g.save();
       g.globalAlpha = actor.fade;
       place(p.x, p.y - lift);
-      paintFigure(g, figure, "ink", tint ?? "hero", pose);
+      paintFigure(g, figure, "ink", tint ?? "hero", pose, { painted: paintedFor(actor.spriteKey) });
       // A brief tint, not a white-out: big figures filled solid strobe on every hit.
       if (actor.flash > 0.65 && this.flashes > 0.5 && actor.deadFor < 0) {
         g.globalAlpha = actor.entry.scale > 1.3 ? 0.2 : 0.35;
-        paintFigure(g, figure, "ink", tint ?? "hero", pose, { flat: INK.bone });
+        paintFigure(g, figure, "ink", tint ?? "hero", pose, { flat: INK.bone, painted: paintedFor(actor.spriteKey) });
       }
       g.restore();
 

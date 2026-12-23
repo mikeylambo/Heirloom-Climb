@@ -377,3 +377,26 @@ Mike's pick (Dec 22) from four options: vows plus a rose window, over vows alone
   Plain Return off changed little (55%); curses biting 60% more under Bitter Glass left vows I-II unchanged and made VIII a median of 60.
   The losses come from the length of the ladder, not one vow. Dials live in `src/sim/vowRules.ts`; `tuning/vows.ts` takes `vow.<rule>=99`.
 - **Playtest saves.** `npx vite-node tuning/playtest-saves.ts` prints a whole house ready to swear Vow I and the same house in Age 5.
+
+## Look pass: UI frames (built, `claude/look-pass`)
+
+Mike: "The game still reads elementary." He chose UI frames first, then figures and scene later.
+
+- Held off-hands (shield, charm, book, lantern) are drawn as their own part in front of the body. Before, they sat behind the torso, which hid
+  the Templar's and the Bone Knight's shields and the Hexblade's charm.
+- Every panel, card, HUD plate and banner sits in a gilt frame (a 9-slice SVG `border-image`) over warm velvet with grain, instead of a flat
+  slanted box.
+- Headings and the logo are gilt, with a red capital and a rule beneath. Class names are in the display face.
+- Buttons are dark plaques in a thin gilt frame. Primary buttons, "Set" and chosen chips are gold.
+- Panes on cards are leaded glass lozenges, lit from behind, in their kind's colour. The empty heirloom glass is deep and grained.
+- Gold HP bar and red boss bar, both with a gilt edge.
+- Next: figures (lit glass shading, finer detail and trim, 3/4 turn), then the scene (light shafts, dust, a foreground pillar, a grade per age).
+
+### Figures: lit glass (step 2 of the look pass)
+
+- Each pane is lit from the upper left: a radial glow just off centre, darkening into its came, a bevel shadow on the far edges and a soft
+  highlight on the near ones, a glint, and seeds in the glass.
+- Material detail on big pieces: rivets and a polished band on plate, folds hanging in cloth, a fine gilt line inside trim.
+- The came and the outer silhouette are thinner (2.4 and 6.5, were 2.8 and 8). Small pieces use 1.8. Stage emissive drops from 0.68 to 0.6
+  so lit panes don't wash out.
+- Still to do: richer silhouettes (more pieces per part), and a slight 3/4 turn of the stance.

@@ -450,3 +450,134 @@ svg.leading { position: absolute; inset: 0; width: 100%; height: 100%; overflow:
 .list--compact .card--choice { padding-block: calc(var(--u) * 4); min-height: 0; }
 .list--compact .card--choice .gem { transform: scale(0.8); }
 .list--compact .card--choice .record { margin: 0; }
+
+
+/* ══ Gothic frames ═════════════════════════════════════════════════════
+   Gilt frames, warm velvet panels, rubricated headings and panes that read as glass.
+   (Glass is the game's only style now; these rules sit last so they win.) */
+:root {
+  --frame: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%0A%3Crect x='1' y='1' width='58' height='58' fill='none' stroke='%235a4320' stroke-width='2'/%3E%0A%3Crect x='3.5' y='3.5' width='53' height='53' fill='none' stroke='%23c9a14e' stroke-width='1.2'/%3E%0A%3Crect x='6.5' y='6.5' width='47' height='47' fill='none' stroke='%236b5127' stroke-width='0.8'/%3E%0A%3Cg fill='%23e8c56c' stroke='%232a1d0a' stroke-width='0.8'%3E%0A%3Cpath d='M4 0.5 7.5 4 4 7.5 0.5 4Z'/%3E%3Cpath d='M56 0.5 59.5 4 56 7.5 52.5 4Z'/%3E%0A%3Cpath d='M4 52.5 7.5 56 4 59.5 0.5 56Z'/%3E%3Cpath d='M56 52.5 59.5 56 56 59.5 52.5 56Z'/%3E%3C/g%3E%0A%3Cg stroke='%23c9a14e' stroke-width='0.8' fill='none'%3E%3Cpath d='M8 9 Q12 9 13 13'/%3E%3Cpath d='M52 9 Q48 9 47 13'/%3E%3Cpath d='M8 51 Q12 51 13 47'/%3E%3Cpath d='M52 51 Q48 51 47 47'/%3E%3C/g%3E%0A%3C/svg%3E");
+  --frame-thin: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%0A%3Crect x='1' y='1' width='28' height='28' fill='none' stroke='%235a4320' stroke-width='2'/%3E%0A%3Crect x='3' y='3' width='24' height='24' fill='none' stroke='%23c9a14e' stroke-width='1'/%3E%0A%3Cg fill='%23e8c56c' stroke='%232a1d0a' stroke-width='0.6'%3E%3Cpath d='M3 0.5 5.5 3 3 5.5 0.5 3Z'/%3E%3Cpath d='M27 0.5 29.5 3 27 5.5 24.5 3Z'/%3E%3Cpath d='M3 24.5 5.5 27 3 29.5 0.5 27Z'/%3E%3Cpath d='M27 24.5 29.5 27 27 29.5 24.5 27Z'/%3E%3C/g%3E%0A%3C/svg%3E");
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .85 0 0 0 0 .7 0 0 0 0 .45 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  --rule: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='14' viewBox='0 0 240 14'%3E%0A%3Cpath d='M0 7H100M140 7H240' stroke='%23a8843c' stroke-width='1.2'/%3E%3Cpath d='M20 9.5H100M140 9.5H220' stroke='%235a4320' stroke-width='0.8'/%3E%0A%3Cpath d='M120 1 127 7 120 13 113 7Z' fill='%23e8c56c' stroke='%232a1d0a'/%3E%3Ccircle cx='106' cy='7' r='2' fill='%23c9a14e'/%3E%3Ccircle cx='134' cy='7' r='2' fill='%23c9a14e'/%3E%0A%3C/svg%3E");
+  --lozenge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%0A%3Cpath d='M50 3 97 50 50 97 3 50Z' fill='none' stroke='%231c140a' stroke-width='7'/%3E%0A%3Cpath d='M50 9 91 50 50 91 9 50Z' fill='none' stroke='%23e8c56c' stroke-opacity='.55' stroke-width='1.5'/%3E%0A%3Cpath d='M30 30 Q50 22 66 28' fill='none' stroke='%23fff' stroke-opacity='.45' stroke-width='3' stroke-linecap='round'/%3E%0A%3C/svg%3E");
+  --velvet: linear-gradient(180deg, rgba(38, 26, 34, 0.95), rgba(16, 12, 22, 0.96) 70%);
+  --gilt: linear-gradient(180deg, #fbe7a6 0%, #e2b85a 38%, #b07f2a 62%, #7a5518 100%);
+  --frame-w: calc(var(--u) * 12);
+}
+:root[data-style] :is(.card, .panel, .inspect, .hud-boss, .hud-hero, .hud-floor, .thefts li) {
+  clip-path: none;
+  background: var(--grain), var(--velvet);
+  border: var(--frame-w) solid transparent;
+  border-image: var(--frame) 20 / var(--frame-w) stretch;
+  box-shadow: 0 calc(var(--u) * 6) calc(var(--u) * 18) rgba(0, 0, 0, 0.55);
+}
+:root[data-style] .card { padding: calc(var(--u) * 4) calc(var(--u) * 16); }
+:root[data-style] .card--heir { padding-block: 0; }
+:root[data-style] .panel { padding: calc(var(--u) * 6) calc(var(--u) * 12); }
+:root[data-style] .card[data-action]:is(:hover, :focus-visible) {
+  outline: none;
+  transform: translateX(calc(var(--u) * -8));
+  background: var(--grain), radial-gradient(ellipse 80% 120% at 0% 50%, rgba(214, 150, 62, 0.28), transparent 70%), var(--velvet);
+  box-shadow: 0 0 calc(var(--u) * 22) rgba(232, 197, 108, 0.28), 0 calc(var(--u) * 6) calc(var(--u) * 18) rgba(0, 0, 0, 0.55);
+  filter: brightness(1.08);
+}
+/* a side band keeps the old colour cues for cursed, boss and thief cards */
+:root[data-style] :is(.card--cursed, .card--boss, .card--thief) { border-left-width: var(--frame-w); }
+:root[data-style] .card--cursed { background: var(--grain), linear-gradient(90deg, rgba(138, 74, 208, 0.35), transparent 30%), var(--velvet); }
+:root[data-style] :is(.card--boss, .card--thief) { background: var(--grain), linear-gradient(90deg, rgba(200, 50, 47, 0.38), transparent 30%), var(--velvet); }
+:root[data-style] .thefts li { border-image: var(--frame-thin) 10 / calc(var(--u) * 8) stretch; border-width: calc(var(--u) * 8); background: var(--grain), linear-gradient(90deg, rgba(200, 50, 47, 0.35), transparent 40%), var(--velvet); }
+
+/* headings: gilt letters, a rubricated capital and a rule beneath */
+:root[data-style] .heading {
+  background: var(--gilt); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 calc(var(--u) * 3) calc(var(--u) * 3) rgba(0, 0, 0, 0.85));
+  text-shadow: none; padding-bottom: calc(var(--u) * 16); position: relative;
+}
+:root[data-style] .heading::first-letter { color: #d8392f; -webkit-text-fill-color: #d8392f; font-size: 1.12em; }
+:root[data-style] .heading::after { content: ""; position: absolute; left: 0; bottom: 0; width: min(100%, calc(var(--u) * 300)); height: calc(var(--u) * 14); background: var(--rule) left center / 100% 100% no-repeat; }
+:root[data-style] .heading small { -webkit-text-fill-color: #cdb991; }
+:root[data-mourning] .column .heading { background: linear-gradient(180deg, #f1e6d2, #a99a86); -webkit-background-clip: text; background-clip: text; }
+:root[data-mourning] .column .heading::first-letter { color: #9c2a24; -webkit-text-fill-color: #9c2a24; }
+:root[data-style] .logo {
+  background: var(--gilt); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none;
+  filter: drop-shadow(0 calc(var(--u) * 5) calc(var(--u) * 4) rgba(0, 0, 0, 0.9)) drop-shadow(0 0 calc(var(--u) * 24) rgba(232, 180, 90, 0.25));
+}
+:root[data-style] .logo::first-letter { -webkit-text-fill-color: #d8392f; }
+:root[data-style] :is(.name, .class-name) { text-shadow: 0 1px 0 #000; }
+:root[data-style] .class-name { font-family: var(--display); font-weight: 500; color: #e2b85a; letter-spacing: 0.02em; }
+
+/* buttons: dark plaques in a thin gilt frame; the primary one is struck in gold */
+:root[data-style] .btn {
+  clip-path: none;
+  font-family: var(--display); font-weight: 700; letter-spacing: 0.02em;
+  background: var(--grain), linear-gradient(180deg, #2c2030, #140f1c);
+  border: calc(var(--u) * 7) solid transparent;
+  border-image: var(--frame-thin) 10 / calc(var(--u) * 7) stretch;
+  box-shadow: 0 calc(var(--u) * 4) calc(var(--u) * 10) rgba(0, 0, 0, 0.5);
+  text-shadow: 0 1px 0 #000;
+}
+:root[data-style] .btn:is(:hover, :focus-visible) { outline: none; filter: brightness(1.25); box-shadow: 0 0 calc(var(--u) * 16) rgba(232, 197, 108, 0.45); }
+:root[data-style] :is(.btn--primary, .btn.is-on, .chip--on) {
+  background: var(--gilt); color: #2a1606; text-shadow: 0 1px 0 rgba(255, 240, 200, 0.6);
+  box-shadow: inset 0 calc(var(--u) * 2) 0 rgba(255, 250, 225, 0.7), inset 0 calc(var(--u) * -3) 0 rgba(70, 40, 8, 0.6), 0 calc(var(--u) * 4) calc(var(--u) * 12) rgba(0, 0, 0, 0.6);
+}
+:root[data-style] :is(.btn--primary, .btn.is-on, .chip--on):is(:hover, :focus-visible) { filter: brightness(1.12); box-shadow: inset 0 calc(var(--u) * 2) 0 rgba(255, 250, 225, 0.7), 0 0 calc(var(--u) * 22) rgba(255, 210, 120, 0.6); }
+:root[data-style] .btn--danger { color: #ff7a6e; }
+:root[data-style] .verb {
+  clip-path: none; background: var(--gilt); color: #2a1606;
+  font: 700 max(15px, calc(var(--u) * 24)) var(--display); letter-spacing: 0.02em;
+  border: 1px solid #3a2608; border-radius: calc(var(--u) * 3);
+  box-shadow: inset 0 calc(var(--u) * 2) 0 rgba(255, 250, 225, 0.7), inset 0 calc(var(--u) * -2) 0 rgba(70, 40, 8, 0.55), 0 calc(var(--u) * 2) calc(var(--u) * 6) rgba(0, 0, 0, 0.6);
+}
+
+/* a pane on a card is a lozenge of real glass: lit from behind, leaded, the device painted on */
+:root[data-style] .gem {
+  --glass: radial-gradient(circle at 46% 38%, #ffe7a0, #e09a33 42%, #8c4a14 80%);
+  background: var(--lozenge) center / 100% 100% no-repeat, var(--glass);
+  color: #2a1708;
+  filter: drop-shadow(0 0 calc(var(--u) * 8) rgba(230, 160, 60, 0.35));
+}
+:root[data-style] .gem svg { width: 0.9em; height: 0.9em; filter: drop-shadow(0 0 1px rgba(255, 240, 200, 0.7)); }
+:root[data-style] :is(.gem--cursed, .gem--altar) { --glass: radial-gradient(circle at 46% 38%, #e2c2ff, #8a4ad0 45%, #2c0f52 85%); color: #1a0830; filter: drop-shadow(0 0 calc(var(--u) * 8) rgba(160, 90, 240, 0.35)); }
+:root[data-style] :is(.gem--earned, .gem--claim) { --glass: radial-gradient(circle at 46% 38%, #ffffff, #e9dcaa 45%, #8d7a46 85%); color: #3a2a0a; filter: drop-shadow(0 0 calc(var(--u) * 8) rgba(255, 240, 190, 0.35)); }
+:root[data-style] .gem--rest { --glass: radial-gradient(circle at 46% 38%, #d8fff0, #4fbf98 45%, #154a3c 85%); color: #062a20; filter: drop-shadow(0 0 calc(var(--u) * 8) rgba(90, 220, 170, 0.3)); }
+
+/* the heirloom: deep empty glass, a gilt edge and lit panes with grain */
+:root[data-style] .window { filter: drop-shadow(0 0 1px #c9a14e) drop-shadow(0 0 1px #c9a14e) drop-shadow(0 calc(var(--u) * 8) calc(var(--u) * 14) rgba(0, 0, 0, 0.8)); }
+:root[data-style] .pane-glass { background: var(--grain), radial-gradient(circle at 50% 30%, rgba(52, 48, 86, 0.92), rgba(14, 12, 26, 0.95) 75%); }
+:root[data-style] .pane--forged .pane-glass { background: var(--grain), radial-gradient(circle at 50% 40%, #ffd873, #c1761f 55%, #7a3a14); }
+:root[data-style] .pane--earned .pane-glass { background: var(--grain), radial-gradient(circle at 50% 40%, #fffdf0, #d9c88c 55%, #8d7a46); }
+:root[data-style] .pane--cursed .pane-glass { background: var(--grain), radial-gradient(circle at 50% 40%, #b77bff, #67299f 55%, #2c0f52); }
+:root[data-style] .leading polygon { stroke: #1a1209; stroke-width: 5px; }
+:root[data-style] .leading polygon.is-hole { stroke: #8a6a2e; stroke-width: 2.5px; }
+
+/* fight HUD */
+:root[data-style] .hud-floor { padding: 0 calc(var(--u) * 18); color: transparent; background: var(--grain), var(--velvet); }
+:root[data-style] .hud-floor { -webkit-text-fill-color: #e2b85a; font-family: var(--display); font-weight: 700; }
+:root[data-style] .hud-hero { border-top-width: var(--frame-w); padding: calc(var(--u) * 2) calc(var(--u) * 18) calc(var(--u) * 6); }
+:root[data-style] .hud-boss { padding: calc(var(--u) * 2) calc(var(--u) * 16) calc(var(--u) * 8); }
+:root[data-style] .bar { background: #120d18; box-shadow: inset 0 1px 3px #000, 0 0 0 1px rgba(201, 161, 78, 0.55); }
+:root[data-style] .bar--hp i { background: linear-gradient(180deg, #ffe08a, #d39a32 60%, #9a6418); }
+:root[data-style] .bar--boss i { background: linear-gradient(180deg, #ff7a6e, #c8322f 60%, #7c1a18); }
+:root[data-style] .fired span { background: var(--gilt); color: #2a1606; border: 1px solid #3a2608; }
+:root[data-style] .fired span.is-biting { background: linear-gradient(180deg, #ff8a7e, #c8322f); color: #fff; }
+:root[data-style] .banner span {
+  font-family: var(--display); font-weight: 700;
+  background: var(--grain), linear-gradient(180deg, rgba(60, 20, 24, 0.96), rgba(26, 10, 16, 0.96));
+  border: var(--frame-w) solid transparent; border-image: var(--frame) 20 / var(--frame-w) stretch;
+  color: #f4dc96; text-shadow: 0 2px 0 #000;
+}
+:root[data-style] .inspect { border-top-width: var(--frame-w); }
+:root[data-style] .modal { background: radial-gradient(ellipse at 50% 50%, rgba(10, 6, 14, 0.6), rgba(4, 2, 8, 0.9)); }
+:root[data-style] .key { top: calc(var(--u) * 2); right: calc(var(--u) * 8); color: #c9a14e; }
+:root[data-style] .pane-glass { background: var(--grain), radial-gradient(circle at 50% 28%, rgba(40, 42, 84, 0.94), rgba(10, 9, 22, 0.97) 78%); }
+/* five heirs must still fit a 16:9 column inside their frames */
+:root[data-style] .card--heir { --frame-w: calc(var(--u) * 8); padding: 0 calc(var(--u) * 12); gap: calc(var(--u) * 12); }
+:root[data-style] .card--heir .portrait { width: calc(var(--u) * 62); height: calc(var(--u) * 74); }
+:root[data-style] .card--heir .grow { gap: 0; }
+:root[data-style] .card--heir .line { line-height: 1.15; }
+:root[data-style] .list:has(> .card--heir) { gap: calc(var(--u) * 5); }
+:root[data-style] .heading { padding-bottom: calc(var(--u) * 12); }
+:root[data-style] .card--heir .stats { margin-top: calc(var(--u) * 1); }
+:root[data-style] .card--heir .name { font-size: max(17px, calc(var(--u) * 28)); }

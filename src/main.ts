@@ -2,11 +2,15 @@ import "./ui/theme.css";
 import { guardGamepads } from "./platform/gamepadGuard";
 import { loadTuningCanon } from "@slu/web-shell/tuning";
 import { GameController } from "./game/GameController";
+import { preloadPainted } from "./art/figures/painted";
 
 async function main() {
   guardGamepads();
   // Load any saved canon tuning JSON from tuning/*.json
   loadTuningCanon(import.meta.glob("/tuning/*.json", { eager: true }));
+
+  // painted figures load before the first portrait or fight is drawn
+  await preloadPainted();
 
   const canvases = {
     ink: document.getElementById("stage-ink") as HTMLCanvasElement,
