@@ -89,6 +89,9 @@ interface Shard {
 
 const partCache = new Map<string, PartTexture>();
 
+/** How bright the window beams are, before each one's slow breathing. */
+const SHAFT_OPACITY = 0.17;
+
 function canvasTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(canvas);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -155,6 +158,8 @@ export class GlassStage implements Stage {
   private readonly spots: THREE.SpotLight[] = [];
   private readonly candles: { light: THREE.PointLight | null; flame: THREE.Mesh; phase: number }[] = [];
   private readonly motes: THREE.Points;
+  private readonly mist: THREE.Mesh[] = [];
+  private readonly foreground: THREE.Group = new THREE.Group();
   private readonly hemi: THREE.HemisphereLight;
   private readonly rim: THREE.DirectionalLight;
   private readonly flare: THREE.PointLight;
@@ -183,9 +188,16 @@ export class GlassStage implements Stage {
     post.bloomThreshold = 0.82;
     post.bloomStrength = 0.5;
     post.bloomRadius = 0.5;
-    post.vignetteAmount = 0.55;
-    post.grainAmount = 0.02;
+    post.vignetteAmount = 0.58;
+    post.vignetteSoftness = 0.6;
+    post.grainAmount = 0.022;
     post.saturation = 1.04;
+    // Grade: cool, inky shadows and warm candle-gold highlights, like a nave lit from its windows.
+    post.lift = 0.008;
+    post.liftColor = "#283070";
+    post.gain = 1.04;
+    post.gainColor = "#fff6ec";
+    post.gamma = 1;
     // the colour split on a blow was smearing the figures at 2x and 3x; keep a trace of it
     post.chromaticHit = 0.8;
     // a blow's bloom flare whited out both fighters; the marks carry the impact now
@@ -234,7 +246,22 @@ export class GlassStage implements Stage {
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     this.motes = new THREE.Points(
       geo,
-      new THREE.PointsMaterial({ color: "#d8c9a0", size: 0.03, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })
+      new THREE.PointsMaterial({
+        color: "#e6d3a4",
+        size: 0.055,
+        map: drawTexture(32, 32, (g) => {
+          const dot = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+          dot.addColorStop(0, "rgba(255,255,255,1)");
+          dot.addColorStop(0.35, "rgba(255,255,255,0.45)");
+          dot.addColorStop(1, "rgba(255,255,255,0)");
+          g.fillStyle = dot;
+          g.fillRect(0, 0, 32, 32);
+        }),
+        transparent: true,
+        opacity: 0.75,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
     );
     this.scene.add(this.motes);
     this.applyBiome();
@@ -301,6 +328,12 @@ export class GlassStage implements Stage {
       h.addColorStop(1, "rgba(0,0,0,0)");
       g.fillStyle = h;
       g.fillRect(0, 0, 64, 256);
+      // dusty streaks running down the beam
+      g.globalCompositeOperation = "destination-out";
+      for (let i = 0; i < 14; i++) {
+        g.fillStyle = `rgba(0,0,0,${0.15 + rnd() * 0.35})`;
+        g.fillRect(rnd() * 64, 0, 1 + rnd() * 4, 256);
+      }
     });
 
     [-9, -6, -3, 0, 3, 6, 9].forEach((x) => {
@@ -312,10 +345,11 @@ export class GlassStage implements Stage {
       this.windows.push(mesh);
       const shaft = new THREE.Mesh(
         new THREE.PlaneGeometry(1.8, 8.5),
-        new THREE.MeshBasicMaterial({ map: shaftTex, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false })
+        new THREE.MeshBasicMaterial({ map: shaftTex, transparent: true, opacity: SHAFT_OPACITY, blending: THREE.AdditiveBlending, depthWrite: false })
       );
       shaft.position.set(x * 0.88, 2.4, -3.3);
       shaft.rotation.x = -0.65;
+      shaft.rotation.z = x * 0.012;
       this.shafts.push(shaft);
       this.room.add(mesh, shaft);
     });
@@ -353,6 +387,60 @@ export class GlassStage implements Stage {
     candle(4.6, 3.0, 0.5, false);
     candle(-4.4, -3.8, 1.1, false);
     candle(4.4, -3.8, 1.1, false);
+
+    // Low mist along the floor, in three slow layers.
+    const mistTex = drawTexture(512, 128, (g) => {
+      for (let i = 0; i < 60; i++) {
+        const x = rnd() * 512;
+        const y = 70 + rnd() * 50;
+        const r = 30 + rnd() * 60;
+        for (const dx of [-512, 0, 512]) {
+          const grad = g.createRadialGradient(x + dx, y, 0, x + dx, y, r);
+          grad.addColorStop(0, "rgba(255,255,255,0.16)");
+          grad.addColorStop(1, "rgba(255,255,255,0)");
+          g.fillStyle = grad;
+          g.fillRect(x + dx - r, y - r, r * 2, r * 2);
+        }
+      }
+      g.globalCompositeOperation = "destination-in";
+      const fade = g.createLinearGradient(0, 0, 0, 128);
+      fade.addColorStop(0, "rgba(0,0,0,0)");
+      fade.addColorStop(0.55, "rgba(0,0,0,1)");
+      fade.addColorStop(1, "rgba(0,0,0,0.6)");
+      g.fillStyle = fade;
+      g.fillRect(0, 0, 512, 128);
+    });
+    mistTex.wrapS = THREE.RepeatWrapping;
+    [-3.6, -1.2, 1.6].forEach((z, i) => {
+      const tex = mistTex.clone();
+      tex.needsUpdate = true;
+      tex.repeat.set(1.6 + i * 0.4, 1);
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(26, 1.5),
+        new THREE.MeshBasicMaterial({ map: tex, color: "#7d88d0", transparent: true, opacity: 0.2 - i * 0.04, depthWrite: false })
+      );
+      mesh.position.set(0, 0.55, z);
+      mesh.renderOrder = 2;
+      this.mist.push(mesh);
+      this.room.add(mesh);
+    });
+
+    // Foreground: the nearest pair of pillars, dark against the light, framing the fight. Placed by frame().
+    const nearMat = new THREE.MeshStandardMaterial({ color: "#0b0b12", roughness: 0.9 });
+    for (const side of [-1, 1]) {
+      const near = new THREE.Group();
+      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.44, 16, 10), nearMat);
+      column.position.y = 7;
+      near.add(column);
+      for (const y of [0.25, 5.2]) {
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.36, 10), nearMat);
+        collar.position.y = y;
+        near.add(collar);
+      }
+      near.userData.side = side;
+      this.foreground.add(near);
+    }
+    this.scene.add(this.foreground);
   }
 
   private applyBiome(): void {
@@ -380,6 +468,7 @@ export class GlassStage implements Stage {
     this.hemi.color.set(flooded ? "#2f7d8c" : "#4a548f");
     this.rim.color.set(flooded ? "#6ee8dc" : "#8fa8ff");
     this.scene.fog!.color.set(flooded ? "#041419" : "#090916");
+    for (const m of this.mist) (m.material as THREE.MeshBasicMaterial).color.set(flooded ? "#7fc8c4" : "#9aa4d8");
     this.water.setVisible(flooded);
   }
 
@@ -812,6 +901,11 @@ export class GlassStage implements Stage {
     const halfH = distance * tan;
     const halfW = halfH * aspect;
     const wide = aspect > 1;
+    // The near pillars stand just inside the edges of a wide screen; a tall screen has no room for them.
+    const nearZ = distance * 0.5;
+    const nearHalfW = (distance - nearZ) * tan * aspect;
+    this.foreground.visible = wide;
+    for (const near of this.foreground.children) near.position.set(near.userData.side * (nearHalfW + 0.42), 0, nearZ);
     // Menus stand the heir between the window and the choices.
     const x = wide ? -halfW * 0.14 : 0;
     if (this.mode === "showcase") {
@@ -838,6 +932,7 @@ export class GlassStage implements Stage {
     this.look.post.tuned.values.bloom = quality !== "low";
     this.renderer.shadowMap.enabled = quality !== "low";
     for (const s of this.shafts) s.visible = quality !== "low";
+    for (const m of this.mist) m.visible = quality !== "low";
     this.resize(this.width, this.height, window.devicePixelRatio || 1);
   }
 
@@ -1064,6 +1159,14 @@ export class GlassStage implements Stage {
         pos.setXY(i, pos.getX(i) + Math.sin(this.elapsed + i) * dt * 0.07, y);
       }
       pos.needsUpdate = true;
+    }
+    if (!still) {
+      this.shafts.forEach((shaft, i) => {
+        (shaft.material as THREE.MeshBasicMaterial).opacity = SHAFT_OPACITY * (0.8 + 0.2 * Math.sin(this.elapsed * 0.35 + i * 1.7));
+      });
+      this.mist.forEach((m, i) => {
+        (m.material as THREE.MeshBasicMaterial).map!.offset.x = this.elapsed * (0.006 + i * 0.004) * (i % 2 ? -1 : 1);
+      });
     }
     if (this.biome === "catacombs") this.water.update(this.elapsed);
 
