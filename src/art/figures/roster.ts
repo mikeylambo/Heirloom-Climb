@@ -1,3 +1,4 @@
+import { paintedDamp, paintedHang, paintedJoints } from "./painted";
 import type { DeathStyle, Figure, IdleStyle, Pane, Part, PartId, Role, Signature } from "./rig";
 
 /**
@@ -541,6 +542,8 @@ const THICK: Record<LimbKind, [number, number, number][]> = {
 };
 
 interface Spec {
+  /** Heroes: broader shoulders over a narrow waist, a smaller head. */
+  heroic?: boolean;
   head: keyof typeof HEADS;
   torso: keyof typeof TORSOS;
   skirt?: string;
@@ -621,6 +624,32 @@ const PAULDRON: Pane[] = [
   Q("metalLo", [18, -286], [32, -268], [26, -262], [12, -278])
 ];
 
+/** A heroic face is painted, not masked: drop the dark eye band and ember eyes that sit on bare skin. */
+function painted(head: Pane[]): Pane[] {
+  const skin = head.filter((p) => p.r === "flesh").map((p) => boundsOfPanes([p]));
+  if (!skin.length) return head;
+  return head.filter((pane) => {
+    if (pane.r !== "dark" && pane.r !== "glow") return true;
+    const b = boundsOfPanes([pane]);
+    if (b.y1 - b.y0 > 8) return true;
+    const cx = (b.x0 + b.x1) / 2;
+    const cy = (b.y0 + b.y1) / 2;
+    return !skin.some((s) => cx > s.x0 && cx < s.x1 && cy > s.y0 && cy < s.y1);
+  });
+}
+
+function boundsOfPanes(panes: Pane[]): { x0: number; y0: number; x1: number; y1: number } {
+  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const pane of panes)
+    for (let i = 0; i < pane.p.length; i += 2) {
+      b.x0 = Math.min(b.x0, pane.p[i]!);
+      b.x1 = Math.max(b.x1, pane.p[i]!);
+      b.y0 = Math.min(b.y0, pane.p[i + 1]!);
+      b.y1 = Math.max(b.y1, pane.p[i + 1]!);
+    }
+  return b;
+}
+
 function humanoid(spec: Spec): Figure {
   const bulk = spec.bulk ?? 1;
   const hunch = spec.hunch ?? 0;
@@ -635,19 +664,22 @@ function humanoid(spec: Spec): Figure {
     const d = leanAt(p[1]);
     return [p[0] + d[0], p[1] + d[1]];
   };
+  // Heroic build: the chest broadens toward the shoulders (a V over the waist) and the head is smaller.
+  const vee = spec.heroic ? 0.16 : 0;
+  const veeAt = (y: number) => 1 + vee * Math.min(1, Math.max(0, (-y - 205) / 80));
   const bend = (panes: Pane[]): Pane[] =>
     panes.map((pane) => {
       const out: number[] = [];
       for (let i = 0; i < pane.p.length; i += 2) {
-        const [x, y] = lean([4 + (pane.p[i]! - 4) * spread, pane.p[i + 1]!]);
+        const [x, y] = lean([4 + (pane.p[i]! - 4) * spread * veeAt(pane.p[i + 1]!), pane.p[i + 1]!]);
         out.push(x, y);
       }
       return { r: pane.r, p: out };
     });
 
   const neck = lean(NECK);
-  const shF = lean([32 * spread, -284]);
-  const shB = lean([-28 * spread, -286]);
+  const shF = lean([4 + 28 * spread * veeAt(-284), -284]);
+  const shB = lean([4 - 32 * spread * veeAt(-286), -286]);
   const elF: Pt = [shF[0] + 16, shF[1] + 62];
   const haF: Pt = [elF[0] + 18, elF[1] + 44];
   const elB: Pt = [shB[0] - 16, shB[1] + 62];
@@ -666,6 +698,7 @@ function humanoid(spec: Spec): Figure {
   const parts: Part[] = [];
   const add = (id: PartId, parent: PartId | null, pivot: Pt, panes: Pane[]) => parts.push({ id, parent, pivot, panes });
   const knob = spec.arms === "bone";
+  const held = Boolean(spec.offhand && spec.offhand !== "none" && spec.offhand !== "dagger");
 
   add("cape", "torso", [neck[0] - 14, neck[1] + 6], spec.cape ? shift(capeOf(spec.cape), neck[0] - NECK[0], neck[1] - NECK[1]) : []);
 
@@ -679,8 +712,10 @@ function humanoid(spec: Spec): Figure {
     ...limb(elB, haB, ...w(at[1]!), backLit, backShade),
     ...(knob ? [blob(elB, 6, 6, "boneLo")] : []),
     ...hand(spec.arms, haB, false, bulk),
-    ...remap(OLD_OFFHANDS[spec.offhand ?? "none"]!, OLD_OFF, haB, 1.15)
+    ...(held ? [] : remap(OLD_OFFHANDS[spec.offhand ?? "none"]!, OLD_OFF, haB, 1.15))
   ]);
+  // A shield, charm, book or lantern is held out toward us, in front of the body; a dagger stays tucked behind.
+  add("offhand", "armBF", haB, held ? remap(OLD_OFFHANDS[spec.offhand!]!, OLD_OFF, haB, 1.15) : []);
 
   if (spec.legs) {
     const kind = spec.legs;
@@ -712,7 +747,7 @@ function humanoid(spec: Spec): Figure {
 
   add("pelvis", null, hip, spec.skirt ? remap(skirt(spec.skirt), [0, 0], [0, 0], spread, 1) : []);
   add("torso", null, hip, bend([...TORSOS[spec.torso]!, ...(spec.emblem ? EMBLEM : [])]));
-  add("head", "torso", neck, shift(HEADS[spec.head]!, neck[0], neck[1]));
+  add("head", "torso", neck, shift(remap(spec.heroic ? painted(HEADS[spec.head]!) : HEADS[spec.head]!, [0, 0], [0, 0], spec.heroic ? 0.86 : 1), neck[0], neck[1]));
 
   add("weapon", "armFF", haF, remap(OLD_WEAPONS[spec.weapon]!, OLD_HAND, haF, 1.15));
 
@@ -728,7 +763,7 @@ function humanoid(spec: Spec): Figure {
   ]);
 
   // Back to front: the skirt and torso cover the tops of both legs.
-  const order: PartId[] = ["cape", "armBU", "armBF", "legBT", "legBS", "legFT", "legFS", "pelvis", "torso", "head", "weapon", "armFU", "armFF"];
+  const order: PartId[] = ["cape", "armBU", "armBF", "legBT", "legBS", "legFT", "legFS", "pelvis", "torso", "head", "offhand", "weapon", "armFU", "armFF"];
   parts.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   return { parts, height: spec.legs ? 404 : 416, floats: !spec.legs && spec.skirt !== "gown", swing: spec.swing, weapon: spec.weapon };
 }
@@ -813,11 +848,11 @@ const skeleton: Spec = { head: "skull", torso: "ribs", skirt: "tatters", arms: "
 const ghoul: Spec = { head: "ghoul", torso: "flesh", skirt: "tatters", arms: "flesh", legs: "flesh", weapon: "claws", swing: "claw", hunch: 30, stride: 10 };
 
 const BUILDERS: Record<string, () => FigureEntry> = {
-  "hero.oathknight": () => entry(acts(humanoid({ head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "greatsword", pauldron: true, emblem: true, swing: "chop" }), "stately", "fall", "cleave"), "hero"),
-  "hero.reaver": () => entry(acts(humanoid({ head: "wild", torso: "bare", skirt: "tatters", cape: "rags", arms: "flesh", legs: "leather", weapon: "axe", offhand: "dagger", emblem: true, swing: "chop", bulk: 1.18, stride: 12 }), "heavy", "fall", "combo"), "hero", 1.04),
-  "hero.hexblade": () => entry(acts(humanoid({ head: "hood", torso: "robe", skirt: "long", cape: "short", arms: "cloth", legs: "leather", weapon: "curved", offhand: "charm", emblem: true, swing: "chop", hunch: 6 }), "caster", "fall", "hex"), "hero"),
-  "hero.duelist": () => entry(acts(humanoid({ head: "hat", torso: "leather", skirt: "fauld", cape: "short", arms: "cloth", legs: "leather", weapon: "rapier", offhand: "dagger", emblem: true, swing: "thrust", bulk: 0.88, stride: 18 }), "nimble", "fall", "lunge"), "hero"),
-  "hero.templar": () => entry(acts(humanoid({ head: "greathelm", torso: "tabard", skirt: "long", cape: "full", arms: "armour", legs: "armour", weapon: "mace", offhand: "shield", pauldron: true, swing: "chop", bulk: 1.1 }), "stately", "fall", "smite"), "hero", 1.02),
+  "hero.oathknight": () => entry(acts(humanoid({ heroic: true, head: "helm", torso: "plate", skirt: "fauld", cape: "full", arms: "armour", legs: "armour", weapon: "greatsword", pauldron: true, emblem: true, swing: "chop" }), "stately", "fall", "cleave"), "hero"),
+  "hero.reaver": () => entry(acts(humanoid({ heroic: true, head: "wild", torso: "bare", skirt: "tatters", cape: "rags", arms: "flesh", legs: "leather", weapon: "axe", offhand: "dagger", emblem: true, swing: "chop", bulk: 1.18, stride: 12 }), "heavy", "fall", "combo"), "hero", 1.04),
+  "hero.hexblade": () => entry(acts(humanoid({ heroic: true, head: "hood", torso: "robe", skirt: "long", cape: "short", arms: "cloth", legs: "leather", weapon: "curved", offhand: "charm", emblem: true, swing: "chop", hunch: 6 }), "caster", "fall", "hex"), "hero"),
+  "hero.duelist": () => entry(acts(humanoid({ heroic: true, head: "hat", torso: "leather", skirt: "fauld", cape: "short", arms: "cloth", legs: "leather", weapon: "rapier", offhand: "dagger", emblem: true, swing: "thrust", bulk: 0.88, stride: 18 }), "nimble", "fall", "lunge"), "hero"),
+  "hero.templar": () => entry(acts(humanoid({ heroic: true, head: "greathelm", torso: "tabard", skirt: "long", cape: "full", arms: "armour", legs: "armour", weapon: "mace", offhand: "shield", pauldron: true, swing: "chop", bulk: 1.1 }), "stately", "fall", "smite"), "hero", 1.02),
 
   "enemy.skeleton": () => entry(acts(humanoid(skeleton), "rattle"), "bone", 0.96),
   "enemy.bone_archer": () => entry(acts(humanoid({ ...skeleton, head: "hood", cape: "rags", weapon: "bow", swing: "shoot" }), "rattle"), "bone", 0.94),
@@ -852,6 +887,14 @@ export function figureFor(spriteKey: string): FigureEntry {
   if (!found) {
     const build = BUILDERS[spriteKey] ?? (spriteKey.startsWith("enemy.") ? BUILDERS["enemy.morrow_rival"]! : BUILDERS["hero.oathknight"]!);
     found = build();
+    const bones = paintedJoints(spriteKey);
+    if (bones) {
+      const f = found.figure;
+      found = { ...found, figure: { ...f, parts: f.parts.map((p) => (bones[p.id] ? { ...p, pivot: bones[p.id]! } : p)) } };
+    }
+    const damp = paintedDamp(spriteKey);
+    const hang = paintedHang(spriteKey);
+    if (damp || hang) found = { ...found, figure: { ...found.figure, damp, hang } };
     cache.set(spriteKey, found);
   }
   return found;

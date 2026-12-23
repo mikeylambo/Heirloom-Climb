@@ -1,0 +1,405 @@
+{
+ "pieces": "art-source/painted/hero.oathknight/pieces",
+ "out": "src/assets/painted/hero.oathknight",
+ "scale": 2.3,
+ "parts": {
+  "cape": {
+   "pivot": [
+    -8,
+    -296
+   ],
+   "layers": [
+    {
+     "piece": "piece-05.png",
+     "from": [
+      307,
+      36
+     ],
+     "to": [
+      307,
+      100
+     ]
+    }
+   ]
+  },
+  "armBU": {
+   "pivot": [
+    -33,
+    -286
+   ],
+   "aim": [
+    -49,
+    -224
+   ],
+   "layers": [
+    {
+     "piece": "piece-07.png",
+     "from": [
+      107,
+      56
+     ],
+     "to": [
+      45,
+      224
+     ],
+     "dim": 0.72
+    }
+   ]
+  },
+  "armBF": {
+   "pivot": [
+    -49,
+    -224
+   ],
+   "aim": [
+    -41,
+    -170
+   ],
+   "layers": [
+    {
+     "piece": "piece-09.png",
+     "from": [
+      34,
+      17
+     ],
+     "to": [
+      99,
+      142
+     ],
+     "dim": 0.72
+    },
+    {
+     "piece": "piece-12.png",
+     "from": [
+      60,
+      60
+     ],
+     "to": [
+      60,
+      40
+     ],
+     "at": [
+      -41,
+      -170
+     ],
+     "aim": null,
+     "dim": 0.72
+    }
+   ]
+  },
+  "legBT": {
+   "pivot": [
+    -15,
+    -184
+   ],
+   "aim": [
+    -30,
+    -100
+   ],
+   "layers": [
+    {
+     "piece": "piece-13.png",
+     "from": [
+      81,
+      24
+     ],
+     "to": [
+      61,
+      264
+     ],
+     "dim": 0.72
+    }
+   ]
+  },
+  "legBS": {
+   "pivot": [
+    -30,
+    -100
+   ],
+   "aim": [
+    -48,
+    -16
+   ],
+   "layers": [
+    {
+     "piece": "piece-15.png",
+     "from": [
+      77,
+      56
+     ],
+     "to": [
+      37,
+      263
+     ],
+     "dim": 0.72
+    },
+    {
+     "piece": "piece-17.png",
+     "from": [
+      43,
+      24
+     ],
+     "to": [
+      100,
+      24
+     ],
+     "at": [
+      -46,
+      -30
+     ],
+     "aim": null,
+     "dim": 0.72
+    }
+   ]
+  },
+  "legFT": {
+   "pivot": [
+    15,
+    -184
+   ],
+   "aim": [
+    32,
+    -100
+   ],
+   "layers": [
+    {
+     "piece": "piece-14.png",
+     "from": [
+      66,
+      22
+     ],
+     "to": [
+      93,
+      262
+     ]
+    }
+   ]
+  },
+  "legFS": {
+   "pivot": [
+    32,
+    -100
+   ],
+   "aim": [
+    38,
+    -16
+   ],
+   "layers": [
+    {
+     "piece": "piece-16.png",
+     "from": [
+      74,
+      45
+     ],
+     "to": [
+      36,
+      252
+     ]
+    },
+    {
+     "piece": "piece-18.png",
+     "from": [
+      44,
+      25
+     ],
+     "to": [
+      100,
+      25
+     ],
+     "at": [
+      40,
+      -30
+     ],
+     "aim": null
+    }
+   ]
+  },
+  "pelvis": {
+   "pivot": [
+    0,
+    -188
+   ],
+   "aim": [
+    0,
+    -60
+   ],
+   "layers": [
+    {
+     "piece": "piece-04.png",
+     "from": [
+      131,
+      20
+     ],
+     "to": [
+      126,
+      285
+     ],
+     "scale": 2.8
+    }
+   ]
+  },
+  "torso": {
+   "pivot": [
+    0,
+    -188
+   ],
+   "aim": [
+    6,
+    -302
+   ],
+   "layers": [
+    {
+     "piece": "piece-03.png",
+     "from": [
+      97,
+      250
+     ],
+     "to": [
+      133,
+      25
+     ],
+     "fill": [
+      {
+       "box": [
+        7,
+        50,
+        97,
+        185
+       ],
+       "from": [
+        12,
+        196
+       ],
+       "dim": 0.75
+      }
+     ],
+     "scale": 2.5
+    }
+   ]
+  },
+  "head": {
+   "pivot": [
+    6,
+    -302
+   ],
+   "aim": [
+    6,
+    -400
+   ],
+   "layers": [
+    {
+     "piece": "piece-01.png",
+     "from": [
+      123,
+      56
+     ],
+     "to": [
+      13,
+      84
+     ],
+     "at": [
+      -4,
+      -370
+     ],
+     "aim": null
+    },
+    {
+     "piece": "piece-02.png",
+     "from": [
+      71,
+      178
+     ],
+     "to": [
+      71,
+      6
+     ]
+    }
+   ]
+  },
+  "weapon": {
+   "pivot": [
+    70,
+    -178
+   ],
+   "aim": [
+    142,
+    20
+   ],
+   "layers": [
+    {
+     "piece": "piece-06.png",
+     "from": [
+      88,
+      500
+     ],
+     "to": [
+      88,
+      13
+     ]
+    }
+   ]
+  },
+  "armFU": {
+   "pivot": [
+    36,
+    -284
+   ],
+   "aim": [
+    52,
+    -222
+   ],
+   "layers": [
+    {
+     "piece": "piece-08.png",
+     "from": [
+      78,
+      52
+     ],
+     "to": [
+      135,
+      218
+     ]
+    }
+   ]
+  },
+  "armFF": {
+   "pivot": [
+    52,
+    -222
+   ],
+   "aim": [
+    70,
+    -178
+   ],
+   "layers": [
+    {
+     "piece": "piece-10.png",
+     "from": [
+      38,
+      18
+     ],
+     "to": [
+      80,
+      148
+     ]
+    },
+    {
+     "piece": "piece-11.png",
+     "from": [
+      70,
+      58
+     ],
+     "to": [
+      113,
+      37
+     ],
+     "at": [
+      70,
+      -178
+     ],
+     "aim": null
+    }
+   ]
+  }
+ }
+}

@@ -325,3 +325,26 @@ Mike's pick after the window panes. Both read the window, like the first three.
   (Templar was 6.13 before its numbers were lifted). Free picks: Oathknight 54%, Duelist 22%, Reaver 13%, Hexblade 6%, Templar 5%.
 - `tuning/variety.ts 120 9000 one`: busiest pane 43%, quietest 11%. Kindred lifted to 4% shield per deepened tier (it fell to 4% of windows
   with five classes sharing the forge). Floor-1 curse breaks: Oathknight 39, Duelist 36, Reaver 23, Hexblade 15, Templar 7.
+
+## Look pass: UI frames (built, `claude/look-pass`)
+
+Mike: "The game still reads elementary." He chose UI frames first, then figures and scene later.
+
+- Held off-hands (shield, charm, book, lantern) are drawn as their own part in front of the body. Before, they sat behind the torso, which hid
+  the Templar's and the Bone Knight's shields and the Hexblade's charm.
+- Every panel, card, HUD plate and banner sits in a gilt frame (a 9-slice SVG `border-image`) over warm velvet with grain, instead of a flat
+  slanted box.
+- Headings and the logo are gilt, with a red capital and a rule beneath. Class names are in the display face.
+- Buttons are dark plaques in a thin gilt frame. Primary buttons, "Set" and chosen chips are gold.
+- Panes on cards are leaded glass lozenges, lit from behind, in their kind's colour. The empty heirloom glass is deep and grained.
+- Gold HP bar and red boss bar, both with a gilt edge.
+- Next: figures (lit glass shading, finer detail and trim, 3/4 turn), then the scene (light shafts, dust, a foreground pillar, a grade per age).
+
+### Figures: lit glass (step 2 of the look pass)
+
+- Each pane is lit from the upper left: a radial glow just off centre, darkening into its came, a bevel shadow on the far edges and a soft
+  highlight on the near ones, a glint, and seeds in the glass.
+- Material detail on big pieces: rivets and a polished band on plate, folds hanging in cloth, a fine gilt line inside trim.
+- The came and the outer silhouette are thinner (2.4 and 6.5, were 2.8 and 8). Small pieces use 1.8. Stage emissive drops from 0.68 to 0.6
+  so lit panes don't wash out.
+- Still to do: richer silhouettes (more pieces per part), and a slight 3/4 turn of the stance.
