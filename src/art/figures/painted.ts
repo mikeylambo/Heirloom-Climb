@@ -24,6 +24,10 @@ export interface PaintedSet {
   /** The painting's own skeleton: where each part's joint sits, in figure units. Replaces the code figure's pivots,
    * so the rig bends the painting where its shoulders, elbows, hips and knees really are. */
   joints?: Partial<Record<PartId, [number, number]>>;
+  /** Scales how far a part turns, for a painting whose part is longer than the code figure's (a floor-length cape). */
+  damp?: Partial<Record<PartId, number>>;
+  /** How much of its parent's lean a part takes back, so a long cape hangs instead of swinging out with the torso. */
+  hang?: Partial<Record<PartId, number>>;
 }
 
 export interface PaintedImage {
@@ -38,6 +42,8 @@ const urls = import.meta.glob<string>("../../assets/painted/*/*.png", { eager: t
 
 const sets = new Map<string, Map<PartId, PaintedImage>>();
 const joints = new Map<string, Partial<Record<PartId, [number, number]>>>();
+const damps = new Map<string, Partial<Record<PartId, number>>>();
+const hangs = new Map<string, Partial<Record<PartId, number>>>();
 for (const [path, manifest] of Object.entries(manifests)) {
   const key = path.split("/").at(-2)!;
   const dir = path.slice(0, path.lastIndexOf("/") + 1);
@@ -49,11 +55,23 @@ for (const [path, manifest] of Object.entries(manifests)) {
   }
   sets.set(key, parts);
   if (manifest.joints) joints.set(key, manifest.joints);
+  if (manifest.damp) damps.set(key, manifest.damp);
+  if (manifest.hang) hangs.set(key, manifest.hang);
 }
 
 /** The painting's skeleton for a figure, if its set gives one. */
 export function paintedJoints(spriteKey: string): Partial<Record<PartId, [number, number]>> | undefined {
   return joints.get(spriteKey);
+}
+
+/** How much less far each part of a painted figure turns, if its set says. */
+export function paintedDamp(spriteKey: string): Partial<Record<PartId, number>> | undefined {
+  return damps.get(spriteKey);
+}
+
+/** How much of its parent's lean each hanging part of a painted figure takes back, if its set says. */
+export function paintedHang(spriteKey: string): Partial<Record<PartId, number>> | undefined {
+  return hangs.get(spriteKey);
 }
 
 /** The painted parts of a figure, if it has a set. */

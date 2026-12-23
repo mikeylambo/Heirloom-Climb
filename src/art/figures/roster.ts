@@ -1,4 +1,4 @@
-import { paintedJoints } from "./painted";
+import { paintedDamp, paintedHang, paintedJoints } from "./painted";
 import type { DeathStyle, Figure, IdleStyle, Pane, Part, PartId, Role, Signature } from "./rig";
 
 /**
@@ -892,6 +892,9 @@ export function figureFor(spriteKey: string): FigureEntry {
       const f = found.figure;
       found = { ...found, figure: { ...f, parts: f.parts.map((p) => (bones[p.id] ? { ...p, pivot: bones[p.id]! } : p)) } };
     }
+    const damp = paintedDamp(spriteKey);
+    const hang = paintedHang(spriteKey);
+    if (damp || hang) found = { ...found, figure: { ...found.figure, damp, hang } };
     cache.set(spriteKey, found);
   }
   return found;

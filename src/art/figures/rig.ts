@@ -45,6 +45,10 @@ export interface Figure {
   death?: DeathStyle;
   /** An heir's own attack; foes use `swing`. */
   signature?: Signature;
+  /** Scales how far a part turns: a long painted cape swings less than the short code one. */
+  damp?: Partial<Record<PartId, number>>;
+  /** How much of its parent's lean a hanging part takes back (1: it hangs plumb whatever the torso does). */
+  hang?: Partial<Record<PartId, number>>;
 }
 
 /** cleave: a great two-handed arc. combo: axe, then dagger. hex: the charm first, then the blade.
@@ -202,6 +206,22 @@ export function rootPose(figure: Figure, clip: Clip, t: number, wall: number, st
 
 /** Pose for a clip at time t (seconds into the clip; idle/windup/victory loop on wall time). */
 export function poseFigure(figure: Figure, clip: Clip, t: number, wall: number, still = false): Pose {
+  const pose = rawPose(figure, clip, t, wall, still);
+  for (const [id, k] of Object.entries(figure.damp ?? {}) as [PartId, number][]) {
+    const p = pose[id];
+    if (p) pose[id] = { ...p, rot: p.rot * k };
+  }
+  // A hanging part keeps falling straight down while its parent leans: it takes back that share of the lean.
+  for (const [id, k] of Object.entries(figure.hang ?? {}) as [PartId, number][]) {
+    let lean = 0;
+    for (let up = figure.parts.find((q) => q.id === id)?.parent; up; up = figure.parts.find((q) => q.id === up)?.parent) lean += pose[up]?.rot ?? 0;
+    const p = pose[id] ?? ZERO;
+    pose[id] = { ...p, rot: p.rot - lean * k };
+  }
+  return pose;
+}
+
+function rawPose(figure: Figure, clip: Clip, t: number, wall: number, still: boolean): Pose {
   const breathe = still ? 0 : Math.sin(wall * 2.1);
   const sway = still ? 0 : Math.sin(wall * 1.4 + 0.7);
   const pose: Pose = {
