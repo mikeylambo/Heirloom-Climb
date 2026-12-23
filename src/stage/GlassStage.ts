@@ -935,8 +935,8 @@ export class GlassStage implements Stage {
         for (let i = 0; i < 2; i++) this.mark(ring(0.4, 0.48), color, heroAt, 0, 0.3, 1.4, 0, false, 0, i * 0.22);
         break;
       case "young":
-        // the shallow panes show as light frames around the heir
-        for (let i = 0; i < 3; i++) this.mark(ring(0.32, 0.38, 4), color, heroAt.clone().add(new THREE.Vector3((i - 1) * 0.55, 0.9, 0)), Math.PI / 4, 0.45, 0.3, 0, false, 0, i * 0.08);
+        // the shallow panes show as three small glass lozenges rising over the heir (diamonds: squares read as a UI box)
+        for (let i = 0; i < 3; i++) this.mark(ring(0.16, 0.22, 4), color, heroAt.clone().add(new THREE.Vector3((i - 1) * 0.42, 1.0 + (i === 1 ? 0.18 : 0), 0)), 0, 0.45, 0.3, 0, false, 0.6, i * 0.08);
         break;
       case "kindred":
         // deepened panes lend a shield: stacked plates settle over the heir
