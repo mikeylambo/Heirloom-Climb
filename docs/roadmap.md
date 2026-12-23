@@ -339,3 +339,12 @@ Mike: "The game still reads elementary." He chose UI frames first, then figures 
 - Panes on cards are leaded glass lozenges, lit from behind, in their kind's colour. The empty heirloom glass is deep and grained.
 - Gold HP bar and red boss bar, both with a gilt edge.
 - Next: figures (lit glass shading, finer detail and trim, 3/4 turn), then the scene (light shafts, dust, a foreground pillar, a grade per age).
+
+### Figures: lit glass (step 2 of the look pass)
+
+- Each pane is lit from the upper left: a radial glow just off centre, darkening into its came, a bevel shadow on the far edges and a soft
+  highlight on the near ones, a glint, and seeds in the glass.
+- Material detail on big pieces: rivets and a polished band on plate, folds hanging in cloth, a fine gilt line inside trim.
+- The came and the outer silhouette are thinner (2.4 and 6.5, were 2.8 and 8). Small pieces use 1.8. Stage emissive drops from 0.68 to 0.6
+  so lit panes don't wash out.
+- Still to do: richer silhouettes (more pieces per part), and a slight 3/4 turn of the stance.

@@ -104,37 +104,150 @@ function hash(n: number): number {
   return s - Math.floor(s);
 }
 
-/** One pane of glass: graded colour, a streak, interior leading on big pieces, then the came. */
+/** Shift a #rrggbb colour toward white (k > 0) or black (k < 0). */
+function shade(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v: number) => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k));
+  return `rgb(${ch((n >> 16) & 255)},${ch((n >> 8) & 255)},${ch(n & 255)})`;
+}
+
+function centroid(pane: Pane): [number, number] {
+  let x = 0;
+  let y = 0;
+  const n = pane.p.length / 2;
+  for (let i = 0; i < pane.p.length; i += 2) {
+    x += pane.p[i]!;
+    y += pane.p[i + 1]!;
+  }
+  return [x / n, y / n];
+}
+
+const METAL: ReadonlySet<Role> = new Set<Role>(["metal", "metalHi", "metalLo"]);
+const CLOTH: ReadonlySet<Role> = new Set<Role>(["cloth", "clothLo", "leather"]);
+const TRIM: ReadonlySet<Role> = new Set<Role>(["accent", "accentLo"]);
+
+/**
+ * One pane of lit glass. Light comes through from the upper left: the pane glows brightest just off its middle and
+ * darkens into its came, the edges facing the light catch a bevel and the far edges fall into shadow. Big pieces
+ * get their material's detail (rivets on plate, folds in cloth, a fine line on gilt trim), seeds in the glass and a glint.
+ */
 function paintGlassPane(ctx: CanvasRenderingContext2D, pane: Pane, tint: Tint, seed: number): void {
   const b = boundsOf([pane]);
   const [hi, lo] = glassGrad(pane.r, tint);
-  const grad = ctx.createLinearGradient(b.x0, b.y0, b.x0 + (b.x1 - b.x0) * 0.7, b.y1);
-  grad.addColorStop(0, hi);
+  const w = b.x1 - b.x0;
+  const h = b.y1 - b.y0;
+  const size = Math.max(w, h);
+  const [cx, cy] = centroid(pane);
+  const glow = pane.r === "glow";
+
+  const grad = ctx.createRadialGradient(cx - w * 0.18, cy - h * 0.22, size * 0.04, cx, cy, size * 0.78);
+  grad.addColorStop(0, glow ? "#ffffff" : shade(hi, 0.12));
+  grad.addColorStop(0.35, hi);
   grad.addColorStop(1, lo);
   tracePane(ctx, pane);
   ctx.fillStyle = grad;
   ctx.fill();
 
-  const w = b.x1 - b.x0;
-  const h = b.y1 - b.y0;
-  if (pane.r !== "glow" && pane.r !== "dark" && w * h > 900) {
+  if (!glow && pane.r !== "dark" && size > 10) {
     ctx.save();
     tracePane(ctx, pane);
     ctx.clip();
-    // painted streaks so no piece reads as a flat sticker
-    for (let i = 0; i < 5; i++) {
-      const x = b.x0 + hash(seed + i) * w;
-      ctx.strokeStyle = i % 2 ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.16)";
-      ctx.lineWidth = 2 + hash(seed + i + 9) * 7;
+    const bevel = Math.min(5, 1.2 + size * 0.05);
+    ctx.lineJoin = "round";
+    // the far edges fall into shadow, the near edges catch the light
+    ctx.save();
+    ctx.translate(-bevel * 0.8, -bevel * 0.8);
+    tracePane(ctx, pane);
+    ctx.strokeStyle = "rgba(4,3,10,0.5)";
+    ctx.lineWidth = bevel * 2.2;
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(bevel * 0.7, bevel * 0.7);
+    tracePane(ctx, pane);
+    ctx.strokeStyle = "rgba(255,248,230,0.17)";
+    ctx.lineWidth = bevel * 1.3;
+    ctx.stroke();
+    ctx.restore();
+
+    const area = w * h;
+    if (area > 700) {
+      if (CLOTH.has(pane.r)) {
+        // folds hang from the top of the piece and fan out
+        const folds = 2 + Math.floor(hash(seed) * 3);
+        for (let i = 0; i < folds; i++) {
+          const x = b.x0 + w * (0.15 + 0.7 * hash(seed + i * 5));
+          const bend = (hash(seed + i * 11) - 0.5) * w * 0.35;
+          ctx.beginPath();
+          ctx.moveTo(x, b.y0 - 2);
+          ctx.quadraticCurveTo(x + bend, b.y0 + h * 0.5, x + bend * 1.6, b.y1 + 2);
+          ctx.strokeStyle = "rgba(0,0,0,0.30)";
+          ctx.lineWidth = 2.4 + hash(seed + i) * 3;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x + 3, b.y0 - 2);
+          ctx.quadraticCurveTo(x + 3 + bend, b.y0 + h * 0.5, x + 3 + bend * 1.6, b.y1 + 2);
+          ctx.strokeStyle = "rgba(255,235,220,0.12)";
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        }
+      } else if (METAL.has(pane.r)) {
+        // a polished band and a row of rivets along the leading edge
+        ctx.beginPath();
+        ctx.moveTo(b.x0 + w * 0.2, b.y0 - 2);
+        ctx.lineTo(b.x0 + w * 0.42, b.y0 - 2);
+        ctx.lineTo(b.x0 + w * 0.1, b.y1 + 2);
+        ctx.lineTo(b.x0 - w * 0.12, b.y1 + 2);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(255,255,255,0.13)";
+        ctx.fill();
+        if (area > 1400) {
+          const [x0, y0, x1, y1] = [pane.p[0]!, pane.p[1]!, pane.p[2]!, pane.p[3]!];
+          for (const t of [0.22, 0.5, 0.78]) {
+            const px = x0 + (x1 - x0) * t;
+            const py = y0 + (y1 - y0) * t;
+            const k = 7 / Math.max(1, Math.hypot(cx - px, cy - py));
+            const rx = px + (cx - px) * k;
+            const ry = py + (cy - py) * k;
+            ctx.beginPath();
+            ctx.arc(rx, ry, 2.3, 0, Math.PI * 2);
+            ctx.fillStyle = "#14121a";
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(rx - 0.7, ry - 0.7, 1.1, 0, Math.PI * 2);
+            ctx.fillStyle = "rgba(255,255,255,0.55)";
+            ctx.fill();
+          }
+        }
+      } else {
+        // seeds and streaks in the glass, so no piece reads as a flat sticker
+        for (let i = 0; i < 4; i++) {
+          const x = b.x0 + hash(seed + i) * w;
+          ctx.strokeStyle = i % 2 ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.14)";
+          ctx.lineWidth = 2 + hash(seed + i + 9) * 6;
+          ctx.beginPath();
+          ctx.moveTo(x, b.y0);
+          ctx.lineTo(x - w * 0.3, b.y1);
+          ctx.stroke();
+        }
+      }
+      for (let i = 0; i < Math.min(9, area / 400); i++) {
+        ctx.beginPath();
+        ctx.arc(b.x0 + hash(seed * 3 + i) * w, b.y0 + hash(seed * 7 + i) * h, 0.8 + hash(seed + i * 13) * 1.4, 0, Math.PI * 2);
+        ctx.fillStyle = i % 3 ? "rgba(255,255,255,0.10)" : "rgba(0,0,0,0.18)";
+        ctx.fill();
+      }
+      // a glint where the light first strikes
       ctx.beginPath();
-      ctx.moveTo(x, b.y0);
-      ctx.lineTo(x - w * 0.3, b.y1);
-      ctx.stroke();
+      ctx.ellipse(cx - w * 0.2, cy - h * 0.24, Math.max(2, w * 0.12), Math.max(1.2, h * 0.035), -0.7, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,0.26)";
+      ctx.fill();
     }
+
     if (h > 70 || w > 60) {
-      const cuts = Math.min(3, Math.floor(Math.max(h, w) / 55));
+      const cuts = Math.min(3, Math.floor(size / 55));
       ctx.strokeStyle = "#08070d";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.8;
       for (let i = 1; i <= cuts; i++) {
         const y = b.y0 + (h * i) / (cuts + 1) + (hash(seed + i * 3) - 0.5) * 14;
         ctx.beginPath();
@@ -146,11 +259,31 @@ function paintGlassPane(ctx: CanvasRenderingContext2D, pane: Pane, tint: Tint, s
     ctx.restore();
   }
 
+  // the came: a dark lead line with a dull sheen along its top
   tracePane(ctx, pane);
   ctx.lineJoin = "round";
   ctx.strokeStyle = "#08070d";
-  ctx.lineWidth = pane.r === "glow" ? 1 : 2.8;
+  ctx.lineWidth = glow ? 1 : size < 30 ? 1.8 : 2.4;
   ctx.stroke();
+  if (!glow && size > 24) {
+    ctx.save();
+    ctx.translate(-0.6, -0.6);
+    tracePane(ctx, pane);
+    ctx.strokeStyle = "rgba(150,140,130,0.28)";
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+    ctx.restore();
+  }
+  if (TRIM.has(pane.r) && size > 18) {
+    ctx.save();
+    tracePane(ctx, pane);
+    ctx.clip();
+    tracePane(ctx, pane);
+    ctx.strokeStyle = "rgba(255,236,170,0.42)";
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 /** Draw one part in figure space. `silhouette` draws only the heavy backing outline. */
@@ -164,7 +297,7 @@ export function paintPart(
   if (silhouette) {
     ctx.strokeStyle = INK.black;
     ctx.fillStyle = INK.black;
-    ctx.lineWidth = material === "ink" ? 15 : 8;
+    ctx.lineWidth = material === "ink" ? 15 : 6.5;
     ctx.lineJoin = "miter";
     ctx.miterLimit = 3;
     for (const pane of part.panes) {

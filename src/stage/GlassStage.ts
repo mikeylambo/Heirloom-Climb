@@ -394,7 +394,7 @@ export class GlassStage implements Stage {
         map: tex.map,
         emissive: "#ffffff",
         emissiveMap: tex.map,
-        emissiveIntensity: 0.68,
+        emissiveIntensity: 0.6,
         roughness: 0.42,
         metalness: 0.15,
         alphaTest: 0.5,
@@ -980,7 +980,7 @@ export class GlassStage implements Stage {
       view.root.visible = !gone;
       view.blob.visible = !gone;
       for (const m of view.materials) {
-        m.emissiveIntensity = 0.68 + actor.flash * 0.3 + actor.heal * 0.4;
+        m.emissiveIntensity = 0.6 + actor.flash * 0.3 + actor.heal * 0.4;
         m.emissive.setRGB(1 - actor.heal * 0.5, 1, 1 - actor.heal * 0.35);
       }
     }
