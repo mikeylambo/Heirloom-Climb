@@ -581,3 +581,12 @@ svg.leading { position: absolute; inset: 0; width: 100%; height: 100%; overflow:
 :root[data-style] .heading { padding-bottom: calc(var(--u) * 12); }
 :root[data-style] .card--heir .stats { margin-top: calc(var(--u) * 1); }
 :root[data-style] .card--heir .name { font-size: max(17px, calc(var(--u) * 28)); }
+
+/* compact choice lists (break one, lift a curse) fit five panes and the Back button on a 720p screen */
+:root[data-style] .list--compact .card--choice { padding-block: 0; }
+.list--compact .card--choice .gem { transform: none; width: calc(var(--u) * 46); height: calc(var(--u) * 46); font-size: calc(var(--u) * 26); }
+.list--compact .card--choice .name { font-size: max(15px, calc(var(--u) * 22)); line-height: 1; }
+.list--compact .card--choice .record { line-height: 1; }
+:root[data-style] .card--static { padding-block: 0; }
+.list--compact { gap: calc(var(--u) * 1); }
+.list--compact .card--choice .line { line-height: 1.15; }
