@@ -71,13 +71,13 @@ function inspectCard(pane: Pane, classId: ClassId | undefined, worn = false, run
   </div>`;
 }
 
-function rail(house: House, view: WindowView, classId?: ClassId, card = true): string {
+function rail(house: House, view: WindowView, classId?: ClassId, card = true, below = ""): string {
   const pane = card && view.selected !== undefined ? house.heirloom.panes[view.selected] : undefined;
   const tempered = temper(house.heirloom);
   return `<aside class="rail">
     <div class="rail-name"><span class="name">${esc(house.heirloom.name)}</span>${tempered ? `<span class="muted">Tempered ${tempered}</span>` : ""}${vowOf(house) ? `<span class="muted">${vowName(vowOf(house))}</span>` : ""}</div>
     ${windowHtml(house.heirloom, { ...view, worn: house.worn, hallowed: house.rose?.panes, rose: house.rose ? roseLit(house) : undefined, vowsKept: house.vowsKept, dullBy: dullBy(house) })}
-    ${pane ? inspectCard(pane, classId, isWorn(house, pane.id), house.run, house) : ""}
+    ${pane ? inspectCard(pane, classId, isWorn(house, pane.id), house.run, house) : below}
   </aside>`;
 }
 
@@ -171,11 +171,11 @@ function doorCard(door: Door, i: number, style: StyleId): string {
   </button>`;
 }
 
-export function doorScreen(house: House, run: Run, style: StyleId, selected?: number, note = ""): string {
+export function doorScreen(house: House, run: Run, style: StyleId, selected?: number, note = "", below = ""): string {
   const values = heroStats(run.heir.classId, house.heirloom);
   const cursed = house.heirloom.panes.some((p) => PANES[p.id].kind === "cursed");
   const share = run.hp / values.hp;
-  return `${rail(house, { selected }, run.heir.classId)}
+  return `${rail(house, { selected }, run.heir.classId, true, below)}
   <main class="column">
     <header class="head">
       <h2 class="heading">Floor ${run.floor}<small> of ${MAX_FLOOR}</small></h2>
@@ -272,6 +272,8 @@ export interface ForgeView {
   selected?: number;
   /** A pane was just set: hold on the window while it takes. */
   fresh?: number;
+  /** Drawn under the window when no pane is being inspected: what the window did in the last fight. */
+  below?: string;
 }
 
 function offerHeading(offer: Offer): string {
@@ -359,7 +361,7 @@ export function forgeScreen(house: House, run: Run, view: ForgeView): string {
       </div>`;
   }
 
-  return `${rail(house, railView, run.heir.classId, !mode)}
+  return `${rail(house, railView, run.heir.classId, !mode, mode ? "" : view.below)}
   <main class="column ${view.fresh !== undefined ? "is-forging" : ""}">
     <header class="head">
       <h2 class="heading">${heading}</h2>
@@ -382,6 +384,8 @@ export interface GraveView {
   fused?: boolean;
   kept?: number;
   selected?: number;
+  /** What the window did in the heir's last fight. */
+  below?: string;
 }
 
 /** The next vow, offered once the heirloom is whole: a name, its rule, and the button that swears it. */
@@ -440,7 +444,7 @@ export function graveScreen(house: House, view: GraveView): string {
         </span>
       </div>`
     : "";
-  return `${rail(house, { selected: view.selected, fusing: view.fused }, bearer.classId)}
+  return `${rail(house, { selected: view.selected, fusing: view.fused }, bearer.classId, true, view.below)}
   <main class="column">
     <header class="head"><h2 class="heading">${bearer.won ? (view.fused ? "The heirloom is whole" : view.kept ? "The vow is kept" : "The curse is broken") : `${esc(bearer.name)} has fallen`}</h2></header>
     <p class="meta">${bearer.won ? `${esc(bearer.name)} carried it to the top.` : `Floor ${bearer.floor}, to ${mid(bearer.fellTo)}.`}</p>
@@ -462,6 +466,7 @@ export function pauseModal(opts: {
   sfxVol: number;
   quality: "low" | "med" | "high";
   reducedMotion: boolean;
+  lessons: boolean;
   style: StyleId;
 }): string {
   const volume = (label: string, id: string, v: number) => `
@@ -475,6 +480,7 @@ export function pauseModal(opts: {
     ${volume("Music", "music", opts.musicVol)}
     ${volume("Sound", "sfx", opts.sfxVol)}
     <div class="setting"><span>Quality</span>${btn(opts.quality, "cycle-quality", "btn--cap")}</div>
+    <div class="setting"><span>First-time lessons</span>${btn(opts.lessons ? "On" : "Off", "toggle-lessons")}</div>
     <div class="setting"><span>Reduced motion and flashes</span>${btn(opts.reducedMotion ? "On" : "Off", "toggle-reduced-motion")}</div>
     <div class="row row--end">
       ${btn("Run log", "open-log")}

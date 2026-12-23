@@ -400,3 +400,10 @@ Mike: "The game still reads elementary." He chose UI frames first, then figures 
 - The came and the outer silhouette are thinner (2.4 and 6.5, were 2.8 and 8). Small pieces use 1.8. Stage emissive drops from 0.68 to 0.6
   so lit panes don't wash out.
 - Still to do: richer silhouettes (more pieces per part), and a slight 3/4 turn of the stance.
+
+## First hour (built, `claude/first-hour`)
+
+Teach in play, and make every fight readable afterwards (`docs/parked.md`: first-run tips come back only as lessons in play).
+
+- **Lessons.** Twelve one-line lessons (`src/ui/lessons.ts`), each shown once per house at the moment it matters: the heirloom on the first heir screen, doors, the fight, the forge, deepening, the altar, breaking a pane, the grave, a theft, a thief's door, a boss's fears, the waypoint. A house past its third heir or first age skips the basics. Settings has an off switch.
+- **Last fight.** Under the window, once a fight ends, each pane says what it did in its own verb ("Ward blocked 3 hits", "Thirst always on, bit twice", "Crown blunted Bone Storm", "Crypt Heart was taken"). Panes set after the fight are left out. Feared panes now say so on their combat event (`fear`), with no change to the rules.

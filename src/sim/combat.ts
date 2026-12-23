@@ -435,11 +435,11 @@ function landSpecial(battle: Battle, house: House, run: Run, foe: Combatant, rng
   // The vow of the Fearless: a staked fear blunts the special like a set one, and no longer breaks it.
   const fear = read === "staked" && holds(house, VOW.fearless) ? "set" : read;
   if (fear === "staked") {
-    events.push({ type: "pane", pane: pane! });
+    events.push({ type: "pane", pane: pane!, fear: true });
     events.push({ type: "boss.special", attackerId: foe.id, targetId: "hero", name: `${special.name} breaks`, damage: 0 });
     return;
   }
-  if (fear === "set") events.push({ type: "pane", pane: pane! });
+  if (fear === "set") events.push({ type: "pane", pane: pane!, fear: true });
   const mult = fear === "set" ? 1 + (special.mult - 1) * FEAR_SOFTEN : special.mult;
   const damage = strikeHero(battle, house, run, foe, foe.atk * mult, rng, events);
   events.push({ type: "boss.special", attackerId: foe.id, targetId: "hero", name: special.name, damage });

@@ -138,6 +138,8 @@ export interface House {
   heirloom: Heirloom;
   /** Set when the fifth age first fell: the five panes that made the heirloom whole. Optional: absent until then. */
   rose?: { panes: PaneId[]; generation: number };
+  /** First-time lessons already shown, so each is taught once. Optional: absent on old saves. */
+  taught?: string[];
   /** The vow being held (1-8), and the highest vow kept. Optional: absent until the first is sworn. */
   vow?: number;
   vowsKept?: number;
@@ -188,7 +190,7 @@ export type CombatEvent =
   | { type: "heal"; targetId: string; amount: number }
   | { type: "dot"; targetId: string; damage: number; kind: "burn" | "bite" }
   /** A pane did something. `bite` marks a curse collecting its price. */
-  | { type: "pane"; pane: PaneId; bite?: boolean }
+  | { type: "pane"; pane: PaneId; bite?: boolean; fear?: boolean }
   | { type: "boss.windup"; attackerId: string; name: string }
   | { type: "boss.special"; attackerId: string; targetId: string; name: string; damage: number }
   | { type: "unit.died"; unitId: string; isBoss: boolean }

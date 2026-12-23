@@ -33,6 +33,8 @@ import { PANE_FX } from "../ui/paneFx";
 import { iconSvg } from "../ui/icons";
 import { FloatingTextLayer } from "../ui/FloatingText";
 import { morph } from "../ui/morph";
+import { lessonFor, lessonHtml, teach, type Lesson } from "../ui/lessons";
+import { emptyTally, readoutHtml, type FightTally } from "../ui/readout";
 import {
   confirmModal,
   doorScreen,
@@ -53,6 +55,7 @@ import {
 let storageCache: Storage | null = null;
 const MOTION_KEY = "heirloom_climb_motion";
 const SPEED_KEY = "heirloom_climb_speed";
+const LESSONS_KEY = "heirloom_climb_lessons";
 
 function safeStorage(): Storage {
   if (storageCache) return storageCache;
@@ -105,6 +108,12 @@ export class GameController {
   private fresh?: number;
   private forgeHold = 0;
   private note = "";
+  /** The first-time lesson on screen, and the moment it belongs to, so it stays put while the player reads. */
+  private lesson?: Lesson;
+  private lessonAt = "";
+  private lessons = true;
+  /** What each pane did in the fight under way, or the last one. */
+  private tally: FightTally | undefined;
 
   private readonly firing = new Map<PaneId, { bite: boolean; left: number }>();
   private banner = "";
@@ -144,6 +153,7 @@ export class GameController {
     // Fight speed is remembered. With nothing saved a fight runs at double speed, which is how it is played.
     const savedSpeed = Number(safeStorage().getItem(SPEED_KEY));
     this.speed = savedSpeed === 1 || savedSpeed === 2 || savedSpeed === 3 ? savedSpeed : 2;
+    this.lessons = safeStorage().getItem(LESSONS_KEY) !== "off";
     this.stage.setSpeed(this.speed);
     this.bindEvents();
     this.showTitle();
@@ -290,6 +300,7 @@ export class GameController {
     const heir = this.heirs[index];
     if (!heir || this.screen !== "heir") return;
     const run = startRun(this.house, heir, this.rng);
+    this.tally = undefined;
     this.persist();
     this.audio.playSfx("ui.confirm");
     if (run.offers.length) this.showForge();
@@ -305,6 +316,7 @@ export class GameController {
     this.persist();
     this.snapshot = serializeHouse(this.house);
     const { battle, events } = createBattle(this.house, run, door, this.rng);
+    this.tally = emptyTally(this.house.heirloom.panes.map((p) => p.id));
     this.go("fight");
     this.battle = battle;
     this.accumulator = 0;
@@ -710,6 +722,11 @@ export class GameController {
         this.stage.setQuality(this.quality);
         break;
       }
+      case "toggle-lessons":
+        this.lessons = !this.lessons;
+        safeStorage().setItem(LESSONS_KEY, this.lessons ? "on" : "off");
+        if (!this.lessons) this.lesson = undefined;
+        break;
       case "toggle-reduced-motion":
         this.setReducedMotion(!this.reducedMotion);
         safeStorage().setItem(MOTION_KEY, this.reducedMotion ? "reduced" : "full");
@@ -861,6 +878,10 @@ export class GameController {
             const tally = ev.bite ? (run.bitten ??= {}) : (run.fired ??= {});
             tally[ev.pane] = (tally[ev.pane] ?? 0) + 1;
           }
+          if (this.tally) {
+            const book = ev.fear ? this.tally.feared : ev.bite ? this.tally.bit : this.tally.fired;
+            book[ev.pane] = (book[ev.pane] ?? 0) + 1;
+          }
           // Each pane fires its own way: mark, motion, kick and voice, so a silent fight still says which one acted.
           const fx = PANE_FX[ev.pane];
           this.audio.playSfx(`${ev.bite ? "pane.bite" : "pane.fire"}.${ev.pane}`, { volume: 0.7 });
@@ -877,6 +898,7 @@ export class GameController {
           break;
         }
         case "boss.windup":
+          if (this.tally) this.tally.special = ev.name;
           stage.setBossTelegraph(ev.attackerId);
           this.audio.playSfx("combat.boss_windup");
           this.showBanner(ev.name, 1);
@@ -1001,7 +1023,7 @@ export class GameController {
       case "heir":
         return heirScreen(house, this.heirs, this.stage.style, this.selected);
       case "door":
-        return run ? doorScreen(house, run, this.stage.style, this.selected, this.note) : "";
+        return run ? doorScreen(house, run, this.stage.style, this.selected, this.note, this.readout()) : "";
       case "fight":
         return run && this.battle
           ? fightHud(house, run, {
@@ -1013,9 +1035,9 @@ export class GameController {
             })
           : "";
       case "forge":
-        return run ? forgeScreen(house, run, { mode: this.mode, selected: this.selected, fresh: this.fresh }) : "";
+        return run ? forgeScreen(house, run, { mode: this.mode, selected: this.selected, fresh: this.fresh, below: this.readout() }) : "";
       case "grave":
-        return this.grave ? graveScreen(house, { ...this.grave, selected: this.selected }) : "";
+        return this.grave ? graveScreen(house, { ...this.grave, selected: this.selected, below: this.readout(this.grave.bearer.won ? "Last fight" : "Final fight") }) : "";
     }
   }
 
@@ -1029,8 +1051,42 @@ export class GameController {
     return confirmModal(`Abandon ${this.house.run.heir.name}?`, cost, "Abandon", "do-abandon");
   }
 
+  /** What the window did in the last fight, shown under it once the fight is over. */
+  private readout(title = "Last fight"): string {
+    return readoutHtml(this.house.heirloom, this.tally, title);
+  }
+
+  /** The first-time lesson for this moment. Chosen once per moment, so it never flickers as the screen redraws. */
+  private currentLesson(): Lesson | undefined {
+    if (!this.lessons) return undefined;
+    const at = [this.screen, this.mode?.kind ?? "", this.house.run?.floor ?? "", this.house.run?.offers.length ?? ""].join(":");
+    if (at !== this.lessonAt) {
+      this.lessonAt = at;
+      this.lesson = lessonFor(this.house, {
+        screen: this.screen,
+        mode: this.mode?.kind,
+        theft: Boolean(this.grave?.theft),
+        won: this.grave?.bearer.won
+      });
+      if (this.lesson) {
+        teach(this.house, this.lesson.id);
+        this.persist();
+      }
+    }
+    return this.lesson;
+  }
+
   private render(): void {
-    let html = `<div class="screen screen--${this.screen}">${this.screenHtml()}</div>`;
+    const lesson = this.currentLesson();
+    let body = this.screenHtml();
+    // The lesson sits under the screen's heading; the fight has no heading, so it sits under the boss bar.
+    // On the heir screen the five heirs fill the column, so it sits under the window it is about.
+    if (lesson) {
+      if (this.screen === "fight") body = body.replace('<div class="banner">', `${lessonHtml(lesson, "lesson--hud")}<div class="banner">`);
+      else if (this.screen === "heir") body = body.replace("</aside>", `${lessonHtml(lesson, "lesson--rail")}</aside>`);
+      else body = body.replace("</header>", `</header>${lessonHtml(lesson)}`);
+    }
+    let html = `<div class="screen screen--${this.screen}">${body}</div>`;
     if (this.paused && !this.confirm && !this.logOpen && !this.codeOpen) {
       html += pauseModal({
         inRun: this.screen === "door" || this.screen === "fight",
@@ -1039,6 +1095,7 @@ export class GameController {
         sfxVol: this.audio.getBusVolume("sfx"),
         quality: this.quality,
         reducedMotion: this.reducedMotion,
+        lessons: this.lessons,
         style: this.stage.style
       });
     }
