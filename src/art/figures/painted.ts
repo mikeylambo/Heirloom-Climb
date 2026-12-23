@@ -21,6 +21,9 @@ export interface PaintedPart {
 export interface PaintedSet {
   unitsPerPx: number;
   parts: Partial<Record<PartId, PaintedPart>>;
+  /** The painting's own skeleton: where each part's joint sits, in figure units. Replaces the code figure's pivots,
+   * so the rig bends the painting where its shoulders, elbows, hips and knees really are. */
+  joints?: Partial<Record<PartId, [number, number]>>;
 }
 
 export interface PaintedImage {
@@ -34,6 +37,7 @@ const manifests = import.meta.glob<PaintedSet>("../../assets/painted/*/manifest.
 const urls = import.meta.glob<string>("../../assets/painted/*/*.png", { eager: true, query: "?url", import: "default" });
 
 const sets = new Map<string, Map<PartId, PaintedImage>>();
+const joints = new Map<string, Partial<Record<PartId, [number, number]>>>();
 for (const [path, manifest] of Object.entries(manifests)) {
   const key = path.split("/").at(-2)!;
   const dir = path.slice(0, path.lastIndexOf("/") + 1);
@@ -44,6 +48,12 @@ for (const [path, manifest] of Object.entries(manifests)) {
     parts.set(id, { url, pivot: part.pivot, unitsPerPx: manifest.unitsPerPx, image: null });
   }
   sets.set(key, parts);
+  if (manifest.joints) joints.set(key, manifest.joints);
+}
+
+/** The painting's skeleton for a figure, if its set gives one. */
+export function paintedJoints(spriteKey: string): Partial<Record<PartId, [number, number]>> | undefined {
+  return joints.get(spriteKey);
 }
 
 /** The painted parts of a figure, if it has a set. */

@@ -1,3 +1,4 @@
+import { paintedJoints } from "./painted";
 import type { DeathStyle, Figure, IdleStyle, Pane, Part, PartId, Role, Signature } from "./rig";
 
 /**
@@ -886,6 +887,11 @@ export function figureFor(spriteKey: string): FigureEntry {
   if (!found) {
     const build = BUILDERS[spriteKey] ?? (spriteKey.startsWith("enemy.") ? BUILDERS["enemy.morrow_rival"]! : BUILDERS["hero.oathknight"]!);
     found = build();
+    const bones = paintedJoints(spriteKey);
+    if (bones) {
+      const f = found.figure;
+      found = { ...found, figure: { ...f, parts: f.parts.map((p) => (bones[p.id] ? { ...p, pivot: bones[p.id]! } : p)) } };
+    }
     cache.set(spriteKey, found);
   }
   return found;
