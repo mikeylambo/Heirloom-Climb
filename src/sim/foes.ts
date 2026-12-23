@@ -106,7 +106,7 @@ const AGE_COURT: Partial<Record<FoeId, FoeId[]>> = {
 export const courtAt = (floor: number, age = 1): FoeId[] => AGE_COURT[bossAt(floor, age)!] ?? COURT[floor] ?? [];
 
 /** Each kind of door asks the window a different question. */
-export const ROLES: Record<Exclude<FoeRole, "boss" | "thief">, { name: string; line: string; foes: Record<BiomeId, FoeId[]> }> = {
+export const ROLES: Record<Exclude<FoeRole, "boss" | "thief" | "event">, { name: string; line: string; foes: Record<BiomeId, FoeId[]> }> = {
   swarm: {
     name: "Swarm",
     line: "Many weak foes.",
@@ -152,6 +152,7 @@ export function floorScale(floor: number, age: number): { hp: number; atk: numbe
 export function doorName(door: Door): string {
   if (door.role === "boss") return FOES[door.foes[0]!].name;
   if (door.role === "thief") return "Thief";
+  if (door.role === "event") return "Room";
   return ROLES[door.role].name;
 }
 

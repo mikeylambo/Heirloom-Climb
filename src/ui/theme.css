@@ -612,3 +612,10 @@ svg.leading { position: absolute; inset: 0; width: 100%; height: 100%; overflow:
 @media (max-height: 500px) and (orientation: landscape) { .readout { display: none; } }
 .lesson--rail { width: 100%; font-size: max(13px, calc(var(--u) * 19)); }
 @media (orientation: portrait) { .rail .lesson--rail { grid-column: 2; grid-row: 1 / span 3; justify-self: end; max-width: 210px; } }
+
+/* rooms without a fight: the room speaks in one short paragraph, the choices below */
+.room-line { font-size: max(14px, calc(var(--u) * 19)); line-height: 1.3; margin: 0; }
+.room-line b { color: var(--gold); }
+.gem--event { color: #f3e6c4; }
+.card--room { min-height: calc(var(--u) * 96); }
+.rail-name .lent { display: inline-flex; align-items: center; gap: 4px; }

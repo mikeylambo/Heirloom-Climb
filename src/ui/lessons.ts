@@ -53,6 +53,11 @@ const LESSONS: { id: string; text: string; when: (house: House, ctx: LessonConte
     when: (_, c) => c.screen === "fight"
   },
   {
+    id: "room",
+    text: "No fight in this room. What it asks for is the window.",
+    when: (h, c) => c.screen === "forge" && !c.mode && h.run?.offers[0]?.kind === "event"
+  },
+  {
     id: "break",
     text: "The window holds five. Break one to make room.",
     when: (_, c) => c.screen === "forge" && c.mode === "break"

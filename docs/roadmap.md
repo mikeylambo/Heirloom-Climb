@@ -407,3 +407,13 @@ Teach in play, and make every fight readable afterwards (`docs/parked.md`: first
 
 - **Lessons.** Twelve one-line lessons (`src/ui/lessons.ts`), each shown once per house at the moment it matters: the heirloom on the first heir screen, doors, the fight, the forge, deepening, the altar, breaking a pane, the grave, a theft, a thief's door, a boss's fears, the waypoint. A house past its third heir or first age skips the basics. Settings has an off switch.
 - **Last fight.** Under the window, once a fight ends, each pane says what it did in its own verb ("Ward blocked 3 hits", "Thirst always on, bit twice", "Crown blunted Bone Storm", "Crypt Heart was taken"). Panes set after the fight are left out. Feared panes now say so on their combat event (`fear`), with no change to the rules.
+
+## Rooms that touch the window (built, `claude/event-rooms`)
+
+Rooms without a fight, beside forge, rest and altar (`src/sim/events.ts`). About three floors in ten, never floor 1, a boss floor or over a thief's door. Each asks a question of the window, not of stats.
+
+- **The Glazier** (writes): deepen one pane for 25% of the heir's health. Never kills.
+- **The Pilgrim** (threatens): lend one pane, not a curse. It leaves a hole for three floors, then comes home a tier deeper to its old place (deepens a copy set meanwhile; offered to be set if the window is full; returns to the next heir if the age falls first). One loan at a time, never the last pane. The rail says where it returns.
+- **The Shade** (reads): the heir who set the oldest glass still in the window answers for it: deepen it in their name, or (if hurt) rest.
+
+Rooms are drawn from their own seed, so a floor's doors and fights are the same with or without one. The balance bot plays them (smart: deepen when the blood can be spared, rest when badly hurt, lend only what the window barely misses); `tests/sim.balance.test.ts` is unchanged and green.

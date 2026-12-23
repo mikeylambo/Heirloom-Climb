@@ -24,7 +24,8 @@ export function deserializeHouse(raw: string | null | undefined, fallbackSeed = 
       schema: 2,
       heirloom: { ...base.heirloom, ...parsed.heirloom, panes: panes.filter(valid).slice(0, WINDOW_SIZE) },
       thefts: Array.isArray(parsed.thefts) ? parsed.thefts.filter((t) => valid(t?.pane)) : [],
-      fallen: Array.isArray(parsed.fallen) ? parsed.fallen : []
+      fallen: Array.isArray(parsed.fallen) ? parsed.fallen : [],
+      lent: parsed.lent && valid(parsed.lent.pane) && typeof parsed.lent.floor === "number" ? parsed.lent : undefined
     };
     const taken = new Set<number>();
     for (const pane of house.heirloom.panes) {

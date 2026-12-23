@@ -8,7 +8,8 @@ import { MAX_TIER, nextLost, paneOf, placement } from "../sim/heirloom";
 import { CLASSES, critChance, critMult, curseOdds, heroStats, temper } from "../sim/heroes";
 import { PANES, paneDetail } from "../sim/panes";
 import { STAT_KEYS, stakeOf, stakeable, startChoices } from "../sim/run";
-import type { Bearer, ClassId, Door, Heir, House, Offer, Pane, PaneId, Run, StatKey, Stats, Theft } from "../sim/types";
+import { EVENTS, GLAZIER_COST, PILGRIM_FLOORS, shadeOf } from "../sim/events";
+import type { Bearer, ClassId, Door, EventOption, Heir, House, Offer, Pane, PaneId, Run, StatKey, Stats, Theft } from "../sim/types";
 import { iconSvg } from "./icons";
 import { windowHtml, type WindowView } from "./window";
 
@@ -75,7 +76,7 @@ function rail(house: House, view: WindowView, classId?: ClassId, card = true, be
   const pane = card && view.selected !== undefined ? house.heirloom.panes[view.selected] : undefined;
   const tempered = temper(house.heirloom);
   return `<aside class="rail">
-    <div class="rail-name"><span class="name">${esc(house.heirloom.name)}</span>${tempered ? `<span class="muted">Tempered ${tempered}</span>` : ""}${vowOf(house) ? `<span class="muted">${vowName(vowOf(house))}</span>` : ""}</div>
+    <div class="rail-name"><span class="name">${esc(house.heirloom.name)}</span>${tempered ? `<span class="muted">Tempered ${tempered}</span>` : ""}${vowOf(house) ? `<span class="muted">${vowName(vowOf(house))}</span>` : ""}${house.lent ? `<span class="muted lent">${iconSvg("pilgrim")} ${PANES[house.lent.pane.id].name} returns on floor ${house.lent.floor}</span>` : ""}</div>
     ${windowHtml(house.heirloom, { ...view, worn: house.worn, hallowed: house.rose?.panes, rose: house.rose ? roseLit(house) : undefined, vowsKept: house.vowsKept, dullBy: dullBy(house) })}
     ${pane ? inspectCard(pane, classId, isWorn(house, pane.id), house.run, house) : below}
   </aside>`;
@@ -145,9 +146,20 @@ export function heirScreen(house: House, heirs: Heir[], style: StyleId, selected
 
 /* ── door ───────────────────────────────────────────────────────────────── */
 
-const REWARD_NAMES = { forge: "Forge", altar: "Altar", rest: "Rest", claim: "Claim" } as const;
+const REWARD_NAMES = { forge: "Forge", altar: "Altar", rest: "Rest", claim: "Claim", event: "Room" } as const;
+
+/** A room without a fight: its name, what it offers, and no foes. */
+function roomCard(door: Door, i: number): string {
+  const def = EVENTS[door.event!];
+  return `<button type="button" class="card card--door card--room" data-action="door" data-index="${i}" ${i === 0 ? "data-default" : ""}>
+    ${keyHint(i)}
+    <span class="gem gem--event">${iconSvg(def.id)}</span>
+    <span class="grow"><span class="name">${def.name}</span><span class="line">No fight. ${def.line}</span></span>
+  </button>`;
+}
 
 function doorCard(door: Door, i: number, style: StyleId): string {
+  if (door.event) return roomCard(door, i);
   const boss = door.role === "boss";
   const thief = door.role === "thief";
   const title = boss ? doorName(door) : thief ? "Thief" : REWARD_NAMES[door.reward];
@@ -279,7 +291,47 @@ export interface ForgeView {
 function offerHeading(offer: Offer): string {
   if (offer.kind === "forge") return "Forge";
   if (offer.kind === "altar") return "Altar";
-  return offer.from === "boss" ? "Boss slain" : "Taken back";
+  if (offer.kind === "event") return EVENTS[offer.event].name;
+  return offer.from === "boss" ? "Boss slain" : offer.from === "pilgrim" ? "The pilgrim returns" : "Taken back";
+}
+
+/** What the room is, in a sentence that names the history it reads. */
+function roomLine(house: House, run: Run, offer: Extract<Offer, { kind: "event" }>): string {
+  if (offer.event === "glazier") return `A glazier works at a bench of coloured glass. One pane, one tier deeper, for <span class="price">${pct(GLAZIER_COST)} of the heir's health</span>.`;
+  if (offer.event === "pilgrim") return `A pilgrim bound for the top asks to carry one pane. It leaves a hole, and comes home a tier deeper on <b>floor ${Math.min(MAX_FLOOR, run.floor + PILGRIM_FLOORS)}</b>.`;
+  const pane = shadeOf(house);
+  return pane ? `The shade of ${esc(pane.by)} stands by the ${PANES[pane.id].name} they set on floor ${pane.floor}.` : "A shade stands by the glass.";
+}
+
+/** One choice in a room, drawn like a pane offer. */
+function roomOption(house: House, run: Run, offer: Extract<Offer, { kind: "event" }>, option: EventOption, i: number, compact = false): string {
+  const pane = option.pane ? house.heirloom.panes.find((p) => p.id === option.pane) : undefined;
+  let gem = iconSvg("rest");
+  let kind = "rest";
+  let name = "Their blessing";
+  let line = "The heir is made whole again.";
+  let extra = "";
+  let verb = "Rest";
+  if (pane) {
+    const def = PANES[pane.id];
+    gem = iconSvg(pane.id);
+    kind = def.kind;
+    const next = Math.min(MAX_TIER, pane.tier + 1);
+    if (option.act === "deepen") {
+      name = `${def.name} <small>${NUMERALS[next]}</small>`;
+      line = def.line;
+      extra = offer.event === "shade" ? `<span class="bonus">Their strength: a tier deeper, still in their name.</span>` : "";
+      verb = "Deepen";
+    } else {
+      name = def.name;
+      line = def.line;
+      verb = "Lend";
+    }
+  }
+  return `<button type="button" class="card card--offer ${compact ? "card--choice" : ""} ${kind === "cursed" ? "card--cursed" : ""}" data-action="take" data-index="${i}" ${i === 0 ? "data-default" : ""}>
+    ${keyHint(i)}<span class="gem gem--${kind}">${gem}</span>
+    <span class="grow"><span class="name">${name}</span><span class="line">${line}</span>${extra}</span><span class="verb">${verb}</span>
+  </button>`;
 }
 
 function offerBody(house: House, run: Run, pane: Pane): string {
@@ -340,6 +392,10 @@ export function forgeScreen(house: House, run: Run, view: ForgeView): string {
         ${doomed ? btn(`Lift ${PANES[doomed.id].name}`, "confirm-mode", "btn--big btn--primary", "data-default") : ""}
         ${btn("Back", "cancel-mode")}
       </div>`;
+  } else if (offer?.kind === "event") {
+    body = `<p class="meta room-line">${roomLine(house, run, offer)}</p>
+      <div class="list ${offer.options.length > 3 ? "list--compact" : ""}">${offer.options.map((o, i) => roomOption(house, run, offer, o, i, offer.options.length > 3)).join("")}</div>
+      <div class="row">${btn("Leave", "skip")}</div>`;
   } else if (offer) {
     let first = true;
     const cards = offer.panes

@@ -34,6 +34,10 @@ const PATHS: Record<string, string> = {
   altar: "M12 1l3 7 8 .8-6 5.200 1.800 8L12 17.800 5.200 22 7 14 1 8.800 9 8z",
   rest: "M14 2a10 10 0 1 0 8 14A8 8 0 0 1 14 2z",
   claim: "M3 17l1-11 5 5 3-8 3 8 5-5 1 11zm0 2h18v3H3z",
+  // rooms without a fight: a pane on the bench, a pilgrim's staff, an ancestor's candle
+  glazier: "M12 1l9 11-9 11-9-11zm0 4.500L6.700 12 12 18.500 17.300 12zM11 9h2v6h-2z",
+  pilgrim: "M10 1h3v22h-3zM13 2.500c3.500 0 6 1.200 7.500 3.500-2.500 0-5 1-7.500 1.500zM5 20l5-1v2l-5 1z",
+  shade: "M12 1c2.500 3.200 4.500 5.500 4.500 8.500a4.500 4.500 0 0 1-9 0C7.500 6.500 9.500 4.200 12 1zm0 5.500c-1 1.500-2 2.500-2 3.800a2 2 0 0 0 4 0c0-1.300-1-2.300-2-3.800zM8.500 16h7v6h-7z",
   // controls
   pause: "M6 4h4v16H6zm8 0h4v16h-4z",
   card: "M4 3h16v18H4zm3 4v2h10V7zm0 5v2h7v-2z"

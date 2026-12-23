@@ -6,6 +6,7 @@ import { CLASS_IDS, HEIR_NAMES, heroStats } from "./heroes";
 import { createHeirloom, paneOf, placement, recovered, setPane, slotOf, steal, MAX_TIER, type Loss } from "./heirloom";
 import { CURSED_IDS, FORGED_IDS, PANES } from "./panes";
 import { staked, stakesCurse, type Battle } from "./combat";
+import { eventOffer, homecoming, placeEvent, resolveEvent } from "./events";
 import type { SeededRng } from "./rng";
 import type { Door, FoeId, Heir, House, Offer, Pane, PaneId, RewardKind, Run, StatKey, Theft, Tier } from "./types";
 
@@ -73,7 +74,7 @@ export function generateDoors(house: House, floor: number, rng: SeededRng): Door
   }));
   const theft = thiefOn(house, floor);
   if (theft) doors[2] = { role: "thief", reward: "claim", foes: [theft.foe], theft };
-  return rng.shuffle(doors);
+  return placeEvent(house, floor, rng.shuffle(doors));
 }
 
 /** A new heir who skips floors gets one forge per boss passed. `forge` off is for measurement only. */
@@ -97,6 +98,8 @@ export function startRun(house: House, heir: Heir, rng: SeededRng): Run {
     offers: []
   };
   house.run = run;
+  // A pane a pilgrim carried past this floor is waiting here.
+  homecoming(house, run);
   // An heir who starts above floors already won is owed a little of what they would have paid: one forge first.
   // The bosses below are remembered, not refought: they temper the heirloom as if this heir had passed them.
   addBossKills(house.heirloom, BOSS_FLOORS.filter((f) => f < floor).length);
@@ -109,7 +112,7 @@ export function startRun(house: House, heir: Heir, rng: SeededRng): Run {
       offer.panes = offer.panes.map((p) => ({ ...p, tier: WAYPOINT.tier }));
       run.offers.push(offer);
     }
-    run.offers = run.offers.filter((o) => o.panes.some((p) => placement(house.heirloom, p) !== "full"));
+    run.offers = run.offers.filter((o) => worthChoosing(house, o));
   }
   return run;
 }
@@ -162,7 +165,20 @@ export function winFight(house: House, run: Run, battle: Battle, rng: SeededRng)
     run.offers.push(altarOffer(house, run, rng));
   }
   // A pane already at full depth, or an empty offer, is no choice at all.
-  run.offers = run.offers.filter((o) => o.panes.some((p) => placement(house.heirloom, p) !== "full"));
+  run.offers = run.offers.filter((o) => worthChoosing(house, o));
+}
+
+/** An offer worth showing: a room always is; a pane offer only if one of its panes would change the window. */
+const worthChoosing = (house: House, offer: Offer): boolean =>
+  offer.kind === "event" ? offer.options.length > 0 : offer.panes.some((p) => placement(house.heirloom, p) !== "full");
+
+/** Steps into a room without a fight: its question becomes the only thing to choose on this floor. */
+export function enterRoom(house: House, run: Run, index: number): boolean {
+  const door = run.doors[index];
+  if (!door?.event) return false;
+  run.entered = undefined;
+  run.offers = [eventOffer(house, door.event, run)];
+  return true;
 }
 
 export type Choice =
@@ -174,7 +190,10 @@ export type Choice =
 export function choose(house: House, run: Run, choice: Choice): boolean {
   const offer = run.offers[0];
   if (!offer) return false;
-  if ("cleanse" in choice) {
+  if (offer.kind === "event") {
+    if ("take" in choice && !resolveEvent(house, run, offer, choice.take)) return false;
+    if ("cleanse" in choice) return false;
+  } else if ("cleanse" in choice) {
     const pane = house.heirloom.panes[choice.cleanse];
     if (offer.kind !== "altar" || !pane || PANES[pane.id].kind !== "cursed") return false;
     house.heirloom.panes.splice(choice.cleanse, 1);
@@ -184,7 +203,7 @@ export function choose(house: House, run: Run, choice: Choice): boolean {
   }
   run.offers.shift();
   // Taking one pane can leave the next offer with nothing that would change the window.
-  run.offers = run.offers.filter((o) => o.panes.some((p) => placement(house.heirloom, p) !== "full"));
+  run.offers = run.offers.filter((o) => worthChoosing(house, o));
   run.hp = Math.min(run.hp, heroStats(run.heir.classId, house.heirloom).hp);
   return true;
 }
@@ -195,6 +214,7 @@ export function advance(house: House, run: Run, rng: SeededRng): boolean {
   if (run.floor >= MAX_FLOOR) return true;
   run.floor += 1;
   run.stake = undefined;
+  homecoming(house, run);
   const maxHp = heroStats(run.heir.classId, house.heirloom).hp;
   run.hp = Math.min(maxHp, Math.round(run.hp + maxHp * BREATHER));
   run.doors = generateDoors(house, run.floor, rng);
@@ -249,6 +269,8 @@ export function breakCurse(house: House, run: Run): { fused: boolean; kept?: num
   house.heirloom.ageBossKills = 0;
   house.worn = wearOut(house.heirloom, house.age, holds(house, VOW.dust) ? 1 : 0);
   rehomeThefts(house);
+  // A new tower: the pilgrim brings the pane to the next heir's first floor.
+  if (house.lent) house.lent.floor = 1;
   return whole;
 }
 

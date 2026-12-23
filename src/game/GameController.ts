@@ -25,7 +25,7 @@ import { PANES } from "../sim/panes";
 import { SeededRng } from "../sim/rng";
 import { runLogText } from "../sim/runlog";
 import { decodeSave, encodeSave } from "../sim/savecode";
-import { advance, breakCurse, choose, createHouse, die, heirCandidates, killerOf, stakePane, startRun, winFight } from "../sim/run";
+import { advance, breakCurse, choose, createHouse, die, enterRoom, heirCandidates, killerOf, stakePane, startRun, winFight } from "../sim/run";
 import { SAVE_KEY, deserializeHouse, serializeHouse } from "../sim/save";
 import { swearVow, vowName, vowOf } from "../sim/vows";
 import type { CombatEvent, Heir, House, PaneId } from "../sim/types";
@@ -311,6 +311,14 @@ export class GameController {
     const run = this.house.run;
     const door = run?.doors[index];
     if (!run || !door) return;
+    // A room without a fight goes straight to its question.
+    if (door.event) {
+      if (!enterRoom(this.house, run, index)) return;
+      this.persist();
+      this.audio.playSfx("ui.confirm");
+      this.showForge();
+      return;
+    }
     run.entered = index;
     // Saved before the first blow: reloading replays this fight rather than rerolling it.
     this.persist();
@@ -358,7 +366,9 @@ export class GameController {
       return;
     }
     this.persist();
-    this.showDoors(note);
+    // A pane the pilgrim brought home to a full window is offered before the doors.
+    if (run.offers.length) this.showForge();
+    else this.showDoors(note);
   }
 
   private fall(killer: ReturnType<typeof killerOf>): void {
@@ -381,7 +391,8 @@ export class GameController {
   /** The door whose foes would claim a pane if the heir were given up now. */
   private abandonDoor() {
     const run = this.house.run;
-    return run ? run.doors[run.entered ?? 0] : undefined;
+    if (!run) return undefined;
+    return run.entered !== undefined ? run.doors[run.entered] : run.doors.find((d) => !d.event);
   }
 
   private abandon(): void {
@@ -425,7 +436,19 @@ export class GameController {
 
   private take(index: number): void {
     const run = this.house.run;
-    const pane = run?.offers[0]?.panes[index];
+    const offer = run?.offers[0];
+    if (run && offer?.kind === "event" && this.screen === "forge" && this.forgeHold <= 0) {
+      const option = offer.options[index];
+      if (!option || !choose(this.house, run, { take: index })) return;
+      // A pane made deeper gets the forge strike; lending or resting simply moves on.
+      if (option.act === "deepen") this.strike(slotOf(this.house.heirloom, option.pane!));
+      else {
+        this.audio.playSfx("heirloom.choose");
+        this.afterChoice();
+      }
+      return;
+    }
+    const pane = offer?.panes[index];
     if (!run || !pane || this.screen !== "forge" || this.forgeHold > 0) return;
     const where = placement(this.house.heirloom, pane);
     if (where === "full") return;

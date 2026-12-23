@@ -80,8 +80,11 @@ export type FoeId =
   | "ossuary_king" | "drowned_abbess" | "hollow_father" | "heart_of_crypt" | "bellwright"
   | "ashen_cantor" | "gravedigger" | "first_bearer";
 
-export type FoeRole = "swarm" | "quick" | "armoured" | "menders" | "boss" | "thief";
-export type RewardKind = "forge" | "altar" | "rest" | "claim";
+export type FoeRole = "swarm" | "quick" | "armoured" | "menders" | "boss" | "thief" | "event";
+export type RewardKind = "forge" | "altar" | "rest" | "claim" | "event";
+
+/** Rooms without a fight, where the choice is about the window itself. */
+export type EventId = "glazier" | "pilgrim" | "shade";
 
 export interface Door {
   role: FoeRole;
@@ -89,12 +92,22 @@ export interface Door {
   foes: FoeId[];
   /** Set on a thief's door and on a boss holding a stolen pane. */
   theft?: Theft;
+  /** Set on a room without a fight. */
+  event?: EventId;
 }
 
 export type Offer =
   | { kind: "forge"; panes: Pane[] }
   | { kind: "altar"; panes: Pane[] }
-  | { kind: "claim"; panes: Pane[]; from: "boss" | "thief" };
+  | { kind: "claim"; panes: Pane[]; from: "boss" | "thief" | "pilgrim" }
+  /** A room without a fight. Each option is one thing to do; `panes` is unused and empty. */
+  | { kind: "event"; event: EventId; options: EventOption[]; panes: Pane[] };
+
+/** One choice in an event room. `slot` is the window place it acts on, if any. */
+export interface EventOption {
+  act: "deepen" | "lend" | "heal";
+  pane?: PaneId;
+}
 
 export interface Heir {
   name: string;
@@ -144,6 +157,8 @@ export interface House {
   vow?: number;
   vowsKept?: number;
   thefts: Theft[];
+  /** A pane carried up the tower by a pilgrim: it comes home a tier deeper once an heir reaches `floor`. Optional. */
+  lent?: { pane: Pane; floor: number };
   fallen: Bearer[];
   seed: number;
   run?: Run;

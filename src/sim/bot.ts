@@ -10,7 +10,8 @@ import { heroStats } from "./heroes";
 import { placement, setPane } from "./heirloom";
 import { PANES, WINDOW_SIZE } from "./panes";
 import { SeededRng } from "./rng";
-import { advance, breakCurse, choose, createHouse, die, heirCandidates, killerOf, stakePane, stakeable, startRun, winFight, type Choice } from "./run";
+import { advance, breakCurse, choose, createHouse, die, enterRoom, heirCandidates, killerOf, stakePane, stakeable, startRun, winFight, type Choice } from "./run";
+import { GLAZIER_COST } from "./events";
 import type { ClassId, Door, Heir, Heirloom, House, Pane, PaneId, Run } from "./types";
 
 export type Policy = "smart" | "first" | "random" | "forge_only" | "rest_only" | "altar_only" | "never_set" | "luck_only";
@@ -66,7 +67,7 @@ function heirWorth(house: House, heir: Heir, seed: number): number {
         const open = offer.panes.findIndex((p) => placement(copy.heirloom, p) === "deepen" || placement(copy.heirloom, p) === "fill");
         if (!(open >= 0 && choose(copy, run, { take: open }))) choose(copy, run, { skip: true });
       }
-      const door = run.doors.find((d) => d.reward === "rest") ?? run.doors[0]!;
+      const door = run.doors.find((d) => d.reward === "rest") ?? run.doors.find((d) => !d.event)!;
       const { battle } = createBattle(copy, run, door, rng);
       while (!battle.finished) stepBattle(battle, copy, run, rng);
       if (!battle.won) break;
@@ -85,8 +86,37 @@ function after(house: House, pane: Pane, breakSlot?: number): Pane[] | undefined
   return setPane(heirloom, pane, breakSlot) ? heirloom.panes : undefined;
 }
 
+/**
+ * A room without a fight, read the way a thoughtful player would: deepen what helps most if the heir
+ * can spare the blood, rest when badly hurt, and lend only glass the window barely misses.
+ */
+function smartRoom(house: House, run: Run, offer: Extract<Run["offers"][number], { kind: "event" }>): Choice {
+  const classId = run.heir.classId;
+  const health = run.hp / heroStats(classId, house.heirloom).hp;
+  const now = appraise(house, classId, house.heirloom.panes);
+  let best: Choice = { skip: true };
+  let top = now;
+  offer.options.forEach((option, take) => {
+    const slot = house.heirloom.panes.findIndex((p) => p.id === option.pane);
+    let value = -Infinity;
+    if (option.act === "heal") value = now + (health < 0.5 ? (1 - health) * now : -1);
+    else if (option.act === "deepen" && slot >= 0) {
+      if (offer.event === "glazier" && health - GLAZIER_COST < 0.45) return;
+      const panes = house.heirloom.panes.map((p, i) => (i === slot ? { ...p, tier: Math.min(3, p.tier + 1) as Pane["tier"] } : p));
+      value = appraise(house, classId, panes);
+    } else if (option.act === "lend" && slot >= 0) {
+      const without = appraise(house, classId, house.heirloom.panes.filter((_, i) => i !== slot));
+      // A pane the window barely misses now comes back a tier deeper later.
+      value = without >= now * 0.97 ? now + 0.01 : -Infinity;
+    }
+    if (value > top) [top, best] = [value, { take }];
+  });
+  return best;
+}
+
 function smartChoice(house: House, run: Run): Choice {
   const offer = run.offers[0]!;
+  if (offer.kind === "event") return smartRoom(house, run, offer);
   const classId = run.heir.classId;
   let best: Choice = { skip: true };
   let top = appraise(house, classId, house.heirloom.panes);
@@ -118,6 +148,8 @@ function smartDoor(house: House, run: Run): number {
   const classId = run.heir.classId;
   const health = run.hp / heroStats(classId, house.heirloom).hp;
   const scores = run.doors.map((door) => {
+    // No fight: as good as a clean win at the health the heir has now.
+    if (door.event) return 3 + health + 0.5;
     const outcome = trial(house, classId, house.heirloom.panes, run.floor, door, health);
     const left = outcome >= 1 ? outcome - 1 : 0;
     const reward =
@@ -160,6 +192,10 @@ function pickDoor(policy: Policy, house: House, run: Run, rng: SeededRng): numbe
 
 function pickChoice(policy: Policy, house: House, run: Run, rng: SeededRng): Choice {
   const offer = run.offers[0]!;
+  if (offer.kind === "event" && policy !== "smart") {
+    if (policy === "never_set" || !offer.options.length) return { skip: true };
+    return policy === "random" ? (rng.chance(0.3) ? { skip: true } : { take: rng.int(0, offer.options.length - 1) }) : { take: 0 };
+  }
   const open = offer.panes.map((_, i) => i).filter((i) => placement(house.heirloom, offer.panes[i]!) !== "full");
   const takeWith = (take: number, breakSlot: number): Choice => ({ take, breakSlot });
   switch (policy) {
@@ -242,8 +278,20 @@ export function playDynasty(seed: number, options: BotOptions = {}): DynastyResu
     }
 
     for (;;) {
+      // A pane a pilgrim brought home to a full window waits to be set.
+      while (run.offers.length) {
+        if (!choose(house, run, pickChoice(policy, house, run, rng))) choose(house, run, { skip: true });
+      }
       pickStake(policy, house, run, rng);
       const door = run.doors[pickDoor(policy, house, run, rng)]!;
+      if (door.event) {
+        enterRoom(house, run, run.doors.indexOf(door));
+        while (run.offers.length) {
+          if (!choose(house, run, pickChoice(policy, house, run, rng))) choose(house, run, { skip: true });
+        }
+        advance(house, run, rng);
+        continue;
+      }
       const { battle } = createBattle(house, run, door, rng);
       while (!battle.finished) stepBattle(battle, house, run, rng);
       result.fights += 1;
