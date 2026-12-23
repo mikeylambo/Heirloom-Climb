@@ -53,8 +53,8 @@
   "legFT": {
    "src": "legFT.png",
    "pivot": [
-    49,
-    17
+    51,
+    57
    ]
   },
   "legBS": {
@@ -68,7 +68,7 @@
    "src": "legBT.png",
    "pivot": [
     68,
-    17
+    57
    ]
   },
   "armBF": {

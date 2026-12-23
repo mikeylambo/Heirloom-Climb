@@ -424,8 +424,7 @@ export class GlassStage implements Stage {
         materials.push(material);
         const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
         mesh.position.set(w / 2 - img.pivot[0] * img.unitsPerPx, -(h / 2 - img.pivot[1] * img.unitsPerPx), order * 1.6);
-        mesh.castShadow = true;
-        mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.5 });
+        // No cast shadow: the painted planes' shadow came out as a pale strip under the feet. The blob grounds them.
         joint.add(mesh);
         return;
       }

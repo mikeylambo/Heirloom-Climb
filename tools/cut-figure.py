@@ -12,6 +12,7 @@ The painting is a single full figure on flat green. cut.json says, in painting p
               notRed  keep only pixels that are not cape-red, so a leg comes away from the cape behind it
               fills   paint what the painting hides, so a joint can turn without opening a hole:
                       dir up/down/left/right mirrors the part's own pixels across its edge into the fill outline;
+                      mirrorAt y reflects the part's rows below/above that line (folding every `band` rows) instead (keeps plates and leading);
                       dir row mirrors the part's own pixels along each row (a cape behind legs)
               grip    a weapon's handle under the fist, drawn in
   hang        optional {part: k}: that part takes back k of its parent's lean, so it hangs (a cape)
@@ -158,6 +159,30 @@ def fill(rgb, own, region, direction, shade, period=48):
     return out, got
 
 
+def mirror_fill(rgb, own, region, at, direction, shade, band=60):
+    """Hidden rows painted as the part's own rows reflected about a straight line (y = at), so the plates and their
+    leading carry on instead of smearing (a thigh's top under the tassets)."""
+    h, w = own.shape
+    holes = region & ~own
+    ys, xs = np.nonzero(holes)
+    d = np.abs(at - ys) % (2 * band)
+    d = np.where(d < band, d, 2 * band - 1 - d)
+    sy = np.where(ys < at, at + d, at - d)
+    ok = (sy >= 0) & (sy < h)
+    ys, xs, sy = ys[ok], xs[ok], sy[ok]
+    ok = own[sy, xs]
+    out = np.zeros_like(rgb)
+    got = np.zeros(own.shape, bool)
+    out[ys[ok], xs[ok]] = (rgb[sy[ok], xs[ok]].astype(float) * shade).astype(np.uint8)
+    got[ys[ok], xs[ok]] = True
+    if direction:
+        rest_px, rest = fill(np.where(got[..., None], out, rgb), own | got, region, direction, shade)
+        take = rest & ~got
+        out[take] = rest_px[take]
+        got |= take
+    return out, got
+
+
 def main():
     cfg_path = sys.argv[1]
     debug = sys.argv[sys.argv.index("--debug") + 1] if "--debug" in sys.argv else None
@@ -211,7 +236,10 @@ def main():
         for f in spec.get("fills", []):
             # each fill may build on the ones before it (a cape filled behind the legs, then up behind the torso)
             region = poly_mask(shape, f["poly"])
-            px, got = fill(work, have, region, f["dir"], f.get("shade", 1.0), f.get("period", 48))
+            if "mirrorAt" in f:
+                px, got = mirror_fill(work, have, region, f["mirrorAt"], f["dir"], f.get("shade", 1.0), f.get("band", 60))
+            else:
+                px, got = fill(work, have, region, f["dir"], f.get("shade", 1.0), f.get("period", 48))
             got &= ~alpha & ~have
             layer[got, :3] = px[got]
             layer[got, 3] = 255
