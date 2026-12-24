@@ -1,4 +1,5 @@
 import { FINAL_AGE, rehomeThefts } from "./ages";
+import { ashOdds } from "./ageRules";
 import { paneOf } from "./heirloom";
 import type { House, PaneId } from "./types";
 
@@ -88,4 +89,5 @@ export const roseLit = (house: Pick<House, "rose" | "heirloom" | "vow">): boolea
 export const dullBy = (house: Pick<House, "vow">): number => (holds(house, VOW.longDark) ? 2 : 1);
 
 /** Curse odds under the vow held. */
-export const bitter = (house: Pick<House, "vow">, odds: number): number => (holds(house, VOW.bitterGlass) ? Math.min(0.95, odds * VOW_DIALS.bitter) : odds);
+export const bitter = (house: Pick<House, "vow"> & { age?: number }, odds: number): number =>
+  ashOdds(house, holds(house, VOW.bitterGlass) ? Math.min(0.95, odds * VOW_DIALS.bitter) : odds);

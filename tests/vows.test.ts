@@ -96,10 +96,10 @@ describe("vows", () => {
     const house = wholeHouse();
     house.age = 1;
     const run = startRun(house, { name: "Wren", classId: "oathknight" }, new SeededRng(1));
-    run.floor = 5;
+    run.floor = 4;
     const boss = (vow: number) => {
       house.vow = vow;
-      return createBattle(house, run, generateDoors(house, 5, new SeededRng(3))[0]!, new SeededRng(2)).battle.enemies[0]!;
+      return createBattle(house, run, generateDoors(house, 4, new SeededRng(3))[0]!, new SeededRng(2)).battle.enemies[0]!;
     };
     expect(boss(VOW.highTower).maxHp).toBeGreaterThan(boss(VOW.highTower - 1).maxHp);
   });
@@ -109,7 +109,7 @@ describe("vows", () => {
     house.vow = VOW.grasp;
     house.age = 1;
     const run = startRun(house, { name: "Wren", classId: "oathknight" }, new SeededRng(1));
-    run.floor = 5;
+    run.floor = 4;
     const loss = die(house, run, { foe: "ossuary_king", name: "The Ossuary King" });
     expect(loss.theft).toBeDefined();
     expect(loss.also).toBeDefined();

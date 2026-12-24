@@ -1,4 +1,5 @@
-import { FOES, bossAt, feared, fearedIn, floorScale, isBossFloor, scaleFloorAt } from "./foes";
+import { foeAttackMult, underAge } from "./ageRules";
+import { FOES, bossAt, depthOf, feared, fearedIn, floorScale, isBossFloor, scaleFloorAt } from "./foes";
 import { CLASSES, PASSIVE, critChance, critMult, curseOdds, heroStats } from "./heroes";
 import { VETERAN, addBossKills, dulled } from "./ages";
 import { paneOf, stealable } from "./heirloom";
@@ -39,7 +40,7 @@ type Events = CombatEvent[];
 function tierOf(house: House, id: PaneId): number {
   const pane = paneOf(house.heirloom, id);
   const held = pane?.tier ?? 0;
-  let tier = dulled(house, id, held);
+  let tier = underAge(house, id, dulled(house, id, held), held);
   // A pane remembers the boss it stood against when that boss fell, and fires a tier deeper against it again.
   // One that has stood against enough of them fires deeper against any boss.
   const run = house.run;
@@ -79,7 +80,7 @@ export function earnedTiers(house: House): number {
 function buildFoe(house: House, door: Door, index: number, floor: number, age: number): Combatant {
   const def = FOES[door.foes[index]!];
   // Only the boss's own door carries its reach; a thief on that floor fights at the floor's strength.
-  const scale = floorScale(door.role === "boss" ? scaleFloorAt(floor, age) + (holds(house, VOW.highTower) ? VOW_DIALS.highTower : 0) : floor, age);
+  const scale = floorScale(door.role === "boss" ? scaleFloorAt(floor, age) + (holds(house, VOW.highTower) ? VOW_DIALS.highTower : 0) : depthOf(floor), age);
   const thief = door.role === "thief";
   const isBoss = door.role === "boss" && Boolean(def.special);
   const holder = isBoss && house.thefts.some((t) => t.foe === def.id);
@@ -95,7 +96,7 @@ function buildFoe(house: House, door: Door, index: number, floor: number, age: n
     hp,
     maxHp: hp,
     atb: 0.1 + index * 0.13,
-    atk: Math.round(scale.atk * (thief ? 1.35 : def.atk)),
+    atk: Math.round(scale.atk * (thief ? 1.35 : def.atk) * foeAttackMult(house)),
     spd: def.spd,
     armour: Math.round(scale.armour * def.armour),
     alive: true,

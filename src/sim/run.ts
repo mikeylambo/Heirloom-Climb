@@ -2,7 +2,7 @@ import { FINAL_AGE, addBossKills, rehomeThefts, wearOut } from "./ages";
 import { VOW, holds, makeWhole } from "./vows";
 import { noteRun } from "./runlog";
 import { etch, noteCarried } from "./titles";
-import { BOSS_FLOORS, FOES, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, bossAt, courtAt, isBossFloor } from "./foes";
+import { BOSS_FLOORS, FOES, MAX_FLOOR, ROLES, ROLE_IDS, biomeForFloor, bossAt, courtAt, depthOf, isBossFloor } from "./foes";
 import { CLASS_IDS, HEIR_NAMES, heroStats } from "./heroes";
 import { createHeirloom, paneOf, placement, recovered, setPane, slotOf, steal, MAX_TIER, type Loss } from "./heirloom";
 import { CURSED_IDS, FORGED_IDS, PANES } from "./panes";
@@ -15,7 +15,7 @@ import type { Door, FoeId, Heir, House, Offer, Pane, PaneId, RewardKind, Run, St
 export const BREATHER = 0.12;
 
 export function createHouse(seed: number): House {
-  return { schema: 2, age: 1, generation: 1, deepestFloor: 0, heirloom: createHeirloom(), thefts: [], fallen: [], seed: seed >>> 0 || 1337 };
+  return { schema: 2, tower: MAX_FLOOR, age: 1, generation: 1, deepestFloor: 0, heirloom: createHeirloom(), thefts: [], fallen: [], seed: seed >>> 0 || 1337 };
 }
 
 /** One candidate of each class. */
@@ -44,7 +44,7 @@ function forgeOffer(house: House, run: Run, rng: SeededRng): Offer {
     kind: "forge",
     panes: ids.map((id) => {
       const stat = rng.pick(STAT_KEYS);
-      return { ...newPane(id, run, house), bonus: { stat, amount: AMOUNT[stat](run.floor) } };
+      return { ...newPane(id, run, house), bonus: { stat, amount: AMOUNT[stat](depthOf(run.floor)) } };
     })
   };
 }
@@ -67,7 +67,7 @@ export function generateDoors(house: House, floor: number, rng: SeededRng): Door
   const roles = rng.shuffle(ROLE_IDS).slice(0, 3);
   // The first floor and the floor after a boss are reached at full health, where a rest is worth nothing.
   const spare: RewardKind = floor === 1 || isBossFloor(floor - 1) ? "forge" : "rest";
-  const rewards: RewardKind[] = ["forge", rng.chance(0.55) ? spare : "forge", floor >= 3 && rng.chance(0.6) ? "altar" : spare];
+  const rewards: RewardKind[] = ["forge", rng.chance(0.55) ? spare : "forge", floor >= 2 && rng.chance(0.6) ? "altar" : spare];
   const doors: Door[] = roles.map((role, i) => ({
     role,
     reward: rewards[i]!,

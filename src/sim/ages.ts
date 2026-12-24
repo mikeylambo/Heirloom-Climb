@@ -11,8 +11,11 @@ export const VETERAN = 3;
 /** The most panes a new age can dull. The window has five. */
 export const WORN_CAP = 4;
 
-/** Age 1 is the tower as it is. Age 2 dulls two of the heirloom's panes, and each age after one more, up to the cap. */
-export const wornCount = (age: number, extra = 0): number => (age <= 1 ? 0 : Math.min(WORN_CAP + extra, age + extra));
+/**
+ * Age 1 is the tower as it is. Age 2 dulls one of the heirloom's panes and every age after it two: each age
+ * now asks its own question (`ageRules.ts`), so dulling only has to keep a finished window from walking in again.
+ */
+export const wornCount = (age: number, extra = 0): number => (age <= 1 ? 0 : Math.min(WORN_CAP + extra, Math.min(2, age - 1) + extra));
 
 /**
  * The panes a new age dulls: the deepest ones, and among equals the oldest glass. The window that broke the

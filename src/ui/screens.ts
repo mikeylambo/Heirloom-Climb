@@ -1,3 +1,4 @@
+import { ageRule } from "../sim/ageRules";
 import { portraitUrl } from "../art/figures/paint";
 import type { StyleId } from "../stage/types";
 import type { Battle } from "../sim/combat";
@@ -106,8 +107,9 @@ const theftLine = (t: Theft, cracked: boolean): string =>
 
 /** What this age does to the window, told plainly: which panes it dulls, and what each now fires at. */
 function agePanel(house: House): string {
+  const rule = ageRule(house);
   const worn = (house.worn ?? []).map((id) => paneOf(house.heirloom, id)).filter((p): p is Pane => Boolean(p));
-  if (!worn.length) return "";
+  if (!rule && !worn.length) return "";
   const by = dullBy(house);
   const chips = worn
     .map((p) => {
@@ -115,7 +117,9 @@ function agePanel(house: House): string {
       return `<span class="perk perk--worn">${iconSvg(p.id)}${PANES[p.id].name} ${now >= 1 ? `${NUMERALS[p.tier]} → ${NUMERALS[now]}` : "does nothing"}</span>`;
     })
     .join("");
-  return `<section class="panel age"><span class="name">Age ${house.age}</span><span class="line">Its foes know your deepest glass. Dulled until the age falls:</span><span class="perks">${chips}</span></section>`;
+  return `<section class="panel age"><span class="name">${rule ? rule.name : `Age ${house.age}`}</span>${rule ? `<span class="line age-rule">${rule.line}</span>` : ""}${
+    worn.length ? `<span class="line">Dulled until the age falls:</span><span class="perks">${chips}</span>` : ""
+  }</section>`;
 }
 
 /** Where the next heir starts: floor 1, or past the last boss the heirloom has killed. */
@@ -529,7 +533,11 @@ function wonLines(house: House, view: GraveView): string {
   }
   if (view.kept) return `<p class="meta">${vowName(view.kept)} is kept, and etched on the frame.</p>`;
   const worn = (house.worn ?? []).map((id) => PANES[id].name);
-  return `<p class="meta">Age ${house.age} begins. Its foes know your deepest glass: ${worn.join(", ")} ${worn.length === 1 ? "fires" : "fire"} ${dullBy(house) > 1 ? "two tiers" : "a tier"} lower until this age falls.</p>`;
+  const rule = ageRule(house);
+  const dull = worn.length
+    ? ` Its foes know your deepest glass: ${worn.join(", ")} ${worn.length === 1 ? "fires" : "fire"} ${dullBy(house) > 1 ? "two tiers" : "a tier"} lower until it falls.`
+    : "";
+  return `${rule ? `<p class="meta age-begins"><strong>${rule.name} begins.</strong> ${rule.line}</p>` : ""}<p class="meta">${rule ? "" : `Age ${house.age} begins.`}${dull}</p>`;
 }
 
 export function graveScreen(house: House, view: GraveView): string {

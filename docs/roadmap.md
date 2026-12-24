@@ -430,3 +430,17 @@ Rooms are drawn from their own seed, so a floor's doors and fights are the same 
 - The age is spelled out under the window on the heir screen: which panes are dulled and the tier each now fires at; the grave line says the same when an age begins.
 - Boss relics (Bone Crown, Abbess's Tear, Hollow Eye, Crypt Heart) are drawn as prizes: gilt glow and a "Boss relic" tag.
 - Boss fights: the camera steps back 22% so the boss clears the boss bar, and the boss's name is no longer bannered over it (the bar names it).
+
+## Shorter ages that change rules (built, `claude/short-ages`, on `claude/playtest-2`)
+
+Mike's pick after playtest 2 ("bored halfway through Age 3", "what are floors 16–20 for?").
+
+- **12 floors, 3 bosses.** Bosses on 4, 8 and 12 (`TOWER` in `src/sim/foes.ts`). Each age brings its own boss and keeps the reach curve: floor depth runs 1→20 over 12 floors (`depthOf`), so the climb is as hard at the top, just shorter. Towers: I Ossuary King, Drowned Abbess, Heart of the Crypt · II King, Bellwright, Hollow Father · III Ashen Cantor, Bellwright, Hollow Father · IV Gravedigger, Cantor, Heart · V Gravedigger, Cantor, First Bearer.
+- **Each age bends one rule of the window** (`src/sim/ageRules.ts`), shown on the heir screen and on the grave when the age begins:
+  - II Relics: boss relics fire a tier deeper.
+  - III Ash: curses fire a tier deeper and bite 30% more often.
+  - IV Breadth: tier-I panes fire as tier II (wide windows pay).
+  - V The Whole: a full window fires a tier deeper; each empty place makes foes strike 10% harder.
+- **Less dulling.** Age II dulls one pane, later ages two (was 2→4), since the rule now does the work of asking a new question.
+- **Old saves** move into the short tower boss for boss (5→4, 10/15→8, 20→12, others ×0.6); the climb in progress is let go, the window is kept, and the dulling is chosen afresh.
+- Bot: smart wins Age I 24/24 in a median 6 heirs; the simple "take the first" policy wins 3/24. All five ages: 12/12 dynasties, 13–23 heirs.

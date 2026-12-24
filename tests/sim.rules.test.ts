@@ -15,7 +15,7 @@ const pane = (id: PaneId, extra: Partial<Pane> = {}): Pane => ({ id, tier: 1, by
 describe("the window", () => {
   it("never offers a rest to an heir who is certainly at full health", () => {
     for (let seed = 1; seed <= 40; seed++) {
-      for (const floor of [1, 6, 11, 16]) {
+      for (const floor of [1, 5, 9]) {
         expect(generateDoors(createHouse(seed), floor, new SeededRng(seed)).map((d) => d.reward)).not.toContain("rest");
       }
     }
@@ -86,16 +86,16 @@ describe("theft", () => {
     const house = createHouse(4);
     setPane(house.heirloom, pane("keen"));
     let run = startRun(house, { name: "Wren", classId: "oathknight" }, rng);
-    run.floor = 3;
+    run.floor = 2;
     die(house, run, { foe: "bone_knight", name: "Bone Knight" });
     expect(house.heirloom.panes).toHaveLength(0);
     expect(house.run).toBeUndefined();
-    expect(generateDoors(house, 2, rng).some((d) => d.role === "thief")).toBe(false);
-    const door = generateDoors(house, 3, rng).find((d) => d.role === "thief")!;
+    expect(generateDoors(house, 1, rng).some((d) => d.role === "thief")).toBe(false);
+    const door = generateDoors(house, 2, rng).find((d) => d.role === "thief")!;
     expect(door.theft!.pane.id).toBe("keen");
 
     run = startRun(house, { name: "Odile", classId: "oathknight" }, rng);
-    run.floor = 3;
+    run.floor = 2;
     house.heirloom.bossKills = 10;
     const { battle } = createBattle(house, run, door, rng);
     while (!battle.finished) stepBattle(battle, house, run, rng);
@@ -115,8 +115,8 @@ describe("bosses", () => {
     setPane(house.heirloom, pane("crown", { floor: 5 }));
     const run = startRun(house, { name: "Wren", classId: "reaver" }, rng);
     expect(stakePane(house, run, "ward")).toBe(false);
-    run.floor = 5;
-    run.doors = generateDoors(house, 5, rng);
+    run.floor = 4;
+    run.doors = generateDoors(house, 4, rng);
     expect(stakePane(house, run, "ward")).toBe(true);
     expect(createBattle(house, run, run.doors[0]!, rng).battle.wardLeft).toBe(POWER.ward(2, "reaver"));
     const { theft, lost } = die(house, run, { foe: "ossuary_king", name: "The Ossuary King" });
@@ -132,8 +132,8 @@ describe("bosses", () => {
       setPane(house.heirloom, pane("keen"));
       if (set) setPane(house.heirloom, pane("ward"));
       const run = startRun(house, { name: "Wren", classId: "reaver" }, rng);
-      run.floor = 5;
-      run.doors = generateDoors(house, 5, rng);
+      run.floor = 4;
+      run.doors = generateDoors(house, 4, rng);
       if (stake) stakePane(house, run, "ward");
       const { battle } = createBattle(house, run, run.doors[0]!, rng);
       let damage = -1;
@@ -151,9 +151,9 @@ describe("bosses", () => {
     setPane(house.heirloom, pane("thirst"));
     setPane(house.heirloom, pane("keen"));
     const run = startRun(house, { name: "Wren", classId: "hexblade" }, new SeededRng(13));
-    run.floor = 5;
+    run.floor = 4;
     expect(stakePane(house, run, "thirst")).toBe(false);
-    run.floor = 20;
+    run.floor = 12;
     expect(stakePane(house, run, "thirst")).toBe(true);
     expect(die(house, run, { foe: "heart_of_crypt", name: "Heart of the Crypt" }).theft!.pane.id).toBe("thirst");
   });
@@ -162,18 +162,18 @@ describe("bosses", () => {
     const house = createHouse(6);
     setPane(house.heirloom, pane("thirst"));
     const run = startRun(house, { name: "Wren", classId: "reaver" }, new SeededRng(6));
-    run.floor = 5;
+    run.floor = 4;
     expect(stakePane(house, run, "thirst")).toBe(false);
   });
 
   it("gives back every pane it holds, each one deeper", () => {
     const rng = new SeededRng(7);
     const house = createHouse(7);
-    const held = (id: PaneId) => ({ pane: pane(id), floor: 5, foe: "ossuary_king" as const, foeName: "The Ossuary King", from: "Wren" });
+    const held = (id: PaneId) => ({ pane: pane(id), floor: 4, foe: "ossuary_king" as const, foeName: "The Ossuary King", from: "Wren" });
     house.thefts = [held("keen"), held("ward")];
     const run = startRun(house, { name: "Odile", classId: "oathknight" }, rng);
-    run.floor = 5;
-    run.doors = generateDoors(house, 5, rng);
+    run.floor = 4;
+    run.doors = generateDoors(house, 4, rng);
     const { battle } = createBattle(house, run, run.doors[0]!, rng);
     battle.won = true;
     winFight(house, run, battle, rng);
@@ -232,18 +232,18 @@ describe("ages", () => {
     expect(biomeForFloor(4, 2)).toBe("crypt");
   });
 
-  it("puts a new boss on floor 15 from the second age, which fears a pane and says what it does", () => {
-    expect(bossAt(15, 1)).toBe("hollow_father");
-    expect(bossAt(15, 2)).toBe("bellwright");
-    expect(bossAt(20, 2)).toBe("heart_of_crypt");
+  it("puts a new boss on floor 8 from the second age, which fears a pane and says what it does", () => {
+    expect(bossAt(8, 1)).toBe("drowned_abbess");
+    expect(bossAt(8, 2)).toBe("bellwright");
+    expect(bossAt(12, 2)).toBe("hollow_father");
     const special = FOES.bellwright.special!;
     expect(special.fears.length).toBeGreaterThan(0);
     expect(special.line.split(" ").length).toBeLessThanOrEqual(8);
     const house = createHouse(21);
     house.age = 2;
-    const door = generateDoors(house, 15, new SeededRng(21))[0]!;
+    const door = generateDoors(house, 8, new SeededRng(21))[0]!;
     expect(door.foes[0]).toBe("bellwright");
-    const belfry = generateDoors(house, 12, new SeededRng(21));
+    const belfry = generateDoors(house, 9, new SeededRng(21)).filter((d) => !d.event);
     expect(belfry.every((d) => d.foes.length >= 2)).toBe(true);
   });
 
@@ -251,10 +251,10 @@ describe("ages", () => {
     const rng = new SeededRng(22);
     const house = createHouse(22);
     house.age = 2;
-    house.thefts = [{ pane: pane("keen"), floor: 15, foe: "bellwright", foeName: "The Bellwright", from: "Wren" }];
+    house.thefts = [{ pane: pane("keen"), floor: 8, foe: "bellwright", foeName: "The Bellwright", from: "Wren" }];
     const run = startRun(house, { name: "Odile", classId: "oathknight" }, rng);
-    run.floor = 15;
-    run.doors = generateDoors(house, 15, rng);
+    run.floor = 8;
+    run.doors = generateDoors(house, 8, rng);
     expect(run.doors[0]!.theft?.pane.id).toBe("keen");
     const { battle } = createBattle(house, run, run.doors[0]!, rng);
     battle.won = true;
@@ -309,10 +309,10 @@ describe("the heirloom remembers the way", () => {
     const house = createHouse(7);
     expect(startFloor(house)).toBe(1);
     expect(startRun(house, heir, new SeededRng(1)).offers).toHaveLength(0);
-    house.waypoint = 10;
+    house.waypoint = 8;
     const kills = house.heirloom.bossKills;
     const run = startRun(house, heir, new SeededRng(1));
-    expect(run.floor).toBe(11);
+    expect(run.floor).toBe(9);
     expect(house.heirloom.bossKills).toBe(kills + 2);
     expect(run.offers).toHaveLength(2);
     expect(run.offers.flatMap((o) => o.panes.map((p) => p.id))).toContain("crown");
@@ -321,8 +321,8 @@ describe("the heirloom remembers the way", () => {
   it("lets the player climb from floor 1 instead, with nothing skipped and nothing credited", () => {
     const house = createHouse(7);
     expect(startChoices(house)).toEqual([]);
-    house.waypoint = 10;
-    expect(startChoices(house)).toEqual([1, 11]);
+    house.waypoint = 8;
+    expect(startChoices(house)).toEqual([1, 9]);
     house.fromFloorOne = true;
     const kills = house.heirloom.bossKills;
     const run = startRun(house, heir, new SeededRng(1));
@@ -333,7 +333,7 @@ describe("the heirloom remembers the way", () => {
 
   it("forgets the way when a new age begins", () => {
     const house = createHouse(7);
-    house.waypoint = 15;
+    house.waypoint = 8;
     const run = startRun(house, heir, new SeededRng(1));
     breakCurse(house, run);
     expect(startFloor(house)).toBe(1);

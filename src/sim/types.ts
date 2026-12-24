@@ -150,6 +150,8 @@ export interface House {
   age: number;
   generation: number;
   deepestFloor: number;
+  /** Floors in the tower this save was made for. 12 since ages were shortened; absent on 20-floor saves, which are moved down on load. */
+  tower?: number;
   /** The deepest boss floor the heirloom has cleared this age. New heirs start just above it. Optional for old saves. */
   waypoint?: number;
   /** The player chose to climb from floor 1 again. Optional for old saves. */

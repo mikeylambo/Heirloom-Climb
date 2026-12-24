@@ -26,7 +26,7 @@ export const EVENTS: Record<EventId, EventDef> = {
 /** The share of maximum health the Glazier takes. */
 export const GLAZIER_COST = 0.25;
 /** Floors the Pilgrim carries a pane before it comes home. */
-export const PILGRIM_FLOORS = 3;
+export const PILGRIM_FLOORS = 2;
 /** How often a floor has a room without a fight. */
 export const EVENT_CHANCE = 0.3;
 
