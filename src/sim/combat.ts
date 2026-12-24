@@ -152,7 +152,8 @@ export function createBattle(house: House, run: Run, door: Door, rng: SeededRng)
     struck: new Set()
   };
   const banner =
-    door.role === "boss" ? FOES[door.foes[0]!].name : door.theft ? `${door.theft.foeName} holds ${PANES[door.theft.pane.id].name}` : undefined;
+    // A boss is named by its own bar at the top; a banner over it would hide the boss itself.
+    door.role === "boss" ? undefined : door.theft ? `${door.theft.foeName} holds ${PANES[door.theft.pane.id].name}` : undefined;
   events.push({ type: "battle.start", banner });
 
   // Panes that read the window settle what they give before the first blow.

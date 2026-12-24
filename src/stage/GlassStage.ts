@@ -14,6 +14,9 @@ import { BokehDofPass } from "./BokehDofPass";
 import type { Quality, Stage } from "./types";
 import { WaterPlane } from "./WaterPlane";
 
+/** How much further back the camera stands for a boss fight, so the boss's head clears the boss bar. */
+const BOSS_PULLBACK = 1.22;
+
 /** Texture pixels per figure unit. */
 const TEX = 1.7;
 const PAD = 8;
@@ -525,6 +528,7 @@ export class GlassStage implements Stage {
   }
 
   syncBattleActors(hero: Combatant, enemies: Combatant[]): void {
+    this.bossFight = enemies.some((e) => e.isBoss);
     this.reset("battle");
     this.views.set(hero.id, this.mount(Actor.forUnit(hero, HERO_MARK)));
     enemies.forEach((e, i) => this.views.set(e.id, this.mount(Actor.forUnit(e, enemyMark(i, enemies.length)))));
@@ -789,6 +793,8 @@ export class GlassStage implements Stage {
   /* ── camera ─────────────────────────────────────────────────────────── */
 
   private spread = 1;
+  /** A boss stands taller than anything else: the camera steps back so its head clears the boss bar. */
+  private bossFight = false;
   private cameraBase = new THREE.Vector3(0, 3.1, 12);
   private cameraTarget = new THREE.Vector3(0, 1.55, 0);
 
@@ -797,7 +803,7 @@ export class GlassStage implements Stage {
     const aspect = this.width / this.height;
     const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
     this.spread = aspect < 1 ? PORTRAIT_SPREAD : 1;
-    const distance = Math.max(3.05 / tan, (aspect < 1 ? 3.9 : 5.3) / (tan * aspect));
+    const distance = Math.max(3.05 / tan, (aspect < 1 ? 3.9 : 5.3) / (tan * aspect)) * (this.mode === "battle" && this.bossFight ? BOSS_PULLBACK : 1);
     this.cameraBase.set(0, 1.55 + distance * 0.135, distance);
     this.camera.aspect = aspect;
     // Portrait screens push the action up so menus and HUD sit underneath it.

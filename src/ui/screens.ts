@@ -5,7 +5,7 @@ import { VETERAN, isWorn } from "../sim/ages";
 import { NUMERAL, VOW, VOWS, bitter, dullBy, holds, isHallowed, nextVow, roseLit, vowName, vowOf } from "../sim/vows";
 import { FOES, MAX_FLOOR, ROLES, doorName, isBossFloor } from "../sim/foes";
 import { MAX_TIER, nextLost, paneOf, placement } from "../sim/heirloom";
-import { CLASSES, critChance, critMult, curseOdds, heroStats, temper } from "../sim/heroes";
+import { CLASSES, PASSIVE, critChance, critMult, curseOdds, heroStats, temper } from "../sim/heroes";
 import { PANES, paneDetail } from "../sim/panes";
 import { STAT_KEYS, stakeOf, stakeable, startChoices } from "../sim/run";
 import { EVENTS, GLAZIER_COST, PILGRIM_FLOORS, shadeOf } from "../sim/events";
@@ -104,6 +104,20 @@ const theftLine = (t: Theft, cracked: boolean): string =>
     cracked ? "<small>Cracked. Lost if another pane is taken.</small>" : ""
   }</span></li>`;
 
+/** What this age does to the window, told plainly: which panes it dulls, and what each now fires at. */
+function agePanel(house: House): string {
+  const worn = (house.worn ?? []).map((id) => paneOf(house.heirloom, id)).filter((p): p is Pane => Boolean(p));
+  if (!worn.length) return "";
+  const by = dullBy(house);
+  const chips = worn
+    .map((p) => {
+      const now = p.tier - by;
+      return `<span class="perk perk--worn">${iconSvg(p.id)}${PANES[p.id].name} ${now >= 1 ? `${NUMERALS[p.tier]} → ${NUMERALS[now]}` : "does nothing"}</span>`;
+    })
+    .join("");
+  return `<section class="panel age"><span class="name">Age ${house.age}</span><span class="line">Its foes know your deepest glass. Dulled until the age falls:</span><span class="perks">${chips}</span></section>`;
+}
+
 /** Where the next heir starts: floor 1, or past the last boss the heirloom has killed. */
 function startPicker(house: House): string {
   const [one, way] = startChoices(house);
@@ -113,6 +127,48 @@ function startPicker(house: House): string {
   const climbing = Boolean(house.fromFloorOne);
   return `<section class="panel start"><span class="name">Start</span><div class="row">${chip(one, "one", climbing)}${chip(way, "way", !climbing)}</div></section>`;
 }
+
+/**
+ * What a class does to the window, in numbers: which panes it makes stronger and by how much, and its
+ * own trick. Read off the same constants the rules use, so the card cannot drift from the fight.
+ */
+export function classPerks(classId: ClassId): { icon: string; text: string }[] {
+  const x = (n: number) => `×${n}`;
+  switch (classId) {
+    case "oathknight":
+      return [
+        { icon: "barbed", text: `Barbed ${x(1.6)}` },
+        { icon: "ward", text: "Ward +1 hit" },
+        { icon: "hp", text: `−${pct(PASSIVE.guard)} wounds` },
+        { icon: "atk", text: `Counters every 3rd` }
+      ];
+    case "reaver":
+      return [
+        { icon: "leech", text: `Leech ${x(1.5)}` },
+        { icon: "atk", text: `Hurt: +${pct(PASSIVE.rageAttack)} attack` },
+        { icon: "spd", text: `Hurt: +${pct(PASSIVE.rageSpeed)} speed` }
+      ];
+    case "hexblade":
+      return [
+        { icon: "altar", text: `+${pct(PASSIVE.conduit)} attack per curse tier` },
+        { icon: "thirst", text: "Bites halved" }
+      ];
+    case "duelist":
+      return [
+        { icon: "keen", text: `Keen ${x(PASSIVE.finesse)}` },
+        { icon: "flurry", text: `Flurry ${x(PASSIVE.finesse)}` },
+        { icon: "ward", text: `Parries every ${PASSIVE.parryEvery}th` }
+      ];
+    case "templar":
+      return [
+        { icon: "tear", text: `Tear ${x(PASSIVE.devotion)}` },
+        { icon: "crown", text: `+${pct(PASSIVE.relic)} attack per relic tier` }
+      ];
+  }
+}
+
+const perksHtml = (classId: ClassId): string =>
+  `<span class="perks">${classPerks(classId).map((p) => `<span class="perk">${iconSvg(p.icon)}${p.text}</span>`).join("")}</span>`;
 
 export function heirScreen(house: House, heirs: Heir[], style: StyleId, selected?: number): string {
   const cards = heirs
@@ -124,13 +180,13 @@ export function heirScreen(house: House, heirs: Heir[], style: StyleId, selected
         <span class="grow">
           <span class="name">${esc(heir.name)}</span>
           <span class="class-name">${def.name}</span>
-          <span class="line">${def.line}</span>
+          ${perksHtml(heir.classId)}
           ${stats(heroStats(heir.classId, house.heirloom))}
         </span>
       </button>`;
     })
     .join("");
-  return `${rail(house, { selected })}
+  return `${rail(house, { selected }, undefined, true, agePanel(house))}
   <main class="column">
     <header class="head">
       <h2 class="heading">Choose an heir</h2>
@@ -348,7 +404,7 @@ function offerBody(house: House, run: Run, pane: Pane): string {
       <span class="name">${def.name}${tier > 1 ? ` <small>${NUMERALS[tier]}</small>` : ""}</span>
       <span class="line">${def.line}</span>
       ${def.price ? `<span class="price">${def.price} ${pct(bitter(house, curseOdds(lck, run.heir.classId)))} ${ROLLS[pane.id]}.</span>` : ""}
-      ${pane.bonus ? `<span class="bonus">${iconSvg(pane.bonus.stat)}+${pane.bonus.amount} ${STAT_NAMES[pane.bonus.stat]}</span>` : ""}
+      ${pane.bonus ? `<span class="bonus">${iconSvg(pane.bonus.stat)}Also +${pane.bonus.amount} ${STAT_NAMES[pane.bonus.stat]}</span>` : ""}
     </span>`;
 }
 
@@ -409,8 +465,10 @@ export function forgeScreen(house: House, run: Run, view: ForgeView): string {
         const verb = where === "deepen" ? "Deepen" : where === "fill" ? "Set" : "Break one";
         const fallback = first ? "data-default" : "";
         first = false;
-        return `<button type="button" class="card card--offer ${PANES[pane.id].kind === "cursed" ? "card--cursed" : ""}" data-action="take" data-index="${i}" ${fallback}>
-          ${keyHint(i)}${offerBody(house, run, pane)}<span class="verb">${verb}</span>
+        // A boss's own pane is a relic: only a boss gives one, so it is drawn as the prize it is.
+        const relic = PANES[pane.id].kind === "earned";
+        return `<button type="button" class="card card--offer ${PANES[pane.id].kind === "cursed" ? "card--cursed" : ""} ${relic ? "card--relic" : ""}" data-action="take" data-index="${i}" ${fallback}>
+          ${keyHint(i)}${relic ? `<span class="relic-tag">Boss relic</span>` : ""}${offerBody(house, run, pane)}<span class="verb">${verb}</span>
         </button>`;
       })
       .join("");
@@ -470,7 +528,8 @@ function wonLines(house: House, view: GraveView): string {
       <p class="meta">You may swear a vow and climb the five ages again under a harder rule, or play on.</p>`;
   }
   if (view.kept) return `<p class="meta">${vowName(view.kept)} is kept, and etched on the frame.</p>`;
-  return `<p class="meta">Age ${house.age}: foes shrug off ${(house.worn ?? []).map((id) => PANES[id].name).join(", ")}.</p>`;
+  const worn = (house.worn ?? []).map((id) => PANES[id].name);
+  return `<p class="meta">Age ${house.age} begins. Its foes know your deepest glass: ${worn.join(", ")} ${worn.length === 1 ? "fires" : "fire"} ${dullBy(house) > 1 ? "two tiers" : "a tier"} lower until this age falls.</p>`;
 }
 
 export function graveScreen(house: House, view: GraveView): string {

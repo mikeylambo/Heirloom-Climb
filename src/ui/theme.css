@@ -646,3 +646,20 @@ svg.leading { position: absolute; inset: 0; width: 100%; height: 100%; overflow:
 .gallery-etched { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: max(13px, calc(var(--u) * 18)); }
 .gallery-etched svg { color: var(--gold); }
 .etched li .muted { flex-basis: 100%; padding-left: 1.4em; margin-top: -2px; }
+
+/* what a class does to the window, in numbers, on the heir card */
+.perks { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 4) calc(var(--u) * 8); }
+.perk { display: inline-flex; align-items: center; gap: calc(var(--u) * 4); padding: 0 calc(var(--u) * 7) 0 calc(var(--u) * 4); background: rgba(255, 210, 63, 0.1); border: 1px solid rgba(224, 165, 58, 0.35); font-weight: 700; font-size: max(11px, calc(var(--u) * 15)); line-height: 1.35; white-space: nowrap; }
+.panel.age { width: 100%; }
+.panel.age .name { font-size: max(16px, calc(var(--u) * 24)); }
+.perk svg { color: var(--gold); }
+.panel.age { display: flex; flex-direction: column; gap: calc(var(--u) * 4); padding-block: calc(var(--u) * 10); }
+.panel.age .line { font-size: max(13px, calc(var(--u) * 18)); }
+.perk--worn { background: rgba(160, 120, 255, 0.12); border-color: rgba(198, 144, 255, 0.45); }
+.perk--worn svg { color: #c690ff; }
+/* a boss relic: the one prize only a boss gives */
+.card--relic { position: relative; box-shadow: 0 0 0 2px #f4e9bd, 0 0 calc(var(--u) * 26) rgba(255, 210, 63, 0.55); animation: relic-glow 2.4s ease-in-out infinite; }
+.card--relic .gem { color: #fff6d0; background: radial-gradient(circle, rgba(255, 220, 120, 0.55), rgba(255, 210, 63, 0.12) 70%); }
+.relic-tag { position: absolute; top: calc(var(--u) * -10); left: calc(var(--u) * 24); background: linear-gradient(90deg, #f7d978, #e0a53a); color: #1a1208; font: 800 max(11px, calc(var(--u) * 15)) var(--num); letter-spacing: 0.08em; text-transform: uppercase; padding: 1px calc(var(--u) * 10); }
+@keyframes relic-glow { 50% { box-shadow: 0 0 0 2px #fff6d0, 0 0 calc(var(--u) * 40) rgba(255, 210, 63, 0.8); } }
+@media (prefers-reduced-motion: reduce) { .card--relic { animation: none; } }

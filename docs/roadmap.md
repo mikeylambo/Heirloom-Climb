@@ -422,3 +422,11 @@ Rooms are drawn from their own seed, so a floor's doors and fights are the same 
 
 - **Gallery.** "The dynasty" (heir screen, and Dynasty in the menu) shows the window as each heir left it, newest first, with name, class, how they ended, age and vow. Run notes now keep the heir's name and each pane's place. The Legend card moved into the gallery on the heir screen.
 - **Etched titles.** The achievements live on the glass (`src/sim/titles.ts`): Avenger (won back from its killer), Wayfarer (came home with the pilgrim), Witness (in the window when an age fell), Old Glass (outlasted five heirs), Bloodied and Storied (fired 100 and 500 times). A titled pane wears a small gilt star; inspect lists each title and how it was earned; a line at the top of the screen announces each new one. Titles merge when two copies deepen together. They change nothing in a fight.
+
+## Playtest 2 notes (built, `claude/playtest-2`)
+
+- Heir cards show what each class does to the window in numbers (Barbed ×1.6, Ward +1 hit, Leech ×1.5, Keen and Flurry ×1.4, Tear ×1.5, attack per curse or relic tier), read from the rule constants.
+- A forged pane's stat roll reads "Also +X Speed", so it is not mistaken for what the pane does (Kindred shields; its card rolled Speed).
+- The age is spelled out under the window on the heir screen: which panes are dulled and the tier each now fires at; the grave line says the same when an age begins.
+- Boss relics (Bone Crown, Abbess's Tear, Hollow Eye, Crypt Heart) are drawn as prizes: gilt glow and a "Boss relic" tag.
+- Boss fights: the camera steps back 22% so the boss clears the boss bar, and the boss's name is no longer bannered over it (the bar names it).
