@@ -79,7 +79,7 @@ function rail(house: House, view: WindowView, classId?: ClassId, card = true, be
   const pane = card && view.selected !== undefined ? house.heirloom.panes[view.selected] : undefined;
   const tempered = temper(house.heirloom);
   return `<aside class="rail">
-    <div class="rail-name"><span class="name">${esc(house.heirloom.name)}</span>${tempered ? `<span class="muted">Tempered ${tempered}</span>` : ""}${vowOf(house) ? `<span class="muted">${vowName(vowOf(house))}</span>` : ""}${house.lent ? `<span class="muted lent">${iconSvg("pilgrim")} ${PANES[house.lent.pane.id].name} returns on floor ${house.lent.floor}</span>` : ""}</div>
+    <div class="rail-name"><span class="name">${esc(house.heirloom.name)}</span>${tempered ? `<span class="muted">Tempered by ${tempered} ${tempered === 1 ? "boss" : "bosses"}</span>` : ""}${vowOf(house) ? `<span class="muted">${vowName(vowOf(house))}</span>` : ""}${house.lent ? `<span class="muted lent">${iconSvg("pilgrim")} ${PANES[house.lent.pane.id].name} returns on floor ${house.lent.floor}</span>` : ""}</div>
     ${windowHtml(house.heirloom, { ...view, worn: house.worn, hallowed: house.rose?.panes, rose: house.rose ? roseLit(house) : undefined, vowsKept: house.vowsKept, dullBy: dullBy(house) })}
     ${pane ? inspectCard(pane, classId, isWorn(house, pane.id), house.run, house) : below}
   </aside>`;
@@ -141,32 +141,32 @@ export function classPerks(classId: ClassId): { icon: string; text: string }[] {
   switch (classId) {
     case "oathknight":
       return [
-        { icon: "barbed", text: `Barbed ${x(1.6)}` },
-        { icon: "ward", text: "Ward +1 hit" },
-        { icon: "hp", text: `−${pct(PASSIVE.guard)} wounds` },
-        { icon: "atk", text: `Counters every 3rd` }
+        { icon: "barbed", text: `Barbed cuts deeper ${x(1.6)}` },
+        { icon: "ward", text: "Ward holds one more blow" },
+        { icon: "hp", text: `Wounds ${pct(PASSIVE.guard)} lighter` },
+        { icon: "atk", text: `Counters every third blow` }
       ];
     case "reaver":
       return [
-        { icon: "leech", text: `Leech ${x(1.5)}` },
-        { icon: "atk", text: `Hurt: +${pct(PASSIVE.rageAttack)} attack` },
-        { icon: "spd", text: `Hurt: +${pct(PASSIVE.rageSpeed)} speed` }
+        { icon: "leech", text: `Leech drinks deeper ${x(1.5)}` },
+        { icon: "atk", text: `Wounded, strikes ${pct(PASSIVE.rageAttack)} harder` },
+        { icon: "spd", text: `Wounded, ${pct(PASSIVE.rageSpeed)} quicker` }
       ];
     case "hexblade":
       return [
-        { icon: "altar", text: `+${pct(PASSIVE.conduit)} attack per curse tier` },
-        { icon: "thirst", text: "Bites halved" }
+        { icon: "altar", text: `${pct(PASSIVE.conduit)} harder per curse tier` },
+        { icon: "thirst", text: "Curses bite half as hard" }
       ];
     case "duelist":
       return [
-        { icon: "keen", text: `Keen ${x(PASSIVE.finesse)}` },
-        { icon: "flurry", text: `Flurry ${x(PASSIVE.finesse)}` },
-        { icon: "ward", text: `Parries every ${PASSIVE.parryEvery}th` }
+        { icon: "keen", text: `Keen strikes truer ${x(PASSIVE.finesse)}` },
+        { icon: "flurry", text: `Flurry quickens ${x(PASSIVE.finesse)}` },
+        { icon: "ward", text: `Parries every ${["", "", "second", "third", "fourth", "fifth"][PASSIVE.parryEvery] ?? `${PASSIVE.parryEvery}th`} blow` }
       ];
     case "templar":
       return [
-        { icon: "tear", text: `Tear ${x(PASSIVE.devotion)}` },
-        { icon: "crown", text: `+${pct(PASSIVE.relic)} attack per relic tier` }
+        { icon: "tear", text: `Tear mends deeper ${x(PASSIVE.devotion)}` },
+        { icon: "crown", text: `${pct(PASSIVE.relic)} harder per relic tier` }
       ];
   }
 }
@@ -265,7 +265,7 @@ export function doorScreen(house: House, run: Run, style: StyleId, selected?: nu
       ${bar(share * 100, share > 0.3 ? "bar--hp" : "bar--hp bar--low")}
       ${stats(values)}
       <div class="odds">
-        <span>Crit ${pct(critChance(values.lck))}, ×${critMult(values.lck).toFixed(1)}</span>
+        <span>Lucky blows ${pct(critChance(values.lck))}, striking ×${critMult(values.lck).toFixed(1)}</span>
         ${cursed ? `<span class="price">Curses bite ${pct(bitter(house, curseOdds(values.lck, run.heir.classId)))}</span>` : ""}
       </div>
     </section>
@@ -439,7 +439,7 @@ export function forgeScreen(house: House, run: Run, view: ForgeView): string {
   let heading = offer ? offerHeading(offer) : "Set";
 
   if (offer && mode?.kind === "break") {
-    heading = "Break one";
+    heading = "Make room";
     const incoming = offer.panes[mode.take]!;
     const doomed = mode.slot !== undefined ? panes[mode.slot] : undefined;
     body = `<div class="card card--offer card--static">${offerBody(house, run, incoming)}</div>
@@ -466,7 +466,7 @@ export function forgeScreen(house: House, run: Run, view: ForgeView): string {
       .map((pane, i) => {
         const where = placement(house.heirloom, pane);
         if (where === "full") return "";
-        const verb = where === "deepen" ? "Deepen" : where === "fill" ? "Set" : "Break one";
+        const verb = where === "deepen" ? "Deepen" : where === "fill" ? "Set" : "Break a pane";
         const fallback = first ? "data-default" : "";
         first = false;
         // A boss's own pane is a relic: only a boss gives one, so it is drawn as the prize it is.
@@ -479,7 +479,7 @@ export function forgeScreen(house: House, run: Run, view: ForgeView): string {
     body = `<div class="list">${cards}</div>
       <div class="row">
         ${offer.kind === "altar" && cursed.length ? btn("Lift a curse", "start-cleanse") : ""}
-        ${btn("Leave it", "skip")}
+        ${btn("Walk on", "skip")}
       </div>`;
   }
 

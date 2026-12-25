@@ -17,7 +17,7 @@ const def = (id: PaneId, kind: PaneKind, name: string, line: string, price?: str
 export const PANES: Record<PaneId, PaneDef> = {
   keen: def("keen", "forged", "Keen", "Crits on unhurt foes strike twice."),
   barbed: def("barbed", "forged", "Barbed", "Wounds you take cut back."),
-  leech: def("leech", "forged", "Leech", "Hurt, your strikes heal you."),
+  leech: def("leech", "forged", "Leech", "Your strikes heal you while hurt."),
   ward: def("ward", "forged", "Ward", "Blocks the first hits of a fight."),
   cleave: def("cleave", "forged", "Cleave", "Strikes spill onto every other foe."),
   firstblood: def("firstblood", "forged", "First Blood", "Your first blow on each foe hits harder."),

@@ -51,9 +51,9 @@ const BIT: Partial<Record<PaneId, (n: number) => string>> = {
 
 /** Panes that work on every blow without a moment of their own. */
 const ALWAYS: Partial<Record<PaneId, string>> = {
-  heart: "always on",
-  thirst: "always on",
-  frenzy: "always on",
+  heart: "beat in every blow",
+  thirst: "thirsted all fight",
+  frenzy: "raged all fight",
   pyre: "burned every foe struck"
 };
 

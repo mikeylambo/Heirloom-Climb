@@ -444,3 +444,10 @@ Mike's pick after playtest 2 ("bored halfway through Age 3", "what are floors 16
 - **Less dulling.** Age II dulls one pane, later ages two (was 2→4), since the rule now does the work of asking a new question.
 - **Old saves** move into the short tower boss for boss (5→4, 10/15→8, 20→12, others ×0.6); the climb in progress is let go, the window is kept, and the dulling is chosen afresh.
 - Bot: smart wins Age I 24/24 in a median 6 heirs; the simple "take the first" policy wins 3/24. All five ages: 12/12 dynasties, 13–23 heirs.
+
+## Finish pass 1: type and words (built, `claude/finish-type`, on `claude/short-ages`)
+
+- Body text is EB Garamond and figures are Alegreya SC (both OFL, in `src/assets/fonts`); Grenze Gotisch stays for titles. Glass style only; the no-WebGL fallback keeps the old faces.
+- Cards now set their own size (buttons do not inherit the body size, so card lines were at the browser's 13px).
+- Shorthand rewritten: heir perks read as lines ("Barbed cuts deeper ×1.6", "Wounded, strikes 50% harder"), "Tempered 5" → "Tempered by 5 bosses", "Crit 23%, ×2.0" → "Lucky blows 23%, striking ×2.0", "Break one" → "Break a pane"/"Make room", "Leave it" → "Walk on", readout "always on" → each pane's own verb, door lines in voice.
+- Next (not built): layout and composition, title screen, transitions.

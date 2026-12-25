@@ -113,18 +113,18 @@ export const courtAt = (floor: number, age = 1): FoeId[] => COURT[bossAt(floor, 
 export const ROLES: Record<Exclude<FoeRole, "boss" | "thief" | "event">, { name: string; line: string; foes: Record<BiomeId, FoeId[]> }> = {
   swarm: {
     name: "Swarm",
-    line: "Many weak foes.",
+    line: "A crowd of the weak.",
     // Belfry: the swarm brings its own healer.
     foes: { crypt: ["skeleton", "skeleton", "skeleton", "skeleton"], catacombs: ["drowned_skeleton", "drowned_skeleton", "drowned_skeleton", "drowned_skeleton"], belfry: ["drowned_skeleton", "drowned_skeleton", "drowned_skeleton", "siren"] }
   },
   quick: {
     name: "Quick",
-    line: "Fast, frequent hits.",
+    line: "Blades that never rest.",
     foes: { crypt: ["bone_archer", "bone_archer"], catacombs: ["drowned_ghoul", "drowned_ghoul"], belfry: ["bone_archer", "drowned_ghoul", "bone_archer"] }
   },
   armoured: {
     name: "Armoured",
-    line: "One slow, heavy hitter.",
+    line: "One slow, heavy brute.",
     // Belfry: two heavies at once.
     foes: { crypt: ["bone_knight"], catacombs: ["barnacle_brute"], belfry: ["barnacle_brute", "bone_knight"] }
   },

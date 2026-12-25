@@ -52,8 +52,8 @@ describe("the last fight's readout", () => {
     expect(lines.map((l) => l.id)).toEqual(["keen", "ward", "heart", "thirst", "flurry"]);
     expect(lines[0]!.text).toBe("struck again once");
     expect(lines[1]!.text).toBe("blocked 3 hits");
-    expect(lines[2]!.text).toBe("always on");
-    expect(lines[3]!.text).toBe("always on, bit twice");
+    expect(lines[2]!.text).toBe("beat in every blow");
+    expect(lines[3]!.text).toBe("thirsted all fight, bit twice");
     expect(lines[4]).toMatchObject({ text: "did nothing", idle: true });
   });
 
