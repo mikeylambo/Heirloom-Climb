@@ -48,6 +48,7 @@ import {
   legendModal,
   logModal,
   pauseModal,
+  provenance,
   titleScreen,
   type ForgeMode,
   type GraveView
@@ -85,7 +86,8 @@ function safeStorage(): Storage {
 type Screen = "title" | "heir" | "door" | "fight" | "forge" | "grave";
 
 /** Seconds the window holds after a pane is set, so the player sees it land. */
-const FORGE_HOLD = 0.9;
+/** The inlay: long enough to be a moment, never long enough to wait on. Runs at most 1.5× however fast the fights go. */
+const FORGE_HOLD = 1.5;
 const FOCUSABLE = ".btn:not(:disabled), .card[data-action], button.pane";
 
 export class GameController {
@@ -983,7 +985,7 @@ export class GameController {
       this.pollGamepad(realDt);
       const { simDt, presentationDt } = this.stage.current.stepAndRender(realDt);
       if (this.forgeHold > 0 && !this.paused) {
-        this.forgeHold -= wallDt * this.speed;
+        this.forgeHold -= wallDt * Math.min(this.speed, 1.5);
         if (this.forgeHold <= 0) this.afterChoice();
       }
       if (this.toasts.length) {
@@ -1150,7 +1152,10 @@ export class GameController {
       else if (this.screen === "heir") body = body.replace("</aside>", `${lessonHtml(lesson, "lesson--rail")}</aside>`);
       else body = body.replace("</header>", `</header>${lessonHtml(lesson)}`);
     }
-    let html = `<div class="screen screen--${this.screen}">${body}</div>`;
+    // The inlay: while a pane is being set, the rest of the screen falls quiet and the window says who set it.
+    const inlaid = this.forgeHold > 0 && this.fresh !== undefined ? this.house.heirloom.panes[this.fresh] : undefined;
+    if (inlaid) body = body.replace("</aside>", `<p class="inlay-caption">${provenance(inlaid)[0]}</p></aside>`);
+    let html = `<div class="screen screen--${this.screen} ${inlaid ? "is-inlaying" : ""}" data-key="${this.screen}">${body}</div>`;
     if (this.paused && !this.confirm && !this.logOpen && !this.codeOpen) {
       html += pauseModal({
         inRun: this.screen === "door" || this.screen === "fight",

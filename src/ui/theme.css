@@ -678,3 +678,167 @@ svg.leading { position: absolute; inset: 0; width: 100%; height: 100%; overflow:
 :root[data-style="glass"] .card { font-size: max(13px, calc(var(--u) * 16)); }
 :root[data-style="glass"] .perk { font-size: max(12px, calc(var(--u) * 16.5)); font-weight: 600; }
 :root[data-style="glass"] .stat small { font-size: max(12px, calc(var(--u) * 14.5)); }
+
+/* ══ Prestige ══════════════════════════════════════════════════════════
+   Restraint over ornament: lacquer panels edged with a single hairline of gilt, gold kept for what
+   matters, labels engraved in letter-spaced small caps, figures quiet until looked for, and nothing
+   that snaps when it could settle. Sits last so it wins over the Gothic frames above. */
+:root[data-style="glass"] {
+  --hair: rgba(214, 178, 104, 0.42);
+  --hair-lit: rgba(240, 206, 130, 0.85);
+  --lacquer: linear-gradient(180deg, rgba(24, 18, 26, 0.9), rgba(11, 9, 16, 0.93));
+  --ivory: #efe6d2;
+  --quiet: #a79f8f;
+  --gold-soft: #d9b46a;
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+:root[data-style="glass"] body { color: var(--ivory); }
+:root[data-style="glass"] .muted { color: var(--quiet); }
+
+/* panels and cards: lacquer, one hairline, an inner keyline, generous air */
+:root[data-style="glass"] :is(.card, .panel, .inspect, .hud-boss, .hud-hero, .hud-floor, .thefts li) {
+  background: var(--grain), var(--lacquer);
+  border: 1px solid var(--hair);
+  border-image: none;
+  box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.55), inset 0 0 0 4px rgba(214, 178, 104, 0.1), 0 calc(var(--u) * 10) calc(var(--u) * 28) rgba(0, 0, 0, 0.5);
+  transition: border-color 0.35s var(--ease), box-shadow 0.35s var(--ease), background 0.35s var(--ease), transform 0.35s var(--ease);
+}
+:root[data-style="glass"] .card { padding: calc(var(--u) * 8) calc(var(--u) * 20); }
+:root[data-style="glass"] .card--heir { padding: calc(var(--u) * 2) calc(var(--u) * 14); }
+:root[data-style="glass"] .panel { padding: calc(var(--u) * 10) calc(var(--u) * 16); }
+:root[data-style="glass"] .card[data-action]:is(:hover, :focus-visible) {
+  transform: none;
+  filter: none;
+  border-color: var(--hair-lit);
+  background: var(--grain), radial-gradient(ellipse 60% 140% at 0% 50%, rgba(214, 160, 80, 0.16), transparent 70%), var(--lacquer);
+  box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.55), inset 0 0 0 4px rgba(240, 206, 130, 0.22), 0 0 calc(var(--u) * 26) rgba(232, 197, 108, 0.12), 0 calc(var(--u) * 10) calc(var(--u) * 28) rgba(0, 0, 0, 0.5);
+}
+/* colour cues survive as a fine inner band, not a slab */
+:root[data-style="glass"] :is(.card--cursed, .card--boss, .card--thief) { border-left-width: 1px; }
+:root[data-style="glass"] .card--cursed { box-shadow: inset calc(var(--u) * 4) 0 0 #6d3aa8, inset 0 0 0 3px rgba(0, 0, 0, 0.55), 0 calc(var(--u) * 10) calc(var(--u) * 28) rgba(0, 0, 0, 0.5); background: var(--grain), linear-gradient(90deg, rgba(110, 58, 170, 0.18), transparent 35%), var(--lacquer); }
+:root[data-style="glass"] :is(.card--boss, .card--thief) { box-shadow: inset calc(var(--u) * 4) 0 0 #8e2a26, inset 0 0 0 3px rgba(0, 0, 0, 0.55), 0 calc(var(--u) * 10) calc(var(--u) * 28) rgba(0, 0, 0, 0.5); background: var(--grain), linear-gradient(90deg, rgba(142, 42, 38, 0.2), transparent 35%), var(--lacquer); }
+:root[data-style="glass"] .card--relic { border-color: var(--hair-lit); }
+
+/* headings: quiet gilt, no rubric, a hairline that fades out */
+:root[data-style="glass"] .heading {
+  background: linear-gradient(180deg, #f6e7bf 0%, #d9b46a 55%, #9c7633 100%); -webkit-background-clip: text; background-clip: text;
+  letter-spacing: 0.01em;
+  filter: drop-shadow(0 calc(var(--u) * 2) calc(var(--u) * 3) rgba(0, 0, 0, 0.9));
+}
+:root[data-style="glass"] .heading::first-letter { color: inherit; -webkit-text-fill-color: transparent; font-size: 1em; }
+:root[data-style="glass"] .heading::after { height: 1px; bottom: calc(var(--u) * 4); width: min(100%, calc(var(--u) * 340)); background: linear-gradient(90deg, var(--hair-lit), rgba(214, 178, 104, 0.25) 60%, transparent); }
+:root[data-style="glass"] .heading small { -webkit-text-fill-color: var(--quiet); font-family: var(--num); font-size: 0.34em; letter-spacing: 0.14em; margin-left: 0.4em; }
+:root[data-style="glass"] .logo::first-letter { -webkit-text-fill-color: transparent; }
+
+/* engraved labels: small caps, spaced, quiet gold */
+:root[data-style="glass"] .class-name { font: 700 max(13px, calc(var(--u) * 18)) var(--num); color: var(--gold-soft); letter-spacing: 0.1em; }
+:root[data-style="glass"] .readout-title { font-family: var(--num); color: var(--gold-soft); letter-spacing: 0.18em; }
+:root[data-style="glass"] :is(.start, .vows) > .name, :root[data-style="glass"] .start .name { font-family: var(--num); font-size: max(13px, calc(var(--u) * 17)); color: var(--gold-soft); letter-spacing: 0.18em; }
+:root[data-style="glass"] .key { font-family: var(--num); font-weight: 700; color: rgba(214, 178, 104, 0.5); }
+
+/* quiet figures */
+:root[data-style="glass"] .stat b { font-weight: 700; font-size: 1.1em; color: var(--ivory); }
+:root[data-style="glass"] .stat small { color: var(--quiet); letter-spacing: 0.04em; }
+:root[data-style="glass"] .stat svg { opacity: 0.55; }
+:root[data-style="glass"] .perk { background: transparent; border: 0; border-bottom: 1px solid rgba(214, 178, 104, 0.22); padding: 0 calc(var(--u) * 4) 0 0; font-weight: 500; color: var(--ivory); }
+:root[data-style="glass"] .perk svg { color: var(--gold-soft); opacity: 0.85; }
+:root[data-style="glass"] .bonus { color: #9fc7b0; font-style: italic; }
+
+/* buttons: dark plaques with a gilt hairline; the one that matters is lettered in gold, not cast in it */
+:root[data-style="glass"] .btn {
+  background: var(--grain), linear-gradient(180deg, rgba(34, 26, 36, 0.95), rgba(14, 11, 19, 0.96));
+  border: 1px solid var(--hair); border-image: none;
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.6), 0 calc(var(--u) * 4) calc(var(--u) * 12) rgba(0, 0, 0, 0.45);
+  color: var(--ivory); font-family: var(--num); font-weight: 700; letter-spacing: 0.06em;
+  transition: border-color 0.3s var(--ease), color 0.3s var(--ease), box-shadow 0.3s var(--ease);
+}
+:root[data-style="glass"] .btn:is(:hover, :focus-visible) { filter: none; border-color: var(--hair-lit); color: #fff6dc; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.6), 0 0 calc(var(--u) * 18) rgba(232, 197, 108, 0.22); }
+:root[data-style="glass"] :is(.btn--primary, .btn.is-on, .chip--on) {
+  background: var(--grain), linear-gradient(180deg, rgba(70, 50, 22, 0.95), rgba(30, 20, 10, 0.96));
+  border-color: var(--hair-lit); color: #f7dc98; text-shadow: 0 1px 0 #000;
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.5), inset 0 0 0 3px rgba(240, 206, 130, 0.3), 0 calc(var(--u) * 4) calc(var(--u) * 14) rgba(0, 0, 0, 0.5);
+}
+:root[data-style="glass"] :is(.btn--primary, .btn.is-on, .chip--on):is(:hover, :focus-visible) { filter: none; color: #fff0c4; box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.5), inset 0 0 0 3px rgba(240, 206, 130, 0.5), 0 0 calc(var(--u) * 22) rgba(240, 200, 110, 0.3); }
+:root[data-style="glass"] .verb {
+  background: transparent; color: #f2d28a; border: 1px solid var(--hair-lit); border-radius: 0;
+  font: 700 max(14px, calc(var(--u) * 20)) var(--num); letter-spacing: 0.08em;
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.5); padding: calc(var(--u) * 6) calc(var(--u) * 16);
+}
+:root[data-style="glass"] .card[data-action]:is(:hover, :focus-visible) .verb { background: rgba(214, 160, 80, 0.16); color: #fff0c4; }
+
+/* glass that glows only as much as it needs to */
+:root[data-style="glass"] .gem { filter: drop-shadow(0 0 calc(var(--u) * 4) rgba(230, 160, 60, 0.22)); }
+
+/* banners and HUD in the same hand */
+:root[data-style="glass"] .banner span { background: var(--grain), var(--lacquer); border: 0; border-block: 1px solid var(--hair-lit); border-image: none; color: #f2dea6; letter-spacing: 0.02em; animation: settle-in 0.6s var(--ease) both; }
+:root[data-style="glass"] .hud-floor { -webkit-text-fill-color: var(--gold-soft); }
+:root[data-style="glass"] .hud-hero { border-top-width: 1px; }
+
+/* motion: screens settle in rather than snap */
+:root[data-style="glass"] .screen { animation: settle-fade 0.5s var(--ease) both; }
+/* opacity only on the screen: a transform there would capture its fixed-position children */
+@keyframes settle-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes settle-in { from { opacity: 0; transform: translateY(calc(var(--u) * 6)); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { :root[data-style="glass"] :is(.screen, .banner span) { animation: none; } }
+
+/* the reliquary: the heirloom is presented, lit from above on a plinth, not parked in a corner */
+:root[data-style="glass"] .rail { background: radial-gradient(ellipse 70% 34% at 50% 30%, rgba(255, 214, 140, 0.11), transparent 72%); }
+:root[data-style="glass"] .rail > .window {
+  filter: drop-shadow(0 0 1px #c9a14e) drop-shadow(0 0 1px #c9a14e) drop-shadow(0 0 calc(var(--u) * 30) rgba(255, 206, 120, 0.22)) drop-shadow(0 calc(var(--u) * 14) calc(var(--u) * 16) rgba(0, 0, 0, 0.8));
+  margin-bottom: calc(var(--u) * 14);
+}
+:root[data-style="glass"] .rail > .window::after {
+  content: ""; position: absolute; left: -12%; right: -12%; bottom: calc(var(--u) * -16); height: calc(var(--u) * 8);
+  background: linear-gradient(180deg, #3a2c1a, #120c08); border-top: 1px solid var(--hair-lit);
+  box-shadow: 0 calc(var(--u) * 6) calc(var(--u) * 12) rgba(0, 0, 0, 0.7);
+}
+:root[data-style="glass"] .rail-name .name { letter-spacing: 0.01em; color: #ecd59a; text-shadow: 0 2px 6px #000; }
+:root[data-style="glass"] .rail-name .muted { font-family: var(--num); font-size: max(12px, calc(var(--u) * 15)); letter-spacing: 0.08em; color: var(--quiet); }
+
+/* the museum label */
+:root[data-style="glass"] .inspect { padding: calc(var(--u) * 12) calc(var(--u) * 18) calc(var(--u) * 14); }
+:root[data-style="glass"] .inspect-line { font-style: italic; color: var(--ivory); margin-bottom: calc(var(--u) * 6); }
+:root[data-style="glass"] .provenance { border-top: 1px solid rgba(214, 178, 104, 0.3); padding-top: calc(var(--u) * 6); margin-bottom: calc(var(--u) * 6); color: #d8ccb2; font-size: 0.94em; line-height: 1.3; }
+:root[data-style="glass"] .inspect-rules { border-top: 1px solid rgba(214, 178, 104, 0.16); padding-top: calc(var(--u) * 5); font-size: 0.9em; }
+
+/* ── ceremony ─────────────────────────────────────────────────────────── */
+/* the inlay: everything but the window falls quiet while a pane is set */
+:root[data-style="glass"] .screen.is-inlaying .column { opacity: 0.18; filter: blur(1px); transition: opacity 0.45s var(--ease), filter 0.45s var(--ease); }
+:root[data-style="glass"] .screen .column { transition: opacity 0.45s var(--ease), filter 0.45s var(--ease); }
+:root[data-style="glass"] .screen.is-inlaying .rail { background: radial-gradient(ellipse 80% 40% at 50% 32%, rgba(255, 214, 140, 0.2), transparent 72%); }
+:root[data-style="glass"] .pane.is-fresh .pane-glass { animation: inlay 1.4s var(--ease); }
+@keyframes inlay { 0% { filter: brightness(0.2); } 35% { filter: brightness(3.4) saturate(1.3); } 100% { filter: brightness(1); } }
+.inlay-caption { margin: 0; text-align: center; font-style: italic; color: #f0dfb4; text-shadow: 0 2px 6px #000; max-width: calc(var(--u) * 260); animation: settle-in 0.8s var(--ease) 0.25s both; }
+
+/* a boss relic is presented: it arrives a beat late, and light passes over it */
+:root[data-style="glass"] .card--relic { animation: settle-in 0.8s var(--ease) 0.35s both; position: relative; }
+:root[data-style="glass"] .card--relic::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 42%, rgba(255, 236, 180, 0.2) 50%, transparent 58%) no-repeat;
+  background-size: 300% 100%; background-position: 100% 0; animation: relic-light 2.4s var(--ease) 1s 1 both;
+}
+@keyframes relic-light { from { background-position: 100% 0; } to { background-position: 0% 0; } }
+
+/* the chronicle: an age ends with its line written out */
+.chronicle { margin: calc(var(--u) * 6) 0 calc(var(--u) * 10); padding: calc(var(--u) * 10) 0; border-block: 1px solid rgba(214, 178, 104, 0.35); text-align: left; animation: settle-in 1s var(--ease) 0.4s both; }
+.chronicle-title { display: block; font: 700 max(12px, calc(var(--u) * 16)) var(--num); letter-spacing: 0.14em; color: var(--gold-soft, #d9b46a); margin-bottom: calc(var(--u) * 4); }
+.chronicle p { font-size: 1.06em; line-height: 1.45; color: #d8ccb2; }
+.chronicle b { color: #f4d48a; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .inlay-caption, .chronicle, :root[data-style="glass"] .card--relic, :root[data-style="glass"] .card--relic::after { animation: none; } }
+
+/* ── lineage ─────────────────────────────────────────────────────────── */
+.crest { display: block; width: auto; height: auto; vertical-align: baseline; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.8)); }
+.crest--rail { width: calc(var(--u) * 34); margin-bottom: calc(var(--u) * 4); }
+.crest--gallery { width: calc(var(--u) * 54); }
+.gallery-house { display: flex; align-items: center; gap: calc(var(--u) * 14); }
+.branch { margin-top: calc(var(--u) * 18); }
+.branch-title { font: 700 max(14px, calc(var(--u) * 20)) var(--num); letter-spacing: 0.08em; color: var(--gold-soft, #d9b46a); padding-bottom: calc(var(--u) * 6); margin-bottom: calc(var(--u) * 10); border-bottom: 1px solid rgba(214, 178, 104, 0.3); }
+.branch-title .muted { font-family: var(--body); letter-spacing: 0; font-weight: 500; }
+.branch .gallery { position: relative; }
+/* the line that joins one heir to the next */
+.branch .gallery::before { content: ""; position: absolute; left: 4%; right: 4%; top: calc(58px); height: 1px; background: linear-gradient(90deg, transparent, rgba(214, 178, 104, 0.4) 10%, rgba(214, 178, 104, 0.4) 90%, transparent); z-index: 0; }
+.branch .gallery-card { position: relative; z-index: 1; }
+:root[data-style="glass"] .gallery-card { background: var(--grain), var(--lacquer); border: 1px solid rgba(214, 178, 104, 0.2); border-top: 1px solid rgba(214, 178, 104, 0.35); }
+:root[data-style="glass"] .gallery-card.is-won { border-color: var(--hair-lit); background: var(--grain), radial-gradient(ellipse at 50% 0%, rgba(255, 214, 140, 0.14), transparent 70%), var(--lacquer); }
+.epithet { font-style: italic; color: #f0d595; font-size: max(13px, calc(var(--u) * 17)); line-height: 1.1; }
+.gallery-card .won { color: #f4d48a; font-weight: 600; }

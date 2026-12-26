@@ -16,7 +16,7 @@ function patchChildren(current: Node, next: Node): void {
     const b = to[i]!;
     if (!a) {
       current.appendChild(b);
-    } else if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) {
+    } else if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || keyOf(a) !== keyOf(b)) {
       current.replaceChild(b, a);
     } else if (a.nodeType === Node.TEXT_NODE) {
       if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue;
@@ -30,3 +30,6 @@ function patchChildren(current: Node, next: Node): void {
   }
   for (let i = from.length - 1; i >= to.length; i--) current.removeChild(from[i]!);
 }
+
+/** An element with a `data-key` is replaced, not patched, when its key changes: a new screen settles in afresh. */
+const keyOf = (n: Node): string | null => (n instanceof Element ? n.getAttribute("data-key") : null);

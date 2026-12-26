@@ -451,3 +451,12 @@ Mike's pick after playtest 2 ("bored halfway through Age 3", "what are floors 16
 - Cards now set their own size (buttons do not inherit the body size, so card lines were at the browser's 13px).
 - Shorthand rewritten: heir perks read as lines ("Barbed cuts deeper ×1.6", "Wounded, strikes 50% harder"), "Tempered 5" → "Tempered by 5 bosses", "Crit 23%, ×2.0" → "Lucky blows 23%, striking ×2.0", "Break one" → "Break a pane"/"Make room", "Leave it" → "Walk on", readout "always on" → each pane's own verb, door lines in voice.
 - Next (not built): layout and composition, title screen, transitions.
+
+## Prestige pass (built, `claude/prestige`, on `claude/finish-type`)
+
+Mike: the game should feel "prestigious". Restraint, provenance, ceremony.
+
+- **Visual grammar** (end of `theme.css`, "Prestige"): lacquer panels with one gilt hairline and an inner keyline instead of heavy 9-slice frames; gold kept for what matters (primary buttons are lettered in gold, not cast in it); no red capitals; labels and buttons in spaced small caps; figures quiet; cards no longer jump on hover; screens fade in (`data-key` in `morph.ts` replaces the screen element when the screen changes).
+- **Reliquary**: the heirloom sits lit on a plinth; inspect reads as a museum label (`provenance()` in `screens.ts`: who set it, which heir, which floor, heirs outlasted, times fired, bosses it saw fall), with the rules below a second hairline.
+- **Ceremony**: setting or deepening a pane is an inlay (1.5 s at most 1.5× speed): the column falls quiet, the pane blooms, the window says who set it. Boss relics arrive a beat late with light passing over them. A broken age writes out its line of heirs (`chronicle()`).
+- **Lineage** (`src/ui/lineage.ts`): epithets (the Curse-breaker, the Undaunted, the Long-climber, the Firstborn); the dynasty gallery is a tree, one branch per age, newest first; a house crest from the seed that gains a division, bordure, chief, crown and vow stars as ages fall.

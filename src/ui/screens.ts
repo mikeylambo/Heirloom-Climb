@@ -1,4 +1,5 @@
 import { ageRule } from "../sim/ageRules";
+import { crestSvg, epithet, styled } from "./lineage";
 import { portraitUrl } from "../art/figures/paint";
 import type { StyleId } from "../stage/types";
 import type { Battle } from "../sim/combat";
@@ -55,6 +56,20 @@ function record(run: Run | undefined, id: PaneId): string {
   return `<p class="record">This climb: ${text}.</p>`;
 }
 
+const ORDINALS = ["", "first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth", "twentieth"];
+const ordinal = (n: number): string => ORDINALS[n] ?? `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
+
+/** A pane's history, written like a museum label: who set it, where, and what it has lived through. */
+export function provenance(pane: Pane): string[] {
+  const lines = [`Set by ${esc(pane.by)}, the ${ordinal(pane.generation)} heir, on floor ${pane.floor}.`];
+  const lived: string[] = [];
+  if (pane.carried) lived.push(`outlasted ${pane.carried === 1 ? "one heir" : `${pane.carried} heirs`}`);
+  if (pane.fires) lived.push(`fired ${pane.fires === 1 ? "once" : `${pane.fires} times`}`);
+  if (lived.length) lines.push(`${lived.join(", ").replace(/^./, (c) => c.toUpperCase())}.`);
+  if (pane.slain?.length) lines.push(`Stood at the fall of ${pane.slain.map((id) => FOES[id].name.replace(/^The /, "the ")).join(", ")}.`);
+  return lines;
+}
+
 function inspectCard(pane: Pane, classId: ClassId | undefined, worn = false, run?: Run, house?: House): string {
   const def = PANES[pane.id];
   const hallowed = house && isHallowed(house, pane.id)
@@ -62,16 +77,19 @@ function inspectCard(pane: Pane, classId: ClassId | undefined, worn = false, run
     : "";
   return `<div class="inspect inspect--${def.kind}">
     <div class="name">${def.name}${pane.tier > 1 ? ` <small>${NUMERALS[pane.tier]}</small>` : ""}</div>
-    <p>${def.line}</p>
+    <p class="inspect-line">${def.line}</p>
+    <div class="provenance">${provenance(pane).map((l) => `<p>${l}</p>`).join("")}${
+      pane.titles?.length ? `<ul class="etched">${pane.titles.map((t) => `<li>${iconSvg("etch")}<b>${TITLES[t].name}</b> <span class="muted">${TITLES[t].line}</span></li>`).join("")}</ul>` : ""
+    }</div>
+    ${hallowed}
+    <div class="inspect-rules">
     ${record(run, pane.id)}
     ${def.price ? `<p class="price">${def.price}</p>` : ""}
     <p class="muted">${paneDetail(worn ? { ...pane, tier: Math.max(1, pane.tier - (house ? dullBy(house) : 1)) as Pane["tier"] } : pane, classId)}</p>
     ${worn ? `<p class="price">${pane.tier > (house ? dullBy(house) : 1) ? `Dulled: ${house && dullBy(house) > 1 ? "two tiers" : "one tier"} lower.` : "Dulled: it does nothing."}</p>` : ""}
-    ${pane.slain?.length ? `<p class="price">Slew ${pane.slain.map((id) => FOES[id].name).join(", ")}.</p><p class="muted">${pane.slain.length >= VETERAN ? "A tier deeper against any boss." : "A tier deeper against them."}</p>` : ""}
-    ${hallowed}
-    ${pane.titles?.length ? `<ul class="etched">${pane.titles.map((t) => `<li>${iconSvg("etch")}<b>${TITLES[t].name}</b> <span class="muted">${TITLES[t].line}</span></li>`).join("")}</ul>` : ""}
-    ${pane.bonus ? `<p class="muted">+${pane.bonus.amount} ${STAT_NAMES[pane.bonus.stat]}</p>` : ""}
-    <p class="muted">${esc(pane.by)}, floor ${pane.floor}</p>
+    ${pane.slain?.length ? `<p class="muted">${pane.slain.length >= VETERAN ? "A tier deeper against any boss." : "A tier deeper against the bosses it slew."}</p>` : ""}
+    ${pane.bonus ? `<p class="muted">Also +${pane.bonus.amount} ${STAT_NAMES[pane.bonus.stat]}.</p>` : ""}
+    </div>
   </div>`;
 }
 
@@ -79,7 +97,7 @@ function rail(house: House, view: WindowView, classId?: ClassId, card = true, be
   const pane = card && view.selected !== undefined ? house.heirloom.panes[view.selected] : undefined;
   const tempered = temper(house.heirloom);
   return `<aside class="rail">
-    <div class="rail-name"><span class="name">${esc(house.heirloom.name)}</span>${tempered ? `<span class="muted">Tempered by ${tempered} ${tempered === 1 ? "boss" : "bosses"}</span>` : ""}${vowOf(house) ? `<span class="muted">${vowName(vowOf(house))}</span>` : ""}${house.lent ? `<span class="muted lent">${iconSvg("pilgrim")} ${PANES[house.lent.pane.id].name} returns on floor ${house.lent.floor}</span>` : ""}</div>
+    <div class="rail-name">${(house.log ?? []).length ? crestSvg(house, "crest crest--rail") : ""}<span class="name">${esc(house.heirloom.name)}</span>${tempered ? `<span class="muted">Tempered by ${tempered} ${tempered === 1 ? "boss" : "bosses"}</span>` : ""}${vowOf(house) ? `<span class="muted">${vowName(vowOf(house))}</span>` : ""}${house.lent ? `<span class="muted lent">${iconSvg("pilgrim")} ${PANES[house.lent.pane.id].name} returns on floor ${house.lent.floor}</span>` : ""}</div>
     ${windowHtml(house.heirloom, { ...view, worn: house.worn, hallowed: house.rose?.panes, rose: house.rose ? roseLit(house) : undefined, vowsKept: house.vowsKept, dullBy: dullBy(house) })}
     ${pane ? inspectCard(pane, classId, isWorn(house, pane.id), house.run, house) : below}
   </aside>`;
@@ -510,6 +528,17 @@ export interface GraveView {
   below?: string;
 }
 
+/** The age just ended, written out as a line of names: every heir who carried the heirloom through it, the last in gold. */
+export function chronicle(house: House): string {
+  const log = house.log ?? [];
+  const last = log[log.length - 1];
+  if (!last?.won) return "";
+  const line = log.filter((n) => n.age === last.age && (n.vow ?? 0) === (last.vow ?? 0) && n.name);
+  if (line.length < 2) return "";
+  const names = line.slice(-14).map((n, i, all) => (i === all.length - 1 ? `<b>${esc(styled(n.name!, n))}</b>` : esc(n.name!)));
+  return `<div class="chronicle"><span class="chronicle-title">The line of the ${ordinal(last.age)} age</span><p>${line.length > 14 ? "… " : ""}${names.join(" · ")}</p></div>`;
+}
+
 /** The next vow, offered once the heirloom is whole: a name, its rule, and the button that swears it. */
 function vowOffer(house: House, cls = "btn--primary"): string {
   const n = nextVow(house);
@@ -575,7 +604,7 @@ export function graveScreen(house: House, view: GraveView): string {
   <main class="column">
     <header class="head"><h2 class="heading">${bearer.won ? (view.fused ? "The heirloom is whole" : view.kept ? "The vow is kept" : "The curse is broken") : `${esc(bearer.name)} has fallen`}</h2></header>
     <p class="meta">${bearer.won ? `${esc(bearer.name)} carried it to the top.` : `Floor ${bearer.floor}, to ${mid(bearer.fellTo)}.`}</p>
-    ${bearer.won ? wonLines(house, view) : lost + also + gone}
+    ${bearer.won ? chronicle(house) + wonLines(house, view) : lost + also + gone}
     ${bearer.won ? vowOffer(house) : ""}
     <div class="row">
       ${btn(bearer.won ? (nextVow(house) ? "Play on" : "Next age") : "Next heir", "next-heir", `btn--big ${bearer.won && nextVow(house) ? "" : "btn--primary"}`, "data-default")}
@@ -634,20 +663,40 @@ function notedWindow(note: RunNote): Heirloom {
 
 /** The window as each heir left it, newest first: the house's history read off its glass. */
 export function galleryModal(house: House): string {
-  const notes = [...(house.log ?? [])].reverse();
+  const log = house.log ?? [];
   const names = new Map(house.fallen.map((b) => [b.generation, b.name]));
-  const ages = (house.log ?? []).filter((n) => n.won).length;
-  const cards = notes
-    .map((n) => {
-      const name = n.name ?? names.get(n.generation) ?? `Heir ${n.generation}`;
-      const end = n.won ? `<span class="won">Broke age ${n.age}</span>` : `Fell on floor ${n.floor}${n.fellTo ? `, to ${mid(n.fellTo)}` : ""}`;
-      return `<li class="gallery-card ${n.won ? "is-won" : ""}">
+  const ages = log.filter((n) => n.won).length;
+  // The lineage, one branch per age (and vow), newest branch first; within a branch, heirs in the order they climbed.
+  const branches: RunNote[][] = [];
+  for (const n of log) {
+    const last = branches[branches.length - 1];
+    const head = last?.[0];
+    if (last && head && head.age === n.age && (head.vow ?? 0) === (n.vow ?? 0) && !last[last.length - 1]!.won) last.push(n);
+    else branches.push([n]);
+  }
+  const card = (n: RunNote) => {
+    const name = n.name ?? names.get(n.generation) ?? `Heir ${n.generation}`;
+    const title = epithet(n);
+    const end = n.won ? `<span class="won">Broke the curse</span>` : `Fell on floor ${n.floor}${n.fellTo ? `, to ${mid(n.fellTo)}` : ""}`;
+    return `<li class="gallery-card ${n.won ? "is-won" : ""} ${title ? "has-epithet" : ""}">
         ${windowHtml(notedWindow(n), { inert: true })}
         <span class="name">${esc(name)}</span>
+        ${title ? `<span class="epithet">${title}</span>` : ""}
         <span class="class-name">${CLASSES[n.classId].name}</span>
         <span class="line">${end}</span>
-        <span class="muted">Age ${n.age}${n.vow ? `, vow ${NUMERAL[n.vow]}` : ""} · Heir ${n.generation}</span>
+        <span class="muted">The ${ordinal(n.generation)} heir</span>
       </li>`;
+  };
+  const tree = [...branches]
+    .reverse()
+    .map((branch) => {
+      const head = branch[0]!;
+      const last = branch[branch.length - 1]!;
+      const by = last.won ? `broken by ${esc(styled(last.name ?? names.get(last.generation) ?? "an heir", last))}` : "unbroken";
+      return `<section class="branch">
+        <h3 class="branch-title">The ${ordinal(head.age)} age${head.vow ? `, under vow ${NUMERAL[head.vow]}` : ""} <span class="muted">· ${branch.length} ${branch.length === 1 ? "heir" : "heirs"}, ${by}</span></h3>
+        <ol class="gallery">${branch.map(card).join("")}</ol>
+      </section>`;
     })
     .join("");
   const etched = house.heirloom.panes.filter((p) => p.titles?.length);
@@ -655,10 +704,10 @@ export function galleryModal(house: House): string {
     ? `<p class="meta gallery-etched">${etched.map((p) => `${iconSvg(p.id)} ${PANES[p.id].name}: ${p.titles!.map((t) => TITLES[t].name).join(", ")}`).join(" · ")}</p>`
     : "";
   return `<div class="modal"><div class="panel panel--modal panel--gallery" role="dialog" aria-modal="true" aria-label="The dynasty">
-    <header class="head"><h2 class="heading">The dynasty</h2><div class="row">${btn("Legend card", "legend")}${btn("Close", "close-gallery", "btn--primary", "data-default")}</div></header>
+    <header class="head"><div class="gallery-house">${crestSvg(house, "crest crest--gallery")}<h2 class="heading">The dynasty</h2></div><div class="row">${btn("Legend card", "legend")}${btn("Close", "close-gallery", "btn--primary", "data-default")}</div></header>
     <p class="meta">${esc(house.heirloom.name)}: ${house.generation - 1} ${house.generation - 1 === 1 ? "heir" : "heirs"}, ${ages} ${ages === 1 ? "age" : "ages"} broken, deepest floor ${house.deepestFloor}.</p>
     ${glass}
-    <ul class="gallery">${cards || `<li class="muted">No heir has carried it yet.</li>`}</ul>
+    ${tree || `<p class="muted">No heir has carried it yet.</p>`}
   </div></div>`;
 }
 
